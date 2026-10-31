@@ -353,6 +353,7 @@ def front_door() -> str:
         f'<button class="preset" onclick="choose(\'{p}\', \'{_esc(n)}\')"><b>{_esc(n)}</b><span>{_esc(d)}</span></button>'
         for n, p, d in PRESETS)
     return f'''<section class="view active" id="view-home">
+  <div class="runnow" id="runNow" style="display:none"></div>
   <h2 class="hello">What do you want to do?</h2>
   <div class="sub2">Pick a way in. Only the apps it needs are started, in the right order.</div>
   <div class="ways">{cards}</div>
@@ -370,6 +371,7 @@ def setup_view() -> str:
   <button class="back" onclick="go('home')">← Back</button>
   <h2 class="hello" id="setupTitle">Setup check</h2>
   <div class="sub2" id="setupSub"></div>
+  <div class="alongside" id="alongside" style="display:none"></div>
   <div class="setup-grid">
     <div class="card"><div class="card-hd">{_ico("swaxs-ui-pass")} Before anything starts</div><ul class="checks" id="checks"></ul></div>
     <div class="card"><div class="card-hd">{_ico("swaxs-ui-ports")} Apps this starts, in order</div><ol class="bundle" id="bundle"></ol>
@@ -486,6 +488,7 @@ def control_room() -> str:
         f'<td class="sub2">{_esc(x[7])}</td></tr>' for x in SAMPLES)
     return f'''<section class="view" id="view-work"><div class="room" id="room">
   <div class="rmain">
+    <button class="back" onclick="goHome()">← Home: start something else</button>
     <div class="rhead"><div><div class="sub2" id="pathLabel"></div><h2 class="hello" style="margin:2px 0 0" id="roomTitle">Run4 · Pd, 8 nm</h2></div>
       <div class="rh-r"><span class="sub2" id="loopLine">starting…</span>
         <button class="btn stopall auto-only" onclick="stopAll()">{_ico("swaxs-ui-stop-all")} Stop everything</button></div></div>
@@ -612,6 +615,11 @@ html body.swaxs-shell{overflow:hidden}
 .prov{font-size:12.5px;border-collapse:collapse;width:100%}.prov td{padding:3px 6px;border-bottom:1px solid var(--border);vertical-align:top}.prov td:first-child{color:var(--muted);white-space:nowrap}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--surface);border:1px solid var(--border-strong);border-radius:10px;padding:10px 14px;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.35);display:none;z-index:60;max-width:90vw}
 .toast.on{display:block}
+.runnow{display:flex;flex-direction:column;gap:8px;margin-bottom:16px}
+.runrow{display:flex;align-items:center;gap:10px;padding:10px 14px;border:1px solid var(--ok);border-radius:10px;background:var(--surface2)}
+.runrow .d{width:9px;height:9px;border-radius:50%;background:var(--ok)}.runrow .sp{flex:1}
+.alongside{margin:8px 0 4px;padding:8px 12px;border-left:3px solid var(--info);background:var(--surface2);border-radius:6px;font-size:13px}
+.pathpill{cursor:pointer}.topbar-logo{cursor:pointer}
 .room.mode-std .auto-only,.room.mode-auto .std-only{display:none!important}
 tr.clk{cursor:pointer}tr.clk:hover td{background:var(--surface2)}
 .chk .n::before{content:"! ";color:var(--warn)}
@@ -623,7 +631,7 @@ const PATHS=%(paths)s, STEPS=%(steps)s, STAGES=%(stages)s, PORTS=%(ports)s, STAG
 const OVERLAY=%(overlay)s, OVERLAY_STD=%(overlaystd)s, SUBV=%(subv)s;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
-let path=null, timer=null, stalled=false, needs=[];
+let path=null, timer=null, stalled=false, needs=[], running=[];
 function go(v){ document.querySelectorAll('.view').forEach(x=>x.classList.toggle('active',x.id==='view-'+v)); }
 function nameOf(s){ return (STEPS.find(x=>x[0]===s)||[s,s])[1]; }
 function toast(t){ const e=$('toast'); e.innerHTML=t; e.classList.add('on'); clearTimeout(e._t); e._t=setTimeout(()=>e.classList.remove('on'),2600); }
@@ -640,12 +648,29 @@ function choose(p, preset){ path=PATHS.find(x=>x[0]===p);
             C.push(['warn','AI login','found, not tested yet: <a href="#" class="fix" onclick="okIt(this,\'connected (Sonnet 4.6, 0.8 s)\');return false">test now</a>']); }
   $('checks').innerHTML=C.map(([c,k,t])=>`<li class="${c}"><span class="m">${c==='ok'?'✓':c==='warn'?'!':'✕'}</span><span class="t"><b>${esc(k)}</b><br><span class="sub2">${t}</span></span></li>`).join('');
   $('bundle').innerHTML=path[4].map(s=>`<li>${esc(nameOf(s))}</li>`).join('')+'<li>Guinier, in the hub</li>';
+  const others=running.filter(x=>x!==p), A=$('alongside');
+  if(others.length){ const mine=new Set(path[4]), shared=[...new Set(others.flatMap(o=>PATHS.find(x=>x[0]===o)[4]))].filter(s=>mine.has(s));
+    A.innerHTML=`<b>${others.map(o=>esc(PATHS.find(x=>x[0]===o)[1])).join(', ')}</b> ${others.length>1?'keep':'keeps'} running. `
+      +(shared.length?`Shared apps are not started twice: ${shared.map(s=>esc(nameOf(s))).join(', ')}.`:'No apps in common.');
+    A.style.display=''; } else A.style.display='none';
+  $('startBtn').textContent = running.includes(p) ? 'Return to it' : 'Start';
   $('startBtn').disabled = C.some(x=>x[0]==='bad'); go('setup'); }
 function okIt(a,txt){ const li=a.closest('li'); li.className='ok'; li.querySelector('.m').textContent='✓'; a.parentElement.innerHTML=txt; }
 function fixMask(a){ okIt(a,'mask_SAXS_01.edf made (beamstop and dead pixels)'); $('startBtn').disabled=false; }
 function setLevel(){}
+function goHome(){ renderRunning(); go('home'); }
+function renderRunning(){ const R=$('runNow');
+  R.innerHTML=running.map(id=>{ const P=PATHS.find(x=>x[0]===id);
+    return `<div class="runrow"><span class="d"></span><span class="sp"><b>Running: ${esc(P[1])}</b> <span class="sub2">· Pd_Oct30 · ${P[4].length} apps</span></span>
+      <button class="btn btn-accent btn-sm" onclick="returnTo('${id}')">Return to it</button>
+      <button class="btn btn-ghost btn-sm" onclick="stopPath('${id}')">Stop</button></div>`; }).join('');
+  R.style.display=running.length?'flex':'none'; }
+function returnTo(id){ path=PATHS.find(x=>x[0]===id); startWork(); }
+function stopPath(id){ running=running.filter(x=>x!==id); if(path&&path[0]===id&&timer){ clearInterval(timer); timer=null; }
+  if(!running.length){ $('topPath').style.display='none'; }
+  toast(`Stopped <b>${esc(PATHS.find(x=>x[0]===id)[1])}</b>: its apps close unless another running path still uses them.`); renderRunning(); }
 function isAuto(){ return path[0]==='autonomous'||path[0]==='rehearse'; }
-function startWork(){ go('work'); $('pathLabel').textContent=path[1]; $('topPath').textContent=path[1]; $('topPath').style.display='';
+function startWork(){ if(!running.includes(path[0])) running.push(path[0]); go('work'); $('pathLabel').textContent=path[1]; $('topPath').textContent=path[1]; $('topPath').style.display='';
   const R=$('room'); R.classList.toggle('mode-auto',isAuto()); R.classList.toggle('mode-std',!isAuto());
   $('roomTitle').textContent = isAuto() ? (path[0]==='rehearse'?'Run4 · Pd, 8 nm (Simulation)':'Run4 · Pd, 8 nm')
                                         : (path[0]==='learn'?'Pd_Oct30 · learning, step 2 of 6: Reduction':'Pd_Oct30 · processing your data');
@@ -733,11 +758,12 @@ def build(out: Path | None = None) -> Path:
     head = src[:src.index("</head>")]
     t0, t1 = src.index('<header class="topbar">'), src.index("</header>") + len("</header>")
     top = src[t0:t1]
-    extra = (f'<span class="pathpill" id="topPath" style="display:none"></span>'
+    extra = (f'<span class="pathpill" id="topPath" style="display:none" title="Back to what is running" onclick="path&&returnTo(path[0])"></span>'
              f'<button class="btn inbox-btn" onclick="toggleInbox()" title="What needs you">{_ico("swaxs-ui-bell")} Needs you <span class="inbox-n" id="inboxN"></span></button>'
              f'<button class="btn" onclick="toggleDock()" title="Show or hide Guinier">{_ico("swaxs-guinier-ai")} Guinier</button>')
     top = top.replace('<div class="topbar-spacer"></div>', '<div class="topbar-spacer"></div>' + extra, 1)
     top = top.replace("No project selected. Click to choose.", "Pd_Oct30")
+    top = top.replace('<div class="topbar-logo">', '<div class="topbar-logo" onclick="goHome()" title="Home">', 1)
     data = {"paths": json.dumps(PATHS), "steps": json.dumps(STEPS), "stages": json.dumps(STAGES),
             "ports": json.dumps(PORTS), "stageapp": json.dumps(STAGE_APP),
             "overlay": json.dumps(overlay_svg()), "overlaystd": json.dumps(overlay_std_svg()), "subv": json.dumps(stage_views())}
