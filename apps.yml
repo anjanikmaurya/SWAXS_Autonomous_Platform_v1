@@ -120,6 +120,18 @@ apps:
     accent:       "swaxs-synthesis"
     color:        "#00838F"
 
+  - id:           watchdog
+    name:         "Autonomous Watch"
+    description:  "Loop liveness monitoring and all platform notifications"
+    port:         5110
+    entry:        "watchdog/app.py"
+    knowledge:    "watchdog/knowledge.md"
+    icon:         "📡"          # fallback only — icon_image below is what renders
+    icon_image:   "/static/watchdog_icon.png"   # tools/make_watchdog_icon.py
+    icon_id:      "swaxs-watch"
+    accent:       "swaxs-watch"
+    color:        "#D32F2F"
+
   - id:           assistant
     name:         "Guinier"
     description:  "LLM-powered data interpretation, proactive hints, inline plots"
@@ -132,15 +144,3 @@ apps:
     icon_id:      "swaxs-guinier-ai"
     accent:       "swaxs-guinier"
     color:        "#455A64"
-
-  - id:           watchdog
-    name:         "Autonomous Watch"
-    description:  "Loop liveness monitoring and all platform notifications"
-    port:         5110
-    entry:        "watchdog/app.py"
-    knowledge:    "watchdog/knowledge.md"
-    icon:         "📡"          # fallback only — icon_image below is what renders
-    icon_image:   "/static/watchdog_icon.png"   # tools/make_watchdog_icon.py
-    icon_id:      "swaxs-watch"
-    accent:       "swaxs-watch"
-    color:        "#D32F2F"
