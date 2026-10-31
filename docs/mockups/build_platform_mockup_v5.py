@@ -367,7 +367,10 @@ def front_door() -> str:
     <button class="way" data-path="custom" onclick="openBuild()"><span class="way-i">{_ico("swaxs-ui-sliders")}</span>
       <b>Build my own</b><span class="way-d">Tick the steps you want, set each one in its own app, save it as a preset.</span>
       <span class="way-apps">Starts: only what you tick</span></button></div>
-  <div class="again"><span class="sub2">Again:</span><span class="presets" id="presets">{presets}</span></div>
+  <div class="again"><span class="sub2">Presets:</span><span class="presets" id="presets">{presets}</span></div>
+  <div class="again"><span class="sub2">Recent:</span>
+    <span class="recent"><span>{_ico("swaxs-ui-folder")} Pd_Oct30 <i>yesterday · campaign Run3 converged</i></span>
+    <span>{_ico("swaxs-ui-folder")} AgBe_cal_Oct28 <i>calibration</i></span></span></div>
 </section>'''
 
 
@@ -681,14 +684,11 @@ html body.swaxs-shell{overflow:hidden}
 .toast.on{display:block}
 .sc-open{display:none}
 /* calm hub: the top bar keeps logo, what is running, Needs you (only when something waits), Guinier, project, theme */
-.topbar .topbar-sub,.topbar .bus-badge,.project-pill .pchange,.bar-operator>span{display:none!important}
-.bar-operator input{width:118px}
-.inbox-btn.none{display:none}
-.way-apps{display:none}.way{min-height:0;padding:14px 16px}.way b{font-size:16.5px}.way-d{font-size:13.5px}
+.topbar .topbar-sub{display:none!important}
+.way{min-height:0;padding:14px 16px}.way b{font-size:16.5px}.way-d{font-size:13.5px}
 .ways{grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
 .again{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:18px}.again .presets{display:flex;gap:8px;flex-wrap:wrap}
-.again .preset{padding:5px 12px;border-radius:999px;flex-direction:row;gap:6px}.again .preset span{display:none}
-.bio{display:none}
+.again .preset{padding:6px 12px;border-radius:10px}.again .recent{display:flex;gap:14px;flex-wrap:wrap}
 .bstart{margin:12px 0;font-size:14px}.bsteps{list-style:none;margin:0;padding:0}
 .bsteps li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:4px 10px;align-items:start;padding:10px 4px;border-bottom:1px solid var(--border)}
 .bsteps li:last-child{border-bottom:0}.bsteps li.off .bn,.bsteps li.off .bset{opacity:.5}
@@ -963,7 +963,7 @@ function fixStall(){ if(!stalled) return; stalled=false; $('chip-subtraction').c
   $('loopLine').textContent='Loop running · 14 of 30'; needs=needs.filter(x=>x[0]!=='alert'); renderNeeds();
   dock('Restarted Background Subtraction with the same keywords; r014 is subtracted and the loop goes on. 7 minutes lost.'); }
 function needsAdd(kind,t,d,acts){ needs.push([kind,t,d,acts]); renderNeeds(); }
-function renderNeeds(){ $('needN').textContent=needs.length||''; document.querySelector('.inbox-btn').classList.toggle('none',!needs.length); $('needsCard').classList.toggle('empty',!needs.length); const n=$('inboxN'); n.textContent=needs.length; n.style.display=needs.length?'inline-flex':'none';
+function renderNeeds(){ $('needN').textContent=needs.length||'';  $('needsCard').classList.toggle('empty',!needs.length); const n=$('inboxN'); n.textContent=needs.length; n.style.display=needs.length?'inline-flex':'none';
   $('needs').innerHTML=needs.map(([k,t,d,acts],i)=>`<div class="need ${k}"><b>${k==='alert'?'⚠ ':''}${esc(t)}</b><span class="sub2">${esc(d)}</span><div class="row">${acts.map(([l,a])=>`<button class="btn btn-ghost btn-sm" onclick="${a==='__fix__'?'fixStall()':a.startsWith('js:')?a.slice(3)+'()':`openTab('${a}')`}">${esc(l)}${a==='__fix__'||a.startsWith('js:')?'':' ↗'}</button>`).join('')}<button class="btn btn-ghost btn-sm" onclick="needs.splice(${i},1);renderNeeds()">Dismiss</button></div></div>`).join('')
    || '<div class="sub2">Nothing waiting for you.</div>'; }
 function toggleInbox(){ go('work'); $('needs').scrollIntoView({behavior:'smooth',block:'center'}); }
@@ -984,7 +984,6 @@ def build(out: Path | None = None) -> Path:
              f'<button class="btn" id="guinBtn" onclick="toggleDock()" title="Show or hide Guinier">{_ico("swaxs-guinier-ai")} Guinier</button>')
     top = top.replace('<div class="topbar-spacer"></div>', '<div class="topbar-spacer"></div>' + extra, 1)
     top = top.replace("No project selected. Click to choose.", "Pd_Oct30")
-    top = top.replace('placeholder="Name or initials"', 'placeholder="Your initials"', 1)
     top = top.replace('<div class="topbar-logo">', '<div class="topbar-logo" onclick="goHome()" title="Home">', 1)
     data = {"paths": json.dumps(PATHS), "steps": json.dumps(STEPS), "stages": json.dumps(STAGES),
             "ports": json.dumps(PORTS), "stageapp": json.dumps(STAGE_APP),
