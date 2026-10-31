@@ -337,6 +337,12 @@ def overlay_svg() -> str:
     return _svg_curves(series, w=300, h=200, title="r010 to r013")
 
 
+def overlay_std_svg() -> str:
+    series = [(Q, np.maximum(_curves_for(x[1])[2], 1e-3), c, x[0], False)
+              for x, c in zip(SAMPLES[:4], ("var(--muted)", "var(--info)", "var(--warn)", "var(--ok)"))]
+    return _svg_curves(series, w=300, h=200, title="Subtracted: Pd_A1, Pd_A2, Pd_B1, Pd_B2")
+
+
 def front_door() -> str:
     cards = "".join(
         f'<button class="way" data-path="{p}" onclick="choose(\'{p}\')"><span class="way-i">{_ico(i)}</span>'
@@ -409,6 +415,51 @@ STAGE_APP = {"frames": "synthesis", "reduced": "reduction", "averaged": "average
              "graded": "quality", "fitted": "designloop", "next": "designloop"}
 
 
+#: Standard and Learn paths: processing data you already have (no reactor, no campaign)
+STD_STAGES = [("s_raw", "Frames on disk", "reduction"), ("s_red", "Reduced", "reduction"),
+              ("s_avg", "Averaged", "average"), ("s_sub", "Subtracted", "subtraction"),
+              ("s_grd", "Graded", "quality"), ("s_ana", "Analysed", "analysis")]
+#        name,     curve from, grade,         Rg,   model,     D,    PDI, status
+SAMPLES = [("Pd_A1", "r001", "Good", 2.79, "sphere", 7.10, .12, "analysed"),
+           ("Pd_A2", "r006", "Good", 3.35, "sphere", 8.60, .10, "analysed"),
+           ("Pd_B1", "r003", "Good", 2.11, "sphere", 5.40, .15, "analysed"),
+           ("Pd_B2", "r005", "NeedsReview", None, "", None, None, "check the subtraction first"),
+           ("AgBe_std", "r002", "Good", None, "", None, None, "calibrant: not analysed")]
+
+
+def sample_view(name: str) -> str:
+    sm = next(x for x in SAMPLES if x[0] == name)
+    sample, b, sub, fit, resid = _curves_for(sm[1])
+    p1 = _svg_curves([(Q, sample, "var(--info)", "sample (averaged)", False),
+                      (Q, b, "var(--muted)", "background", True)], title="1 · Averaged sample and background")
+    series = [(Q, np.maximum(sub, 1e-3), "var(--text)", "subtracted", False)]
+    if sm[3]:
+        series.append((Q, fit, "var(--accent)", "sphere fit (Schulz)", False))
+    p2 = _svg_curves(series, title="2 · Subtracted" + (", with the fit" if sm[3] else ""), resid=resid if sm[3] else None)
+    res = (f'<span class="okt bigres">Rg {sm[3]:.2f} nm · D {sm[5]:.2f} nm · PDI {sm[6]:.2f} ({sm[4]})</span>' if sm[3]
+           else f'<span class="warnt bigres">{_esc(sm[7])}</span>')
+    steps = [("Reduction", "reduction", "10 frames → 10 curves; mask RT_SAXS_mask_03; normalisation bstop; T = 0.81"),
+             ("Average", "average", "10 frames averaged; σ propagated"),
+             ("Subtraction", "subtraction", "background scale 1.02 (high-q match)" if sm[2] == "Good"
+              else "background scale 1.31: higher than usual, the transmission dropped mid-shot"),
+             ("Quality Gate", "quality", f"graded {sm[2]}"),
+             ("Data Analysis", "analysis", "Guinier, Porod, Kratky; sphere fit wins on BIC" if sm[3] else "not analysed yet")]
+    tl = "".join(f'<li><b><a href="#" onclick="openTab(\'{s_}\');return false">{_esc(a)}</a></b> {_esc(d)}</li>' for a, s_, d in steps)
+    chk = ('<li class="y">Guinier region valid: qRg max 1.2, R² 0.998</li><li class="y">Residuals flat: reduced χ² 1.05</li>'
+           '<li class="y">Transmission stable within 1 %</li>') if sm[3] else \
+          '<li class="y">Reduced and averaged</li><li class="n">Subtraction flagged for review: look at the overlay before analysing</li>'
+    return f'''<div class="recv" id="sample-{name}" style="display:none">
+  <div class="vh"><b>{_esc(name)}</b><span class="sub2">project Pd_Oct30 · 2D/SAXS/{_esc(name)}_*.raw</span>{res}</div>
+  <div class="two"><div>{p1}</div><div>{p2}</div></div>
+  <div class="two"><div class="card"><div class="card-hd">What happened, app by app</div><ol class="tl">{tl}</ol></div>
+    <div class="card"><div class="card-hd">Checks (accuracy)</div><ul class="chk">{chk}</ul>
+      <div class="card-hd" style="margin-top:10px">Provenance</div>
+      <table class="prov"><tr><td>Calibration</td><td>atT_SAXS.poni, distance 3.02 m, 12 keV</td></tr>
+        <tr><td>Reduction</td><td>mask RT_SAXS_mask_03.edf · bstop · 1000 points</td></tr>
+        <tr><td>Analysis</td><td>Guinier · Porod · Kratky · sphere (Schulz, ±6σ)</td></tr></table></div></div>
+</div>'''
+
+
 def control_room() -> str:
     stages = "".join(
         f'<div class="sc" id="stg-{k}" onclick="openStage(\'{k}\')" title="Show the latest {_esc(l).lower()}">'
@@ -420,22 +471,39 @@ def control_room() -> str:
         f'<button class="rr" onclick="openRecipe(\'{r[0]}\')"><b>Run4_{r[0]}</b><span>D {r[6]:.2f} nm · PDI {r[7]:.2f}</span>'
         f'<span class="{"okt" if abs(r[6] - 8) <= .6 and r[7] <= .1 else "sub2"}">{"in spec" if abs(r[6] - 8) <= .6 and r[7] <= .1 else r[10]}</span></button>'
         for r in RUN[::-1][:6])
-    views = "".join(recipe_view(r[0]) for r in RUN)
+    views = "".join(recipe_view(r[0]) for r in RUN) + "".join(sample_view(x[0]) for x in SAMPLES)
+    sstages = "".join(
+        f'<div class="sc" id="stg-{k}" onclick="openStage(\'{k}\')" title="Show the latest {_esc(l).lower()}">'
+        f'<div class="sc-top"><span class="sc-n" id="cnt-{k}">0</span><span class="sc-dot"></span></div>'
+        f'<div class="sc-l">{_esc(l)}</div><div class="sc-t" id="st-{k}">waiting</div>'
+        f'<button class="sc-open" onclick="event.stopPropagation();openTab(\'{a}\')">Open ↗</button></div>'
+        + ('<div class="sc-arr">→</div>' if k != "s_ana" else "") for k, l, a in STD_STAGES)
+    srows = "".join(
+        f'<tr onclick="openSample(\'{x[0]}\')" class="clk"><td><b>{_esc(x[0])}</b></td>'
+        f'<td class="{"okt" if x[2] == "Good" else "warnt"}">{x[2]}</td>'
+        f'<td>{"" if x[3] is None else f"{x[3]:.2f}"}</td><td>{_esc(x[4])}</td>'
+        f'<td>{"" if x[5] is None else f"{x[5]:.2f}"}</td><td>{"" if x[6] is None else f"{x[6]:.2f}"}</td>'
+        f'<td class="sub2">{_esc(x[7])}</td></tr>' for x in SAMPLES)
     return f'''<section class="view" id="view-work"><div class="room" id="room">
   <div class="rmain">
-    <div class="rhead"><div><div class="sub2" id="pathLabel"></div><h2 class="hello" style="margin:2px 0 0">Run4 · Pd, 8 nm</h2></div>
+    <div class="rhead"><div><div class="sub2" id="pathLabel"></div><h2 class="hello" style="margin:2px 0 0" id="roomTitle">Run4 · Pd, 8 nm</h2></div>
       <div class="rh-r"><span class="sub2" id="loopLine">starting…</span>
-        <button class="btn stopall" onclick="stopAll()">{_ico("swaxs-ui-stop-all")} Stop everything</button></div></div>
-    <div class="strip2" id="strip">{stages}</div>
+        <button class="btn stopall auto-only" onclick="stopAll()">{_ico("swaxs-ui-stop-all")} Stop everything</button></div></div>
+    <div class="strip2 auto-only" id="strip">{stages}</div>
+    <div class="strip2 std-only" id="stripStd">{sstages}</div>
     <div class="detail" id="detail"></div>
     <div class="cols">
       <div class="card"><div class="card-hd">{_ico("swaxs-ui-bell")} Needs you <span class="cnt" id="needN"></span></div><div id="needs"></div></div>
-      <div class="card"><div class="card-hd">{_ico("swaxs-ui-chart")} Campaign
+      <div class="card std-only"><div class="card-hd">{_ico("swaxs-ui-bars")} Your samples
+        <button class="btn btn-ghost btn-sm" style="margin-left:auto" onclick="openTab('analysis')">Open Data Analysis ↗</button></div>
+        <table class="atbl"><thead><tr><th>Sample</th><th>Grade</th><th>Rg (nm)</th><th>Model</th><th>D (nm)</th><th>PDI</th><th></th></tr></thead><tbody>{srows}</tbody></table>
+        <div class="sub2" style="margin-top:6px">Click a sample for its whole story, in its own tab.</div></div>
+      <div class="card auto-only"><div class="card-hd">{_ico("swaxs-ui-chart")} Campaign
         <button class="btn btn-ghost btn-sm" style="margin-left:auto" onclick="openTab('designloop')">Open Autonomous Analyser ↗</button></div>
         <div class="kv"><span>Runs</span><b id="kvRuns">13 of 30</b><span>Best</span><b>D 8.03 nm · PDI 0.07 (r013)</b><span>Status</span><b class="okt">in spec at run 13</b></div>
         {_svg_conv(w=520, h=170)}</div>
     </div>
-    <div class="card"><div class="card-hd">{_ico("swaxs-ui-flask")} Latest recipes <span class="sub2">click one for its whole story, in its own tab</span></div>
+    <div class="card auto-only"><div class="card-hd">{_ico("swaxs-ui-flask")} Latest recipes <span class="sub2">click one for its whole story, in its own tab</span></div>
       <div class="recent2">{recent}</div></div>
     <div class="card apps"><div class="card-hd">{_ico("swaxs-ui-ports")} Apps <span class="sub2">each opens in its own tab, as today; the hub starts, watches and stops them</span></div>
       <div id="appChips"></div></div>
@@ -544,12 +612,15 @@ html body.swaxs-shell{overflow:hidden}
 .prov{font-size:12.5px;border-collapse:collapse;width:100%}.prov td{padding:3px 6px;border-bottom:1px solid var(--border);vertical-align:top}.prov td:first-child{color:var(--muted);white-space:nowrap}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--surface);border:1px solid var(--border-strong);border-radius:10px;padding:10px 14px;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.35);display:none;z-index:60;max-width:90vw}
 .toast.on{display:block}
+.room.mode-std .auto-only,.room.mode-auto .std-only{display:none!important}
+tr.clk{cursor:pointer}tr.clk:hover td{background:var(--surface2)}
+.chk .n::before{content:"! ";color:var(--warn)}
 """
 
 
 SCRIPT3 = r"""
 const PATHS=%(paths)s, STEPS=%(steps)s, STAGES=%(stages)s, PORTS=%(ports)s, STAGE_APP=%(stageapp)s;
-const OVERLAY=%(overlay)s, SUBV=%(subv)s;
+const OVERLAY=%(overlay)s, OVERLAY_STD=%(overlaystd)s, SUBV=%(subv)s;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
 let path=null, timer=null, stalled=false, needs=[];
@@ -573,23 +644,41 @@ function choose(p, preset){ path=PATHS.find(x=>x[0]===p);
 function okIt(a,txt){ const li=a.closest('li'); li.className='ok'; li.querySelector('.m').textContent='✓'; a.parentElement.innerHTML=txt; }
 function fixMask(a){ okIt(a,'mask_SAXS_01.edf made (beamstop and dead pixels)'); $('startBtn').disabled=false; }
 function setLevel(){}
+function isAuto(){ return path[0]==='autonomous'||path[0]==='rehearse'; }
 function startWork(){ go('work'); $('pathLabel').textContent=path[1]; $('topPath').textContent=path[1]; $('topPath').style.display='';
-  $('appChips').innerHTML=STEPS.map(([s,n])=>`<button class="chip ${path[4].includes(s)?'run':'off'}" id="chip-${s}" onclick="openTab('${s}')"><span class="d"></span>${esc(n)} ↗</button>`).join('');
+  const R=$('room'); R.classList.toggle('mode-auto',isAuto()); R.classList.toggle('mode-std',!isAuto());
+  $('roomTitle').textContent = isAuto() ? (path[0]==='rehearse'?'Run4 · Pd, 8 nm (Simulation)':'Run4 · Pd, 8 nm')
+                                        : (path[0]==='learn'?'Pd_Oct30 · learning, step 2 of 6: Reduction':'Pd_Oct30 · processing your data');
+  // only the apps of this path: nothing autonomous in Standard or Learn
+  $('appChips').innerHTML=STEPS.filter(([s])=>path[4].includes(s)).map(([s,n])=>`<button class="chip run" id="chip-${s}" onclick="openTab('${s}')"><span class="d"></span>${esc(n)} ↗</button>`).join('');
   if(window.innerWidth<1100) $('room').classList.add('nodock');
   $('dockMsgs').innerHTML='';
-  dock('I watch every app for you. Ask what is going on, or tell me what to do; I open the right app when you need it.');
-  qs([['What needs me right now?','Two things: a held fit (Run3_r011, fitted as a cylinder) and two drafted fitter notes to approve. Nothing is stalled.'],
-      ['How close is the campaign?','In spec at run 13: D 8.03 nm, PDI 0.07. The Analyser will confirm with one more recipe nearby.'],
-      ['Overlay r010 to r013','__overlay__']]);
+  if(isAuto()){
+    dock('I watch every app for you. Ask what is going on, or tell me what to do; I open the right app when you need it.');
+    qs([['What needs me right now?','Two things: a held fit (Run3_r011, fitted as a cylinder) and two drafted fitter notes to approve. Nothing is stalled.'],
+        ['How close is the campaign?','In spec at run 13: D 8.03 nm, PDI 0.07. The Analyser will confirm with one more recipe nearby.'],
+        ['Overlay r010 to r013','__overlay__']]);
+  } else {
+    dock(path[0]==='learn'
+      ? '<b>Step 2 of 6, Reduction</b>: it turns each 2D image into a 1D curve I(q). Your calibration is done (✓ atT_SAXS.poni). In <b>Reduction</b>, check the mask is set and press <b>Reduce all</b>; I will look at the first curves with you.'
+      : 'Your data so far: 5 samples reduced, averaged and subtracted; 3 analysed. Ask me about any of them.');
+    qs([['Which samples look odd?','Pd_B2: its background scale is 1.31 and the transmission dropped mid-shot, probably a bubble. Check its subtraction before analysing it.'],
+        ['Run the standard workup on Pd_A2','Done in Data Analysis: Rg 3.35 nm (qRg 1.2, valid), Porod n 3.9, Kratky globular; a sphere fits best, D 8.60 nm, PDI 0.10.'],
+        ['Overlay the subtracted curves','__overlay__']]);
+  }
   startStrip(); }
 function qs(list){ const q=document.createElement('div'); q.className='qs';
   q.innerHTML=list.map(([t],i)=>`<button class="q" data-i="${i}">${esc(t)}</button>`).join('');
   q.querySelectorAll('.q').forEach(b=>b.onclick=()=>{ const [t,a]=list[+b.dataset.i]; dock(esc(t),'me');
-    setTimeout(()=>dock(a==='__overlay__'?OVERLAY+'<div class="sub2"><a href="#" onclick="openTab(\'subtraction\');return false">Open in Background Subtraction ↗</a></div>':esc(a)),400); });
+    setTimeout(()=>dock(a==='__overlay__'?(isAuto()?OVERLAY:OVERLAY_STD)+'<div class="sub2"><a href="#" onclick="openTab(\'subtraction\');return false">Open in Background Subtraction ↗</a></div>':esc(a)),400); });
   $('dockMsgs').appendChild(q); }
 function dock(h,who){ const d=document.createElement('div'); d.className='dm'+(who?' '+who:''); d.innerHTML=h; $('dockMsgs').appendChild(d); $('dockMsgs').scrollTop=1e9; return d; }
 function toggleDock(){ $('room').classList.toggle('nodock'); }
+const STD={s_raw:['reduction','5 samples in 2D/SAXS/, 10 frames each, the newest Pd_B2 at 14:02'],s_red:['reduction','50 curves, mask RT_SAXS_mask_03, normalisation bstop'],
+  s_avg:['average','5 averaged profiles, one per sample'],s_sub:['subtraction','5 subtracted; Pd_B2 used a background scale of 1.31'],
+  s_grd:['quality','4 Good, 1 NeedsReview (Pd_B2)'],s_ana:['analysis','Pd_A1, Pd_A2, Pd_B1 analysed; Pd_B2 and AgBe_std not yet']};
 function openStage(k){ document.querySelectorAll('.sc').forEach(c=>c.classList.toggle('sel',c.id==='stg-'+k));
+  if(STD[k]){ const [app,txt]=STD[k]; $('detail').innerHTML=`<div class="card"><div class="card-hd">${esc($('stg-'+k).querySelector('.sc-l').textContent)}: latest <button class="btn btn-ghost btn-sm" style="margin-left:auto" onclick="openTab('${app}')">Open ${esc(nameOf(app))} ↗</button></div><div class="sub2">${esc(txt)}</div></div>`; return; }
   const app=STAGE_APP[k], d=$('detail');
   if(k==='subtracted'){ d.innerHTML=SUBV; const v=d.querySelector('.stagev'); v.style.display='block';
     v.querySelectorAll('a[onclick^="openRecipe"]').forEach(a=>{}); v.querySelectorAll('button[onclick^="openApp"]').forEach(b=>b.setAttribute('onclick',"openTab('subtraction')")); return; }
@@ -599,12 +688,18 @@ function openStage(k){ document.querySelectorAll('.sc').forEach(c=>c.classList.t
 function openRecipe(rid){ go('recipe'); $('tabTitle').textContent='Run4_'+rid;
   document.querySelectorAll('.rv .recv').forEach(e=>e.style.display = e.id==='recipe-'+rid?'block':'none'); }
 function openApp(s){ openTab(s); }
-function setStage(k,cls,txt){ const c=$('stg-'+k), sel=c.classList.contains('sel'); c.className='sc'+(cls?' '+cls:'')+(sel?' sel':''); $('st-'+k).textContent=txt; }
+function openSample(n){ go('recipe'); $('tabTitle').textContent=n;
+  document.querySelectorAll('.rv .recv').forEach(e=>e.style.display = e.id==='sample-'+n?'block':'none'); }
+function setStage(k,cls,txt){ if(cls==='warnst'){ cls='live'; } const c=$('stg-'+k), sel=c.classList.contains('sel'); c.className='sc'+(cls?' '+cls:'')+(sel?' sel':''); $('st-'+k).textContent=txt; }
 function startStrip(){ if(timer){ clearInterval(timer); timer=null; } needs=[]; renderNeeds(); $('detail').innerHTML='';
   const auto=path[0]==='autonomous'||path[0]==='rehearse';
   const n={frames:130,reduced:130,averaged:13,subtracted:13,graded:13,fitted:13,next:14}; let t=0; stalled=false;
-  if(!auto){ const v=[0,124,12,12,12,3,0]; STAGES.forEach(([k],i)=>{ $('cnt-'+k).textContent=(i===0||i===6)?'-':String(v[i]); setStage(k,i&&i<6?'live':'',i&&i<6?'up to date':'not in this path'); });
-    $('loopLine').textContent='Processing Pd_Oct30 step by step'; needsAdd('draft','2 drafted fitter notes','From your Right / Wrong-model calls.',[['Open Analyser','designloop']]); return; }
+  if(!auto){ const v={s_raw:50,s_red:50,s_avg:5,s_sub:5,s_grd:5,s_ana:3}, tx={s_raw:'5 samples, 10 frames each',s_red:'all done',s_avg:'all done',s_sub:'all done',s_grd:'4 Good, 1 NeedsReview',s_ana:'3 of 5'};
+    Object.keys(v).forEach(k=>{ $('cnt-'+k).textContent=String(v[k]); setStage(k, k==='s_grd'?'warnst':(k==='s_ana'?'':'live'), tx[k]); });
+    $('loopLine').textContent = path[0]==='learn' ? 'Guinier walks you through each step' : 'Watching 2D/ for new frames';
+    needsAdd('held','Pd_B2 needs a look','Graded NeedsReview: background scale 1.31, transmission dropped mid-shot. Check the subtraction before analysing it.',[['Open Quality Gate','quality']]);
+    needsAdd('draft','2 samples not analysed yet','Pd_B2 (after the check) and AgBe_std (a calibrant, usually skipped).',[['Open Data Analysis','analysis']]);
+    return; }
   const put=()=>STAGES.forEach(([k])=>$('cnt-'+k).textContent=String(n[k]));
   put(); STAGES.forEach(([k])=>setStage(k,'live','just now')); $('loopLine').textContent='Loop running · 13 of 30 · last profile 40 s ago';
   needsAdd('held','Run3_r011 is held','Fitted as a cylinder, not a sphere: accept it, or leave it out of the search.',[['Open in Analyser','designloop']]);
@@ -645,7 +740,7 @@ def build(out: Path | None = None) -> Path:
     top = top.replace("No project selected. Click to choose.", "Pd_Oct30")
     data = {"paths": json.dumps(PATHS), "steps": json.dumps(STEPS), "stages": json.dumps(STAGES),
             "ports": json.dumps(PORTS), "stageapp": json.dumps(STAGE_APP),
-            "overlay": json.dumps(overlay_svg()), "subv": json.dumps(stage_views())}
+            "overlay": json.dumps(overlay_svg()), "overlaystd": json.dumps(overlay_std_svg()), "subv": json.dumps(stage_views())}
     body = SCRIPT3
     for k, v in data.items():
         body = body.replace("%%(%s)s" % k, v)
