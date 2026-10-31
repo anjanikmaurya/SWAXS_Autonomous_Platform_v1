@@ -702,7 +702,7 @@ html body.swaxs-shell{overflow:hidden}
 .stdsteps .so{grid-row:1/4;grid-column:3}
 @media (max-width:640px){.stdsteps li{grid-template-columns:30px minmax(0,1fr)}.stdsteps .so{grid-row:auto;grid-column:2;justify-self:start;margin-top:4px}}
 /* calm hub: the top bar keeps logo, what is running, Needs you (only when something waits), Guinier, project, theme */
-.topbar .topbar-sub{display:none!important}
+.topbar .extras{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-left:10px;border-left:1px solid var(--border)}
 .way{min-height:0;padding:14px 16px}.way b{font-size:16.5px}.way-d{font-size:13.5px}
 .ways{grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
 .again{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:18px}.again .presets{display:flex;gap:8px;flex-wrap:wrap}
@@ -1010,10 +1010,13 @@ def build(out: Path | None = None) -> Path:
     head = src[:src.index("</head>")]
     t0, t1 = src.index('<header class="topbar">'), src.index("</header>") + len("</header>")
     top = src[t0:t1]
-    extra = (f'<span class="pathpill" id="topPath" style="display:none" title="Back to what is running" onclick="path&&returnTo(path[0])"></span>'
+    extra = (f'<span class="extras"><span class="pathpill" id="topPath" style="display:none" title="Back to what is running" onclick="path&&returnTo(path[0])"></span>'
              f'<button class="btn inbox-btn" onclick="toggleInbox()" title="What needs you">{_ico("swaxs-ui-bell")} Needs you <span class="inbox-n" id="inboxN"></span></button>'
              f'<button class="btn" id="guinBtn" onclick="toggleDock()" title="Show or hide Guinier">{_ico("swaxs-guinier-ai")} Guinier</button>')
-    top = top.replace('<div class="topbar-spacer"></div>', '<div class="topbar-spacer"></div>' + extra, 1)
+    extra += '</span>'
+    # the original hub top bar, unchanged; the new controls are added after it, before the theme toggle
+    assert '<button class="theme-toggle"' in top
+    top = top.replace('<button class="theme-toggle"', extra + '<button class="theme-toggle"', 1)
     top = top.replace("No project selected. Click to choose.", "Pd_Oct30")
     top = top.replace('<div class="topbar-logo">', '<div class="topbar-logo" onclick="goHome()" title="Home">', 1)
     data = {"paths": json.dumps(PATHS), "steps": json.dumps(STEPS), "stages": json.dumps(STAGES),
