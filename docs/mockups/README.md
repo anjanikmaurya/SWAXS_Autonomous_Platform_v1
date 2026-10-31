@@ -10,6 +10,12 @@ A new version copies the latest builder to `_vN+1` and changes that copy only.
 |---|---|
 | v4 (final) | Earlier versions v1 to v3 removed (October 2026). Summary: goal in the left column; tabs Setup · Fitting · Report · Knowledge · Guide; Setup steps 1 to 4 (folders, target and limits, fitting and next-recipe methods, knowledge for the campaign); Knowledge tab adds and lists cards. Audit fixes: score tolerance defined (diameter tolerance / 2, as the optimiser works in radius), ML regressor range stated as radius, AI Co-pilot and Pilot can be raced in Compare methods, tokens only for colours. AI Advisor suggestions apply automatically when inside the safety limits (else the AI is asked again, then the suggestion is dropped), or "ask me first"; measuring never stops for a review. Step 4 "Starting recipes": From knowledge 3 · Spread out 7 · Your own 0 (typed recipes), total 10 = `n_init` in `src/optimizer/campaign.py` (knowledge and own recipes are its seeds, Sobol fills the rest); warns below 5, above 20, or when fewer than half are spread out. Step 2 shows the search range read-only from `reactor/config.yml` (T 180 to 300 °C, F_tot 40 to 120 µL/min, fractions 0 to 0.3, sum ≤ 0.9); example flows corrected to lie inside it. Audit: `ANALYSER_MOCKUP_AUDIT.md` |
 
+## Guinier (5109)
+
+| Version | What changed |
+|---|---|
+| v1 | Guinier as the platform's agent. Left column: **Mode** (Read: looks at everything, changes nothing · Read-write: data-side changes you approve, no hardware · Operate: campaign and instruments in Simulation, every start approved with a one-time token, stopping always allowed) and five scripted **Demo** scenarios: what happened overnight, set up the data pipeline, run a closed-loop campaign, a step stalls mid-run, new to SAXS (guided step by step through the platform). Tabs: Chat (conversation with tool chips and approval cards, platform status, what this mode allows, Stop everything) · Action log · Permissions (each app's actions by level, and the rules). Scripted: no AI and no app is called. |
+
 ## Others
 
 | File | What |
