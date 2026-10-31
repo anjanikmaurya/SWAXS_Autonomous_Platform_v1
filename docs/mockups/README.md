@@ -16,6 +16,12 @@ A new version copies the latest builder to `_vN+1` and changes that copy only.
 |---|---|
 | v1 | Guinier as the platform's agent. Left column: **Mode** (Read: looks at everything, changes nothing · Read-write: data-side changes you approve, no hardware · Operate: campaign and instruments in Simulation, every start approved with a one-time token, stopping always allowed) and five scripted **Demo** scenarios: what happened overnight, set up the data pipeline, run a closed-loop campaign, a step stalls mid-run, new to SAXS (guided step by step through the platform). Tabs: Chat (conversation with tool chips and approval cards, platform status, what this mode allows, Stop everything) · Action log · Permissions (each app's actions by level, and the rules). Scripted: no AI and no app is called. |
 
+## Platform front door (brainstorm)
+
+| Version | What changed |
+|---|---|
+| v1 | The whole platform made friendlier; the hub stays underneath as the supervisor. **Front door** "What do you want to do?": Process data I have · Run an autonomous campaign · Rehearse in Simulation · Learn SAXS with my data, each starting only the apps it needs; presets; recent projects; a desktop launcher (idea). **One setup check** before anything starts (project, config.yml, .poni, mask, conditions folder, reactor mode, knowledge base, AI login), each with its fix; red items block Start. **User level**: Student hides advanced settings, Scientist, Beamline staff. **One window**: pipeline steps in the left column with live dots and simpler names (Average, Subtraction incl. the Quality Gate, Analysis, Design loop, Synthesis, Watch); each app opens in the same page. **Live pipeline strip** frames → reduced → averaged → subtracted → graded → fitted → next recipe, a stalled stage turns red. **Guinier docked** on the right, aware of the open step, explains the stall and offers the fix. **One inbox** for alerts, held results and drafts. **Stop everything** always visible. |
+
 ## Others
 
 | File | What |
