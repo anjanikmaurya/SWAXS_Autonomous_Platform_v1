@@ -1,0 +1,180 @@
+"""Every background is measured at the temperature of the sample it pairs with
+(Nov 2026).
+
+Before: the reactor cooled to room temperature (temperature.cooldown_c) the
+moment a synthesis ended, so the flush, and the background taken in it, ran at
+~25 °C while the sample had been measured at e.g. 240 °C.
+
+Now:
+  * background_when "before": at the end of a run the reactor RAMPS to the next
+    condition's T during the flush that doubles as its blank;
+  * background_when "after": the finished condition's T is held for its
+    background;
+  * the background fires only once the setpoint and the reading agree (the
+    temperature-arming gate), in either arm mode; the flush keeps running while
+    it ramps; after temperature.timeout it fires anyway, with a warning;
+  * cooldown_c is used only when no condition follows.
+"""
+from __future__ import annotations
+
+import copy
+import time
+
+from src.reactor import load_config, ReactorController
+from src.reactor.recipe import Recipe
+
+
+def _ctl(when="before", **over):
+    cfg = copy.deepcopy(load_config())
+    cfg.setdefault("spec", {})["simulator"] = {"enabled": False}
+    cfg["spec"]["background_when"] = when
+    cfg.setdefault("temperature", {})["cooldown_c"] = 25.0
+    for k, v in over.items():
+        cfg["temperature"][k] = v
+    logs = []
+    c = ReactorController(cfg, backend="mock", log_cb=lambda m, t="info": logs.append((t, m)))
+    c._alive = False
+    time.sleep(0.25)                       # the loop thread exits; tests drive it
+    c._spec_enabled = True
+    c.auto_run = True
+    c.logs = logs
+    c._fired = []
+    c._fire_spec_collection = lambda rid, kind, *a, **k: c._fired.append((rid, kind))
+    c._manifest = lambda *a, **k: None
+    c._feedback = lambda *a, **k: None
+    c._event = lambda *a, **k: None
+    return c
+
+
+def _rec(rid, T):
+    return Recipe(T_reac=T, F_tot=80, x_ODE=0.2, x_TOP=0.1, x_oley=0.1, recipe_id=rid)
+
+
+def _running(c, rid="r001", T=240):
+    c.current = _rec(rid, T)
+    c.setpoints = {}
+    c._run_started = time.time() - 30
+    c._run_deadline = time.time() + 1
+    c.state = "running"
+    c.temp.set_temperature(T)
+
+
+def _said(c, needle):
+    return any(needle.lower() in m.lower() for _t, m in c.logs)
+
+
+def test_before_mode_ramps_to_the_next_condition_not_to_room_temperature():
+    c = _ctl("before")
+    try:
+        _running(c, "r001", 240)
+        c.queue.append((_rec("r002", 280), {}))
+        c._end_run(flush=True)
+        assert c.state == "flushing" and c._flush_kind == "blank"
+        assert c._bkg_recipe_id == "r002"
+        assert c.temp.target == 280, "the flush must ramp to the next condition's T"
+        assert c._bkg_T == 280
+        assert not _said(c, "cooling to")
+    finally:
+        c.shutdown()
+
+
+def test_after_mode_holds_the_finished_conditions_temperature_for_its_background():
+    c = _ctl("after")
+    try:
+        _running(c, "r001", 240)
+        c._end_run(flush=True)
+        assert c.state == "flushing" and c._bkg_recipe_id == "r001"
+        assert c.temp.target == 240 and c._bkg_T == 240
+        assert not _said(c, "cooling to")
+        # flush done, nothing queued: NOW it cools
+        c._bkg_fired = True
+        c._end_flush()
+        assert c.temp.target == 25.0 and _said(c, "cooling to 25")
+    finally:
+        c.shutdown()
+
+
+def test_nothing_queued_in_before_mode_cools_at_the_end_of_the_run():
+    c = _ctl("before")
+    try:
+        _running(c, "r001", 240)
+        c._end_run(flush=True)
+        assert c._flush_kind == "flush" and c._bkg_recipe_id == ""
+        assert c.temp.target == 25.0
+    finally:
+        c.shutdown()
+
+
+def test_first_blank_ramps_to_its_own_condition():
+    c = _ctl("before")
+    try:
+        c.queue.append((_rec("r001", 260), {}))
+        c._begin_next()
+        assert c._flush_kind == "blank" and c.temp.target == 260 and c._bkg_T == 260
+    finally:
+        c.shutdown()
+
+
+def test_background_waits_for_the_temperature_and_the_flush_keeps_running(monkeypatch):
+    c = _ctl("before")
+    try:
+        _running(c, "r001", 240)
+        c.queue.append((_rec("r002", 280), {}))
+        c._end_run(flush=True)
+        c._flush_deadline = time.time() - 1          # the planned firing time has passed
+        stable = {"v": False}
+        monkeypatch.setattr(c.temp, "is_stable", lambda: stable["v"])
+        c._tick_once()
+        assert c._fired == [], "no background while it is still ramping"
+        assert c.state == "flushing", "the flush must not end before its background"
+        assert c.status()["ramping"] is True and c.status()["bkg_target_T"] == 280
+        assert _said(c, "RAMPING")
+        stable["v"] = True
+        c._tick_once()
+        time.sleep(0.05)
+        assert c._fired == [("r002", "background")]
+        assert c.state == "flushing", "keeps flushing for the collection (lead time)"
+        assert c._flush_deadline >= time.time() + c._spec_lead - 1
+        assert c.status()["ramping"] is False
+    finally:
+        c.shutdown()
+
+
+def test_background_fires_anyway_after_the_temperature_timeout(monkeypatch):
+    c = _ctl("before", timeout=60.0)
+    try:
+        _running(c, "r001", 240)
+        c.queue.append((_rec("r002", 280), {}))
+        c._end_run(flush=True)
+        monkeypatch.setattr(c.temp, "is_stable", lambda: False)
+        now = time.time()
+        assert c._bkg_temperature_ready(now) is False
+        c._bkg_wait_since = now - 61
+        assert c._bkg_temperature_ready(now) is True
+        assert _said(c, "NOT at the sample temperature")
+    finally:
+        c.shutdown()
+
+
+def test_unwired_temperature_cannot_be_checked_and_does_not_block(monkeypatch):
+    c = _ctl("before")
+    try:
+        _running(c, "r001", 240)
+        c.queue.append((_rec("r002", 280), {}))
+        c._end_run(flush=True)
+        monkeypatch.setattr(type(c.temp), "source", property(lambda s: "unwired"))
+        assert c._bkg_temperature_ready(time.time()) is True
+        assert _said(c, "no temperature source is wired")
+    finally:
+        c.shutdown()
+
+
+def test_no_background_means_no_temperature_condition():
+    c = _ctl("before")
+    try:
+        c._spec_enabled = False
+        _running(c, "r001", 240)
+        c._end_run(flush=True)
+        assert c._bkg_T is None and c._bkg_temperature_ready(time.time()) is True
+    finally:
+        c.shutdown()

@@ -189,6 +189,12 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
         self._spec_bkg_tag = str(spec.get("bkg_tag", "bkg"))
         self._spec_fired = False        # sample acquisition fired this run
         self._bkg_fired = False         # background acquisition fired this flush
+        #: temperature the current flush's background must be measured at
+        #: (the paired sample's T_reac); None = no temperature condition
+        self._bkg_T: float | None = None
+        self._bkg_wait_since = 0.0      # when the background started waiting for the ramp
+        self._bkg_wait_logged = False
+        self._bkg_wait_last_log = 0.0
         #: which recipe the CURRENT flush's background belongs to ("" = none)
         self._bkg_recipe_id = ""
         #: recipe staged behind a pre-synthesis blank flush
@@ -880,15 +886,23 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
                 # fire the BACKGROUND 2D collection once, ~lead seconds before the
                 # flush ends (pure solvent in the capillary) — only for a real
                 # post-synthesis flush that has a recipe to tag it with
-                if (self._spec_enabled and not self._bkg_fired
-                        and self._bkg_recipe_id
-                        and now >= self._flush_deadline - self._spec_lead):
+                due = (self._spec_enabled and not self._bkg_fired
+                       and self._bkg_recipe_id
+                       and now >= self._flush_deadline - self._spec_lead)
+                if due and self._bkg_temperature_ready(now):
                     self._bkg_fired = True
+                    # fired late because of the ramp: keep flushing for the
+                    # collection, exactly as if it had fired on time
+                    # (the same gap as planned: the lead, or the whole flush if shorter)
+                    gap = min(self._spec_lead, getattr(self, "_flush_planned_s", self._spec_lead))
+                    if self._bkg_wait_since and self._flush_deadline - now < gap:
+                        self._flush_deadline = now + gap
                     threading.Thread(target=self._fire_spec_collection,
                                      args=(self._bkg_recipe_id, "background",
                                            self.backend, self.beamline),
                                      daemon=True).start()
-                if now > self._flush_deadline:
+                # the flush never ends before its background has been taken
+                if now > self._flush_deadline and not due:
                     self._end_flush()
 
     #: seconds between "still waiting" progress lines while arming
@@ -978,6 +992,11 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
                     "flush_pump":     self._flush_pump,
                 },
                 "flush_remaining_s": flush_left,
+                # RAMPING: the flush is waiting for the temperature its
+                # background must be measured at
+                "ramping": bool(self.state == "flushing" and self._bkg_wait_since
+                                and not self._bkg_fired),
+                "bkg_target_T": self._bkg_T,
                 "queue": [r.recipe_id for r, _ in self.queue],
                 "queue_len": len(self.queue),
                 "runs_completed": len(self.history),

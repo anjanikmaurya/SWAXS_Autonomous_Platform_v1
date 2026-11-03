@@ -22,7 +22,8 @@ across edits) — search the file for the name.
 | Pumps won't start / arming stuck | `sequence._begin_next` → `_start_recipe`, `controller._tick_once` (arming block); `config.yml arming` (`temperature`\|`timed` only) |
 | E-stop / Stop behaviour | `controller.estop` (pumps only; also sets `auto_run = False`), `abort` |
 | Nothing runs after an E-stop + Reset | `controller.estop` disabled auto-run — re-arm **▶ Run autonomously** |
-| Reactor won't cool after run | `sequence._end_run` (cooldown); `config.yml temperature.cooldown_c` |
+| Reactor won't cool after run | it cools only when no condition follows: `sequence._cool_down`; `config.yml temperature.cooldown_c` |
+| Background waits / "RAMPING" in the log | `sequence._bkg_temperature_ready` (setpoint vs reading, `temperature.timeout`) |
 | Simulation/Hardware toggle issues | `controller.switch_backend`; `app.py /api/backend` |
 | SPEC still "held" after quitting | `controller.shutdown` + `atexit` in `app.py` |
 | Pump on wrong COM / not found | `src/reactor/hardware.py RealPump`, `PumpBank`; serial matching |
@@ -135,7 +136,9 @@ arm (see the lifecycle below).
   `_flush_kind == "blank"` and calls `_start_recipe` (this is where arming actually
   happens: `temperature` or `timed`, `arm_wait_s`/`default_wait_s`) →
   `_enter_running` (pumps on) → sample shot at `run_deadline − spec_lead` →
-  `_end_run` (reagents off + **cooldown** `csettemp`) → `_enter_flush(kind="flush")`
+  `_end_run` (reagents off; **ramp** to the next condition's T via `_ramp_to`, or
+  `_cool_down` when none follows) → `_enter_flush` (the background waits in
+  `_bkg_temperature_ready` until the reactor is at its sample's T)
   → `_end_flush` → next recipe or `ready`.
   With `background_when: "after"` (legacy) `_begin_next` goes straight to
   `_start_recipe` and the blank is collected during the post-run flush instead.

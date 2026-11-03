@@ -64,7 +64,11 @@ check:
   is submitted and trips the E-stop during a run. `safety.flow_fault_estop: false`
   (shipped) means a pump that stays off its setpoint warns instead of E-stopping.
 - **`temperature`**: `tolerance` (2 °C), `read_interval_s` (1 s) and `cooldown_c`
-  (25 °C: the temperature set when a synthesis ends; `null` leaves it as is).
+  (25 °C: set only when no condition follows; `null` leaves it as is). Between
+  conditions the flush **ramps** to the temperature of the sample its background
+  pairs with (the next condition in `before` mode, the finished one in `after`
+  mode), and the background fires only when the setpoint and the reading agree
+  (at most `timeout` s, then it fires with a warning).
 - **`arming`**: `default_mode` is `temperature` (shipped: wait until the reactor is
   at temperature) or `timed` (wait `default_wait_s`, 120 s). These are the only two
   modes; a condition file with any other `arm_mode` is rejected.

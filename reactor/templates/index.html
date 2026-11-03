@@ -1053,7 +1053,11 @@ function render(st){
   // run status
   $('s-recipe').textContent=st.current_recipe?st.current_recipe.recipe_id:'—';
   $('s-elapsed').textContent=st.elapsed_s!=null?(fmtDur(st.elapsed_s)+' / '+fmtDur(st.duration_s)):'—';
-  $('s-flush').textContent=st.flush_remaining_s!=null?fmtDur(st.flush_remaining_s):'—';
+  // RAMPING: the flush keeps going until the reactor is at the temperature its
+  // background must be measured at (the paired sample's T)
+  $('s-flush').textContent=st.ramping?`ramping to ${st.bkg_target_T}°C, background waits`
+    :(st.flush_remaining_s!=null?fmtDur(Math.max(0,st.flush_remaining_s))
+      +(st.bkg_target_T!=null?` · background at ${st.bkg_target_T}°C`:''):'—');
   $('s-runs').textContent=st.runs_completed;
   $('s-queue').innerHTML=st.queue.length?st.queue.map(q=>`<span class="chip">${q}</span>`).join(''):'<span class="muted">Empty</span>';
   // Conditions keep ARRIVING with autonomous mode off — the toggle decides

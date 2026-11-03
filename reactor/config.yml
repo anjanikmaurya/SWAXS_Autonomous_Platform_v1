@@ -132,7 +132,9 @@ temperature:
                               # lock" stops excusing a frozen temperature and is reported
                               # as a fault. A hung macro used to suppress the staleness
                               # alarm for as long as it hung — up to cmd_wait_s per line.
-  cooldown_c:   25.0          # °C: cool the reactor to this the moment a synthesis run ends
+  cooldown_c:   25.0          # °C: cool to this only when NO condition follows (queue empty, paused, Stop).
+                                # Between conditions the flush ramps to the next one's T, so each background
+                                # is measured at its sample's temperature.
                               # (csettemp sent at run→flush). null/blank = leave temperature as-is.
 
 # ── Beamline / SPEC (temperature ramp, bstop, 2D data collection) ─────────────

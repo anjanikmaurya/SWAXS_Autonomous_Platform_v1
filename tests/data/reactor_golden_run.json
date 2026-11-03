@@ -43,16 +43,16 @@
     "\u26d4 abort \u2014 stopping reagents, going to flush"
    ],
    [
-    "info",
-    "\ud83c\udf21 synthesis complete \u2014 cooling to # \u00b0C"
-   ],
-   [
     "ok",
     "\u23f9 RUN END g# \u2014 ran #s of #s planned (-#s); stopped by: aborted"
    ],
    [
     "info",
     "   \u21b3 ended EARLY by #s because 'aborted' fired before the #s duration"
+   ],
+   [
+    "info",
+    "\ud83c\udf21 synthesis complete, nothing queued next \u2014 cooling to # \u00b0C"
    ],
    [
     "info",
@@ -152,6 +152,10 @@
    ],
    [
     "info",
+    "\ud83c\udf21 no next condition \u2014 cooling to # \u00b0C"
+   ],
+   [
+    "info",
     "\ud83d\udca4 no more conditions \u2014 pumps idled, waiting for next"
    ]
   ],
@@ -201,12 +205,12 @@
     "   \ud83d\udcf7 #D collection DISABLED (spec.enabled = false) \u2014 no data will be written this run"
    ],
    [
-    "info",
-    "\ud83c\udf21 synthesis complete \u2014 cooling to # \u00b0C"
-   ],
-   [
     "ok",
     "\u23f9 RUN END g# \u2014 ran #s of #s planned; stopped by: duration elapsed"
+   ],
+   [
+    "info",
+    "\ud83c\udf21 synthesis complete, nothing queued next \u2014 cooling to # \u00b0C"
    ],
    [
     "info",

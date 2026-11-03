@@ -5,6 +5,22 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ---
 
+## November 2026
+
+### Reactor: backgrounds measured at their sample's temperature
+
+- The reactor no longer cools to room temperature after every synthesis. During
+  the flush it **ramps** to the temperature of the sample the background pairs
+  with: the next condition's T (`background_when: "before"`), or the finished
+  condition's T held (`"after"`).
+- The background fires only once the setpoint and the reading agree (the same
+  gate as temperature arming, in either arm mode); the flush keeps running while
+  it ramps and never ends before its background. After `temperature.timeout` it
+  fires anyway with a warning. With no temperature source wired it fires on the
+  flush timer and says so.
+- `temperature.cooldown_c` is now used only when no condition follows (queue
+  empty, paused, Stop). The reactor page shows "ramping to … °C, background waits".
+
 ## October 2026
 
 ### Analyser: no fixed 3-min wait before the next recipe; More options open

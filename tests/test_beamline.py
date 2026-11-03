@@ -169,7 +169,10 @@ def _controller(spec):
     cfg = {"pumps": {n: {"max_flow": 1000.0} for n in PUMP_NAMES},
            "bounds": {"T_reac": [180, 300], "F_tot": [40, 120],
                       "x_each": [0, 0.3], "x_sum_max": 0.9},
-           "run": {"default_duration": 2.0}, "spec": spec}
+           "run": {"default_duration": 2.0}, "spec": spec,
+           # backgrounds wait until the reactor is at the sample's temperature
+           # (Nov 2026): no in-band hold, frequent reads, so the fast cycles fit
+           "temperature": {"stable_hold": 0.0, "read_interval_s": 0.1}}
     return ReactorController(cfg, backend="mock")
 
 

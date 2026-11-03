@@ -85,7 +85,7 @@ Not in the UI; check them before the first cycle.
 | `spec.read_source` | `"spec"` | With `"spec"`, temperature, I₀ and bstop stop updating for the whole of every collection (10 s × 10 frames = 100 s with no fresh temperature for the over-temperature interlock). `"epics"` keeps reading; verify the PVs with `tools/beamline_epics_test.py` first. |
 | `spec.background_when` | `"before"` | Physical order of each cycle, see step 7. `"after"` is the older order. |
 | `run.resume_auto_run` | `false` | **Run autonomously** is not switched back on after an app restart, because that would move pumps unattended. Turn it on by hand. |
-| `temperature.cooldown_c` | `25.0` | The reactor is set to this temperature when each synthesis ends. |
+| `temperature.cooldown_c` | `25.0` | Set only when no condition follows (queue empty, paused, Stop). Between conditions the flush ramps to the next condition's temperature, and the background waits until the reactor is there, so sample and background are measured at the same temperature. |
 
 **Target Runs.** Each campaign is a Target Run tagged `Run1`, `Run2`, … (one more
 than the highest on disk). The tag is the start of every `recipe_id` (`Run3_r001`,

@@ -93,8 +93,9 @@ zero failures.
 
 - Stop the Autonomous Synthesis app from the hub: it idles the pumps, closes the
   shutter and releases SPEC remote control for beamline staff.
-- Each synthesis that ends normally or with **Stop → flush** sets the reactor to
-  `temperature.cooldown_c` (25 °C). An E-stop leaves the temperature as it is, so
+- Between conditions the reactor ramps to the next condition's temperature during
+  the flush (backgrounds are measured at their sample's temperature). When no
+  condition follows, it is set to `temperature.cooldown_c` (25 °C). An E-stop leaves the temperature as it is, so
   after an E-stop cool it by hand (`csettemp <ambient>`).
 
 ---

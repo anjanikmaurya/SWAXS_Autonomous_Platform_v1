@@ -120,7 +120,8 @@ The reactor coil/cell is heated; temperature is **commanded and read through SPE
 not over a separate cable to the control PC:
 
 - **Set:** `csettemp <T>` (config `spec.set_temp_cmd`) — sent when a run arms and for
-  the end-of-run cooldown (`temperature.cooldown_c`).
+  the ramp to the next condition during the flush, and the cooldown
+  (`temperature.cooldown_c`) when no condition follows.
 - **Read:** either path, chosen by `spec.read_source`:
   - `"spec"` (shipped): the `CTEMP` counter (`spec.temp_counter`), refreshed by
     `ct 0.1` (`spec.read_refresh_cmd`) before each read.

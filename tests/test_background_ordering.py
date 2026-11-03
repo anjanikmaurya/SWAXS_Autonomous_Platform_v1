@@ -30,6 +30,10 @@ def _cfg(tmp_path, **spec_over):
     cfg["flush"]["duration"] = 0.3
     cfg["arming"] = {**cfg.get("arming", {}), "default_mode": "timed",
                      "default_wait_s": 0.05}
+    # the background now waits until the reactor is at its sample's temperature
+    # (Nov 2026): make the simulated ramp instant so these fast cycles stay fast
+    cfg["temperature"].update(mock_ramp=1e6, stable_hold=0.0)
+    cfg["spec"]["mock_ramp_c_per_s"] = 1e6
     return cfg
 
 

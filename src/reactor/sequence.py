@@ -108,6 +108,7 @@ class SequenceMixin:
             else:
                 self._log(f"🧪 blank first for {recipe.recipe_id} — flushing, then a "
                           f"background collection, then the synthesis", "info")
+            self._ramp_to(recipe.T_reac, f"the blank of {recipe.recipe_id}")
             self._enter_flush(kind="blank", duration=dur,
                               bkg_recipe_id=recipe.recipe_id)
             return
@@ -272,13 +273,12 @@ class SequenceMixin:
         failed = self.pumps.zero_pumps(REAGENT_PUMPS)
         if failed:
             self._log(f"⚠ could not zero reagent pump(s): {', '.join(failed)} — check them", "warn")
-        # synthesis is over: cool the reactor to room temperature (if configured)
-        if self.cooldown_c is not None:
-            try:
-                self.temp.set_temperature(self.cooldown_c)
-                self._log(f"🌡 synthesis complete — cooling to {self.cooldown_c:g} °C", "info")
-            except Exception as exc:
-                self._log(f"⚠ cooldown command failed: {exc}", "warn")
+        # Synthesis is over. The temperature is NOT dropped to room temperature
+        # here any more: every background is measured at the temperature of the
+        # sample it is paired with (Nov 2026). Where it goes next is decided
+        # with the flush below: the next condition's T (before mode), this
+        # condition's T held for its background (after mode), or cooldown_c
+        # when nothing follows.
         # mean measured flow per pump over the run (from the flow sensors)
         measured = ({nm: round(self._meas_sum.get(nm, 0.0) / self._meas_n, 4)
                      for nm in self._meas_sum} if self._meas_n
@@ -352,11 +352,98 @@ class SequenceMixin:
                 self._pending = (nxt_recipe, nxt_setpoints)
                 self._log(f"🧪 this flush doubles as the blank for the next "
                           f"condition ({nxt_recipe.recipe_id})", "info")
+                # the RAMP: from this condition's T to the next one's, during
+                # the flush, so its blank is measured at its own temperature
+                self._ramp_to(nxt_recipe.T_reac, f"the blank of {nxt_recipe.recipe_id}")
                 self._enter_flush(kind="blank", bkg_recipe_id=nxt_recipe.recipe_id)
             else:
+                bkg_here = (self._spec_enabled and self.background_when == "after"
+                            and rec is not None)
+                if bkg_here:
+                    self._log(f"🌡 holding {rec.T_reac:g} °C for the background of "
+                              f"{rec.recipe_id}", "info")
+                elif not (self.queue and self.auto_run):
+                    self._cool_down("synthesis complete, nothing queued next")
                 self._enter_flush(kind="flush")
         else:
+            self._cool_down("synthesis complete")
             self._to_idle()
+
+    def _ramp_to(self, T: float, why: str) -> None:
+        """Start the RAMP to the temperature a background will be measured at."""
+        try:
+            T = float(T)
+        except (TypeError, ValueError):
+            return
+        self._bkg_T = T
+        try:
+            ok = self.temp.set_temperature(T)
+        except Exception as exc:
+            self._log(f"⚠ temperature command failed: {exc}", "warn")
+            return
+        if ok is False:
+            return                    # set_temperature has already said why
+        self._log(f"🌡 ramping to {T:g} °C for {why}", "info")
+
+    def _cool_down(self, why: str) -> None:
+        """Cool to ``temperature.cooldown_c``, only when no condition follows."""
+        self._bkg_T = None
+        if self.cooldown_c is None:
+            return
+        try:
+            if abs(float(self.temp.target) - self.cooldown_c) < 1e-9:
+                return                # already there; no repeated command / log line
+        except Exception:
+            pass
+        try:
+            self.temp.set_temperature(self.cooldown_c)
+            self._log(f"🌡 {why} — cooling to {self.cooldown_c:g} °C", "info")
+        except Exception as exc:
+            self._log(f"⚠ cooldown command failed: {exc}", "warn")
+
+    def _bkg_temperature_ready(self, now: float) -> bool:
+        """May the background fire? Only once the reactor is AT the paired
+        sample's temperature: the setpoint compared with the reading, the same
+        gate as temperature arming (in either arm mode). The flush keeps running
+        while it ramps, so the capillary stays clean. Waits at most
+        ``temperature.timeout`` past the planned time, then fires with a warning.
+        With no temperature source at all ("unwired") nothing can be compared:
+        fire on the flush timer and say so."""
+        T = getattr(self, "_bkg_T", None)
+        if T is None:
+            return True
+        if self.temp.source == "unwired":
+            if not self._bkg_wait_logged:
+                self._bkg_wait_logged = True
+                self._log(f"⚠ no temperature source is wired: the background for "
+                          f"{self._bkg_recipe_id} cannot be checked against "
+                          f"{T:g} °C and is taken on the flush timer", "warn")
+            return True
+        if self.temp.is_stable() and abs(float(self.temp.target) - T) < 1e-6:
+            if self._bkg_wait_since:
+                self._log(f"🌡 at {self.temp.current:.1f} °C (target {T:g}) after "
+                          f"{now - self._bkg_wait_since:.0f}s of ramping — "
+                          f"taking the background", "ok")
+            return True
+        if not self._bkg_wait_since:
+            self._bkg_wait_since = now
+            self._bkg_wait_logged = False
+            self._log(f"🌡 RAMPING: {self.temp.current:.1f} °C → {T:g} °C; the "
+                      f"background for {self._bkg_recipe_id} waits for it "
+                      f"(the flush keeps running)", "info")
+            return False
+        waited = now - self._bkg_wait_since
+        if waited > self.temp.timeout:
+            self._log(f"⚠ the reactor did not reach {T:g} °C within "
+                      f"{self.temp.timeout:g}s (it reads {self.temp.current:.1f} °C) — "
+                      f"taking the background for {self._bkg_recipe_id} anyway; "
+                      f"it is NOT at the sample temperature", "warn")
+            return True
+        if now - getattr(self, "_bkg_wait_last_log", 0.0) >= self.ARM_PROGRESS_S:
+            self._bkg_wait_last_log = now
+            self._log(f"   … ramping: {self.temp.current:.1f} °C of {T:g} °C "
+                      f"({waited:.0f}s)", "info")
+        return False
 
     def _blank_flush_duration(self) -> float | None:
         """Duration for a pre-synthesis blank. Returns the short rinse when the
@@ -433,7 +520,10 @@ class SequenceMixin:
         self._flow_faulted_prev = set()
         self._flush_kind = kind
         self._flush_deadline = time.time() + d
+        self._flush_planned_s = d
         self._bkg_fired = False        # arm the background acquisition for this flush
+        self._bkg_wait_since = 0.0     # ramp wait for this flush's background
+        self._bkg_wait_logged = False
         # Which recipe this flush's background belongs to. Empty = collect none.
         if bkg_recipe_id:
             self._bkg_recipe_id = str(bkg_recipe_id)
@@ -441,6 +531,10 @@ class SequenceMixin:
             self._bkg_recipe_id = self.current.recipe_id
         else:
             self._bkg_recipe_id = ""
+        if not self._bkg_recipe_id or not self._spec_enabled:
+            self._bkg_T = None
+        elif kind == "flush" and self.current is not None and getattr(self, "_bkg_T", None) is None:
+            self._bkg_T = float(self.current.T_reac)     # after mode: this condition's T
         self._log(f"🧼 {'BLANK' if kind == 'blank' else 'FLUSH'} START ({kind}) — "
                   f"{flush_pump} at {r:g} µL/min for {d:g}s; "
                   f"new recipes are blocked until it finishes", "info")
@@ -511,6 +605,7 @@ class SequenceMixin:
         if advancing:
             self._begin_next()
         else:
+            self._cool_down("no next condition")
             self.pumps.idle_all()   # vent all pumps (P0) — not just hold flow 0
             self.state = "ready"
             self.current = None

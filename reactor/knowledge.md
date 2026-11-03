@@ -120,8 +120,14 @@ Normal path: `idle → arming → running → flushing → ready`.
   `"after"` collects the blank during the post-run flush.
 - **Flush**: the 4 reagent pumps zero and the flush pump runs at `flush.rate`
   for `flush.duration`; new recipes wait until it is done. On completion it
-  advances to the next queued recipe **only while auto-run is on**. When a
-  synthesis run ends the temperature is set to `temperature.cooldown_c` (25 °C).
+  advances to the next queued recipe **only while auto-run is on**.
+- **Ramping**: the reactor does NOT cool between conditions. During the flush it
+  ramps to the temperature of the sample the background belongs to (the next
+  condition in `"before"` mode; the finished one is held in `"after"` mode), and
+  the background is taken only when the setpoint and the reading agree, so
+  sample and background are at the same temperature. The flush keeps running
+  meanwhile; after `temperature.timeout` the background is taken anyway, with a
+  warning. `temperature.cooldown_c` (25 °C) is set only when no condition follows.
 
 ### Stopping autonomous mode is a pause, not an abort
 
@@ -156,7 +162,7 @@ A recipe (`T_reac`, `F_tot`, `x_ODE`, `x_TOP`, `x_oley`) becomes:
 | `safety.flow_fault_estop` / `temp_stale_estop` | false / false | Warn only (true = E-stop) |
 | `temperature.tolerance` / `stable_hold` / `timeout` | 2 °C / 5 s / 900 s | Temperature arming gate |
 | `temperature.read_interval_s` | 1.0 s | Read rate for temperature, bstop, I0 |
-| `temperature.cooldown_c` | 25 °C | Set when a run ends (blank = leave as is) |
+| `temperature.cooldown_c` | 25 °C | Set only when no condition follows (blank = leave as is) |
 | `arming.default_mode` / `default_wait_s` | temperature / 120 s | See below |
 | `run.default_duration` / `min_dwell_s` | 600 s / 60 s | Fallback run time, minimum dwell |
 | `run.advance_on_new_file` | true | Hold condition until the next file arrives |
