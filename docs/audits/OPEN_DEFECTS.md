@@ -336,6 +336,30 @@ Write-up with evidence, fixes and tests: [ANALYZER_QUICK_AUDIT_2026_10.md](ANALY
 | AN14 | LOW (structure) | Clarity of code | **One 2,818-line page with about 1,900 lines of inline script** and global state shared by every tab (`_kset`, `_kStepSet`, `_fk`, `_fkPart`, `_aiLevel`, ...). Changes in one tab break others (this audit's own layout pass hit two such races). | Split the script into per-tab files served as static JS (`setup.js`, `fitting.js`, `report.js`, `knowledge.js`, `guide.js`) with one small state module; keep the jsdom harness as the guard. | The harness passes unchanged against the split files. |
 | AN15 | ~~HIGH~~ **FIXED 2026-10-28** | Accuracy | **Broad size distributions were fitted with the wrong shape and size.** Found by `tools/analyzer_check.py --loop` (Pareto campaign: median size error 9.3 %). The robust fitter (`src/analysis/model_fit.py`) used sasmodels' default ±3σ for the Schulz distribution, which cuts the large-particle tail; with scattering ∝ V² the model curve was up to 11 % off the true curve at PDI 0.3 (2 % at 0.15), so Catalogue + BIC explained broad spheres as core-shell, ellipsoid or sticky spheres with sizes off by up to 60 %. | Integrate over ±6σ with 35 points (< 0.2 % error); the simulator and the benchmark curves now also use the full distribution. | `tests/test_fitter_phase2.py::test_broad_spheres_are_fitted_as_spheres_with_the_right_size` |
 
+---
+
+## Reactor and Analyser quick audit, 2026-11-13 (RQ1 to RQ4, AQ1 to AQ5; all fixed)
+
+A read-only audit of both apps, then the fixes with tests in
+`tests/test_background_temperature.py` (RQ) and
+`tests/test_analyzer_quick_audit_2026_11.py` (AQ). RQ1 and RQ2 were regressions
+from the background-at-sample-temperature change (f62fde6) the same month.
+Nothing here relaxed a safety check: the E-stop still leaves the temperature
+alone, every refused value is refused before a pump or a condition file is
+touched, and new alerts use the never-suppressed `reactor.safety` event.
+
+| ID | Severity | Area | Finding | Fix |
+|---|---|---|---|---|
+| RQ1 | ~~HIGH~~ **FIXED** | Reactor, temperature | In `background_when: "after"` the first condition's T stayed the background target for every later flush, so each background waited the full `temperature.timeout` and fired with a false warning. | `_enter_flush` always uses the finished condition's T. |
+| RQ2 | ~~HIGH~~ **FIXED** (safety) | Reactor, temperature | Stop during a ramping flush (and an arm timeout with nothing queued) went idle with the heater at the next condition's T, unsupervised. | `_to_idle` cools to `cooldown_c` and clears the background target (E-stop unchanged). |
+| RQ3 | ~~MED~~ **FIXED** | Reactor, API | `/api/flush` and the run settings took "nan"/"inf": a flush that never ends, and a status stream the page could not parse (the page froze while looking live); "abc" was a 500. | 400 for anything not finite and above 0, before the pumps are touched; `_enter_flush` falls back on non-finite values; status and stream are strict JSON. |
+| RQ4 | ~~LOW~~ **FIXED** | Reactor, alerts | An old background target showed after a stop; a temperature that never arrived, or a failed temperature command, was only logged. | Target shown only while flushing; both now raise `reactor.safety`. |
+| AQ1 | ~~HIGH~~ **FIXED** | Analyser, accuracy | q was taken as Å⁻¹ if "å" appeared anywhere in the header, including sample paths, so a name like "Pålsson" made every radius 10x too small. | The unit comes from the column label via `q_unit_from_header` (as every other app). |
+| AQ2 | ~~MED~~ **FIXED** | Analyser, resume | A restart dropped the `expired` flag, so a late result for a timed-out condition was refused and the measured recipe stayed a failure. | The replay keeps every flag `tell()` does not set. |
+| AQ3 | ~~MED~~ **FIXED** | Analyser, Continue | Continue re-held results the operator had accepted, and could replay a later AI refit instead of the value the loop learned. | A durable ledger (`told` in `Results/campaign_<id>.json`) records each told value and accept; Continue replays it. |
+| AQ4 | ~~LOW-MED~~ **FIXED** | Analyser, API | Start did not check the target on the server: tolerance 0 failed every recipe; a non-number threw after the old conditions were set aside. | Target, tolerance and PDI cap must be finite and above 0, budget a whole number 1 to 500, checked before anything is cleared. |
+| AQ5 | ~~LOW~~ **FIXED** | Analyser | Continue hard-coded `reactor/feedback`; the 1 Hz status read `_batches` without the lock. | `_feedback_dir()` everywhere; the status snapshot is taken under the lock. |
+
 ## Redundancy
 
 An AST scan compared every same-named helper across the ten app files. Most

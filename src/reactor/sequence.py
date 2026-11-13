@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import math
 import time
 from collections import deque
 
@@ -382,7 +383,14 @@ class SequenceMixin:
             self._log(f"⚠ temperature command failed: {exc}", "warn")
             return
         if ok is False:
-            return                    # set_temperature has already said why
+            # set_temperature has logged it; tell the watchdog too, because the
+            # background will now wait out the timeout for a ramp that never
+            # started (audit RQ4)
+            self._event("reactor.safety", {"check": "temperature command failed",
+                                           "detail": f"could not set {T:g} °C for {why}; "
+                                                     f"the heater is not ramping",
+                                           "state": self.state})
+            return
         self._log(f"🌡 ramping to {T:g} °C for {why}", "info")
 
     def _cool_down(self, why: str) -> None:
@@ -438,6 +446,14 @@ class SequenceMixin:
                       f"{self.temp.timeout:g}s (it reads {self.temp.current:.1f} °C) — "
                       f"taking the background for {self._bkg_recipe_id} anyway; "
                       f"it is NOT at the sample temperature", "warn")
+            # a heater that cannot reach its setpoint is a safety matter, not
+            # only a data-quality one: alert, never just log (audit RQ4)
+            self._event("reactor.safety", {"check": "temperature not reached",
+                                           "recipe_id": self._bkg_recipe_id,
+                                           "detail": f"{self.temp.current:.1f} °C after "
+                                                     f"{waited:.0f}s, target {T:g} °C; "
+                                                     f"background taken anyway",
+                                           "state": self.state})
             return True
         if now - getattr(self, "_bkg_wait_last_log", 0.0) >= self.ARM_PROGRESS_S:
             self._bkg_wait_last_log = now
@@ -476,12 +492,12 @@ class SequenceMixin:
         # operation whose failure is invisible — it announces START, waits the
         # full duration, announces complete, and may have moved nothing. Never
         # command a non-positive rate; fall back to the config value and say so.
-        if r <= 0:
+        if not math.isfinite(r) or r <= 0:
             self._log(f"⚠ flush rate {r:g} µL/min is not usable — falling back to "
                       f"the configured {self.flush_rate:g} µL/min so the line is "
                       f"actually cleaned", "warn")
             r = float(self.flush_rate)
-        if d <= 0:
+        if not math.isfinite(d) or d <= 0:
             self._log(f"⚠ flush duration {d:g}s is not usable — falling back to "
                       f"the configured {self.flush_duration:g}s", "warn")
             d = float(self.flush_duration)

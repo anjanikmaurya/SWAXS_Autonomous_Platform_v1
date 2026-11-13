@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import collections
 import json
+import math
 import os
 import re
 import sys
@@ -36,7 +37,7 @@ if str(_ROOT) not in sys.path:
 from src.favicon import register_favicon               # noqa: E402
 from src.plot_lock import MPL_LOCK                      # noqa: E402  (process-wide pyplot lock)
 from src.analysis.nanoparticle import analyze_profile, model_intensity   # noqa: E402
-from src.utils.read_dat_metadata import read_dat_data_metadata           # noqa: E402
+from src.utils.read_dat_metadata import read_dat_data_metadata, q_unit_from_header   # noqa: E402
 from src.reactor.intake import decide_intake                             # noqa: E402
 from src.manifest import (update_manifest, add_analysis_entry,          # noqa: E402
                           set_project_meta)
@@ -814,6 +815,24 @@ def _campaign_record(outcome: dict | None = None) -> dict:
     return rec
 
 
+def _ledger(rid: str, rec: dict | None) -> None:
+    """Write what the campaign actually LEARNED for a recipe into the durable
+    campaign record (meta "told"), so Continue replays exactly that: the value
+    told (not a later AI refit that overwrote the Fit file) and the operator's
+    accept (audit AQ3, Nov 2026). Never raises."""
+    if not rid or not rec:
+        return
+    try:
+        told = _campaign_meta.setdefault("told", {})
+        told[rid] = {k: rec.get(k) for k in ("size", "pdi", "confidence", "model", "held")}
+        for k in ("accepted", "late"):
+            if rec.get(k):
+                told[rid][k] = True
+        _write_campaign_record()
+    except Exception as exc:                                  # noqa: BLE001
+        _emit(f"⚠ could not record {rid} in the campaign ledger: {exc}", "warn")
+
+
 def _write_campaign_record(outcome: dict | None = None) -> None:
     """One JSON per campaign, in Results/ — a sibling of the folder this same
     campaign gets at the end (`Results/campaign_<id>/`), not inside it.
@@ -1063,8 +1082,12 @@ def _restore_campaign() -> None:
                       rec.get("pdi"), float(rec.get("confidence") or 0.0),
                       recipe_id=rec.get("recipe_id", ""),
                       held=rec.get("held"), model=rec.get("model"))
-            if rec.get("accepted"):
-                camp.history[-1]["accepted"] = True
+            # carry every flag tell() does not set: `accepted`, and `expired` /
+            # `late` / `source_file`, without which a late result for a timed-out
+            # condition was refused after a restart (audit AQ2, Nov 2026)
+            for k, v in rec.items():
+                if k not in camp.history[-1]:
+                    camp.history[-1][k] = v
         if _is_ai(camp):
             camp.from_state(st.get("ai_state"))
         # Next ask() must skip every proposal already issued: the replayed results
@@ -1398,8 +1421,9 @@ def _load_params_for_recipe(recipe_id: str) -> dict | None:
     finishes — see reactor/app.py::_feedback_cb; never pruned). Returns None
     if the file is missing or doesn't carry all five ParameterSpace.NAMES —
     an unrecoverable observation, skipped by the caller, never fabricated."""
-    root = Path(_project_root) if _project_root else Path.cwd()
-    p = root / "reactor" / "feedback" / f"{recipe_id}.done.json"
+    # the folder the reactor actually writes to (folders.feedback), not a
+    # hard-coded reactor/feedback (audit AQ5, Nov 2026)
+    p = _feedback_dir() / f"{recipe_id}.done.json"
     try:
         payload = json.loads(p.read_text(encoding="utf-8"))
         recipe = payload.get("recipe") or {}
@@ -1428,7 +1452,7 @@ def _continue_run() -> dict:
     meta_keys = ("objective", "started_at", "operator", "run_no", "run_tag",
                  "goal", "spec_units", "optimiser", "optimiser_requested",
                  "size_range", "fitter", "method_params", "expected_shape", "seeds",
-                 "seed_kinds", "knowledge", "prior", "ai", "fit_knowledge")
+                 "seed_kinds", "knowledge", "prior", "ai", "fit_knowledge", "told")
     cfg = {k: rec[k] for k in cfg_keys if k in rec}
     meta = {k: rec[k] for k in meta_keys if k in rec}
     campaign_id = str(rec.get("campaign_id") or "")
@@ -1457,10 +1481,23 @@ def _continue_run() -> dict:
             _emit(f"⚠ resume: no recoverable params for {fr['recipe_id']} — "
                   f"this measurement is not counted toward the budget", "warn")
             continue
-        camp.tell(params, fr["size"], fr["pdi"], fr["confidence"],
-                  recipe_id=fr["recipe_id"],
-                  held=held_reason(fr.get("model"), meta.get("expected_shape") or "any"),
-                  model=fr.get("model"))
+        # What the loop actually learned wins over the Fit file: the Fit file can
+        # hold a later AI refit, and it knows nothing of an operator's accept
+        # (audit AQ3). Campaigns from before the ledger fall back to the Fit file.
+        t = (meta.get("told") or {}).get(fr["recipe_id"])
+        if t:
+            camp.tell(params, t.get("size"), t.get("pdi"), float(t.get("confidence") or 0.0),
+                      recipe_id=fr["recipe_id"],
+                      held=None if t.get("accepted") else t.get("held"),
+                      model=t.get("model"))
+            for k in ("accepted", "late"):
+                if t.get(k):
+                    camp.history[-1][k] = True
+        else:
+            camp.tell(params, fr["size"], fr["pdi"], fr["confidence"],
+                      recipe_id=fr["recipe_id"],
+                      held=held_reason(fr.get("model"), meta.get("expected_shape") or "any"),
+                      model=fr.get("model"))
         replayed += 1
     camp._n_asked = len(camp.history)     # next ask() proposes a NEW point, not an already-replayed seed
 
@@ -1492,8 +1529,7 @@ def _continue_run() -> dict:
     # files, Conditions/done/ (consumed or withdrawn) and the reactor feedback.
     issued = [fr["recipe_id"] for fr in fit_recs] + reissued
     for folder, pat in ((done_dir, f"{run_tag}_r*.*"),
-                        (Path(_project_root or Path.cwd()) / "reactor" / "feedback",
-                         f"{run_tag}_r*.done.json")):
+                        (_feedback_dir(), f"{run_tag}_r*.done.json")):
         try:
             if folder.is_dir():
                 issued += [f.name for f in folder.glob(pat)]
@@ -1554,6 +1590,7 @@ def _accept_late_result(name: str, res: dict) -> bool:
         return False
     if rec is None:
         return False
+    _ledger(rid, rec)
     _emit(f"📊 late result for expired {rid}: R={size} PDI={pdi} conf={conf} "
           f"recorded in place of the failure (loss={rec['loss']:.3f})", "info")
     if _campaign.status_str != "running":
@@ -1652,6 +1689,7 @@ def _tell_recipe(rid: str, name: str, it: dict, note: str = "") -> None:
                   f"{exc}); left pending", "error")
             return
         _told_recently.append(rid)
+        _ledger(rid, _campaign.history[-1])
         _emit(f"📊 told campaign {rid}: R={size} PDI={pdi} conf={conf} "
               f"(loss={_campaign.history[-1]['loss']:.3f})" + (f" [{note}]" if note else ""), "info")
         if _is_ai(_campaign) and _campaign.review_due():
@@ -1851,9 +1889,13 @@ def _downsample(x, n=260):
 
 def _q_is_angstrom(header_lines) -> bool:
     """True if the .dat q column is in Å⁻¹ (e.g. background's ML-truncated files,
-    labelled 'q_A-1'). Otherwise nm⁻¹ (the platform default)."""
-    txt = " ".join(header_lines or []).lower()
-    return ("q_a-1" in txt) or ("a^-1" in txt) or ("å" in txt)
+    labelled 'q_A-1'). Otherwise nm⁻¹ (the platform default).
+
+    Reads the unit from the COLUMN LABEL, through the same reader every other
+    app uses. It used to search the whole header for "å", so a sample or
+    project path such as /data/Pålsson/... made every radius 10x too small
+    (audit AQ1, Nov 2026)."""
+    return q_unit_from_header(header_lines) == "A^-1"
 
 
 def _is_simulated(meta, header_lines) -> bool:
@@ -2792,10 +2834,15 @@ def _campaign_status() -> dict:
         st["fit_knowledge"] = _campaign_meta["fit_knowledge"]
     _now = time.time()
     st["batch_settle_s"] = _settle_s()
-    st["collecting"] = [{"recipe_id": rid, "n": len(b.get("items") or {}),
-                         "best_conf": round(_best_batch(b["items"])[1]["confidence"], 2) if b.get("items") else None,
-                         "quiet_s": round(_now - b.get("last", _now)), "run_done": _run_done(rid)}
-                        for rid, b in list(_batches.items())]
+    # snapshot under the lock: the watcher and the AI refit worker change
+    # _batches while this 1 Hz status is built (audit AQ5)
+    with _campaign_lock:
+        _snap = [(rid, len(b.get("items") or {}),
+                  round(_best_batch(b["items"])[1]["confidence"], 2) if b.get("items") else None,
+                  b.get("last", _now)) for rid, b in list(_batches.items())]
+    st["collecting"] = [{"recipe_id": rid, "n": n, "best_conf": bc,
+                         "quiet_s": round(_now - last), "run_done": _run_done(rid)}
+                        for rid, n, bc, last in _snap]
     st["ai_fits_waiting"] = len(_refits_pending) if "_refits_pending" in globals() else 0
     if _active_fitter == "llm_assisted" and "_ai_guard" in globals():
         st["ai_fitter"] = _ai_guard.status()
@@ -2944,6 +2991,27 @@ def api_campaign_start():
         # Refuse BEFORE touching anything: a bad starting recipe or cold start
         # must never clear the queue or half-start a run.
         _n_init, _seeds, _errs, _shape, _kn = _cold_start_request(b, space, _cfg_live)
+        # The target, checked on the server too (audit AQ4, Nov 2026): only the
+        # page checked them, so a tolerance of 0 made every tell raise and every
+        # measured recipe expire as FAILED, and a non-number threw AFTER the old
+        # condition files had been cleared.
+        def _pos(key, default, what):
+            try:
+                v = float(b.get(key, default))
+            except (TypeError, ValueError):
+                _errs.append(f"{what} must be a number"); return default
+            if not (math.isfinite(v) and v > 0):
+                _errs.append(f"{what} must be above 0"); return default
+            return v
+        _pos("target_size", 5.0, "the target size")
+        _pos("tolerance", 0.3, "the tolerance")
+        _pos("pdi_cap", 0.15, "the PDI cap")
+        try:
+            _bud = float(b.get("budget", 25))
+            if not (math.isfinite(_bud) and _bud == int(_bud) and 1 <= _bud <= 500):
+                _errs.append("the budget must be a whole number from 1 to 500")
+        except (TypeError, ValueError):
+            _errs.append("the budget must be a whole number from 1 to 500")
         try:
             _conf_min = float(b.get("confidence_min", 0.5))
         except (TypeError, ValueError):
@@ -3192,6 +3260,7 @@ def api_campaign_accept():
         if rid not in held_ids:
             return jsonify({"ok": False, "error": "nothing held for that recipe"}), 404
         rec = _campaign.accept(rid)
+        _ledger(rid, rec)
         _emit(f"✓ {rid} accepted by the operator ({rec.get('model')}): it now counts "
               f"in the search", "ok")
         if _campaign.status_str != "running":

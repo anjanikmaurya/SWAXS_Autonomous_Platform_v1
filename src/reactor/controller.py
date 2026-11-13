@@ -21,6 +21,7 @@ This module is pure Python (no Flask).  The app injects callbacks:
 from __future__ import annotations
 
 import logging
+import math
 import threading
 import time
 from collections import deque
@@ -442,9 +443,12 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
             return key in d and str(d.get(key)).strip() != ""
         def num(v):
             try:
-                return float(v)
+                f = float(v)
             except (TypeError, ValueError):
                 return None
+            # "nan" / "inf" parse as floats; a NaN passes every `< 0` check and a
+            # flush deadline of NaN never arrives (audit RQ3, Nov 2026)
+            return f if math.isfinite(f) else None
 
         def bounded(key, *, allow_zero: bool, what: str):
             """Parse one field, or return None and log the refusal."""
@@ -996,7 +1000,9 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
                 # background must be measured at
                 "ramping": bool(self.state == "flushing" and self._bkg_wait_since
                                 and not self._bkg_fired),
-                "bkg_target_T": self._bkg_T,
+                # only meaningful during a flush; an E-stop / vent / stop must
+                # not leave an old target on the page (audit RQ4)
+                "bkg_target_T": self._bkg_T if self.state == "flushing" else None,
                 "queue": [r.recipe_id for r, _ in self.queue],
                 "queue_len": len(self.queue),
                 "runs_completed": len(self.history),

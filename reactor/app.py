@@ -18,6 +18,7 @@ from __future__ import annotations
 import collections
 import datetime
 import json
+import math
 import logging
 import os
 import sys
@@ -1034,11 +1035,36 @@ def api_queue_clear():
                     "recipe_ids": [d.get("recipe_id") for d in removed]})
 
 
+def _finite(o):
+    """Replace NaN / ±inf anywhere in a JSON-bound value with None."""
+    if isinstance(o, float):
+        return o if math.isfinite(o) else None
+    if isinstance(o, dict):
+        return {k: _finite(v) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [_finite(v) for v in o]
+    return o
+
+
 @app.route("/api/flush", methods=["POST"])
 def api_flush():
     b = request.get_json(silent=True) or {}
-    rate = b.get("rate"); dur = b.get("duration")
-    ok = _ctrl.flush_now(float(rate) if rate else None, float(dur) if dur else None)
+    vals = {}
+    # Refuse anything that is not a finite positive number BEFORE the pumps are
+    # touched: "nan" made a flush that never ends (audit RQ3); "abc" was a 500.
+    for key in ("rate", "duration"):
+        v = b.get(key)
+        if v is None or str(v).strip() == "":
+            vals[key] = None
+            continue
+        try:
+            f = float(v)
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "error": f"{key} must be a number, got {v!r}"}), 400
+        if not math.isfinite(f) or f <= 0:
+            return jsonify({"ok": False, "error": f"{key} must be a finite number above 0, got {v!r}"}), 400
+        vals[key] = f
+    ok = _ctrl.flush_now(vals["rate"], vals["duration"])
     # A refusal used to be a bare {"ok": false} with no message, and the UI only
     # renders r.error — so in the four states where flush_now returns False the
     # button was a silent no-op that read as success (audit R16).
@@ -1123,7 +1149,7 @@ def _status_cached() -> dict:
 
 @app.route("/api/status")
 def api_status():
-    return jsonify(_status_cached())
+    return jsonify(_finite(_status_cached()))
 
 
 @app.route("/api/restart_notice")
@@ -1143,7 +1169,10 @@ def api_stream():
                 new = [ln for (s, ln) in _log if s > last]
                 if _log:
                     last = _log[-1][0]
-            yield "data: " + json.dumps({"status": _status_cached(), "logs": new}) + "\n\n"
+            # strict JSON: a bare NaN is valid Python json but JSON.parse rejects
+            # it, and the page then froze while still looking live (audit RQ3)
+            yield "data: " + json.dumps(_finite({"status": _status_cached(), "logs": new}),
+                                        allow_nan=False) + "\n\n"
             time.sleep(0.5)
     return Response(gen(), mimetype="text/event-stream")
 

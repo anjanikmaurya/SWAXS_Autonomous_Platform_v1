@@ -7,6 +7,19 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## November 2026
 
+### Reactor and Analyser quick audit: 9 fixes
+
+- Reactor: "after" mode measures each background at its own condition's T
+  (RQ1); Stop during a ramp cools the reactor (RQ2); non-numeric or NaN flush
+  values are refused with a 400 (RQ3); a temperature that is never reached now
+  alerts the watchdog (RQ4).
+- Analyser: q units come from the column label only, so an "å" in a path no
+  longer makes sizes 10x too small (AQ1); a late result for an expired condition
+  still counts after a restart (AQ2); Continue replays what the loop learned and
+  your accepts (AQ3); Start checks the target on the server (AQ4); Continue uses
+  the reactor's configured feedback folder (AQ5). Details in
+  `docs/audits/OPEN_DEFECTS.md`.
+
 ### Reactor: backgrounds measured at their sample's temperature
 
 - The reactor no longer cools to room temperature after every synthesis. During

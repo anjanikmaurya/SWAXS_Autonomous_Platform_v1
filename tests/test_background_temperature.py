@@ -225,3 +225,76 @@ def test_estop_still_leaves_the_temperature_alone():
         assert c.temp.target == 280
     finally:
         c.shutdown()
+
+
+def test_temperature_timeout_alerts_the_watchdog(monkeypatch):
+    """Audit RQ4: a heater that never reaches the target was only logged."""
+    c = _ctl("before", timeout=60.0)
+    try:
+        ev = []
+        c._event = lambda t, d=None: ev.append((t, d))
+        _running(c, "r001", 240)
+        c.queue.append((_rec("r002", 280), {}))
+        c._end_run(flush=True)
+        monkeypatch.setattr(c.temp, "is_stable", lambda: False)
+        now = time.time()
+        c._bkg_temperature_ready(now)
+        c._bkg_wait_since = now - 61
+        assert c._bkg_temperature_ready(now) is True
+        assert any(t == "reactor.safety" and d["check"] == "temperature not reached" for t, d in ev)
+    finally:
+        c.shutdown()
+
+
+def test_old_background_target_not_shown_outside_a_flush():
+    c = _ctl("before")
+    try:
+        _running(c, "r001", 240)
+        c.queue.append((_rec("r002", 280), {}))
+        c._end_run(flush=True)
+        c.estop()
+        assert c.status()["bkg_target_T"] is None
+    finally:
+        c.shutdown()
+
+
+def test_nan_flush_duration_is_refused():
+    """Audit RQ3: a NaN duration made a flush that never ends."""
+    c = _ctl("before")
+    try:
+        c.set_run_settings({"flush_duration": "nan", "flush_rate": "inf"})
+        assert c.live_flush_duration is None and c.live_flush_rate is None
+        c._enter_flush(rate=float("nan"), duration=float("inf"))
+        import math
+        assert math.isfinite(c._flush_deadline)
+    finally:
+        c.shutdown()
+
+
+def test_flush_route_refuses_non_numbers_before_touching_pumps(tmp_path, monkeypatch):
+    """Audit RQ3: /api/flush took "nan" (endless flush) and "abc" (500)."""
+    import importlib.util
+    import json
+    from pathlib import Path
+    monkeypatch.setenv("SWAXS_PROJECT", str(tmp_path))
+    monkeypatch.setenv("SWAXS_SLACK_WEBHOOK_URL", "")
+    root = Path(__file__).resolve().parent.parent
+    spec = importlib.util.spec_from_file_location("reactor_app_flush", root / "reactor/app.py")
+    m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    try:
+        called = []
+        monkeypatch.setattr(m._ctrl, "flush_now", lambda *a, **k: called.append(a) or True)
+        cl = m.app.test_client()
+        for body in ({"duration": "nan"}, {"rate": "inf"}, {"duration": "abc"}, {"rate": -5}):
+            assert cl.post("/api/flush", json=body).status_code == 400, body
+        assert called == [], "the pumps must not be touched for a refused value"
+        assert cl.post("/api/flush", json={"duration": "30"}).status_code == 200
+        assert called == [(None, 30.0)]
+        s2 = m._finite({"a": float("nan"), "b": [float("inf"), 1.0]})
+        assert s2 == {"a": None, "b": [None, 1.0]}
+        json.dumps(s2, allow_nan=False)
+    finally:
+        try:
+            m._ctrl.shutdown()
+        except Exception:
+            pass
