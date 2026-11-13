@@ -533,8 +533,11 @@ class SequenceMixin:
             self._bkg_recipe_id = ""
         if not self._bkg_recipe_id or not self._spec_enabled:
             self._bkg_T = None
-        elif kind == "flush" and self.current is not None and getattr(self, "_bkg_T", None) is None:
-            self._bkg_T = float(self.current.T_reac)     # after mode: this condition's T
+        elif kind == "flush" and self.current is not None:
+            # after mode: THIS condition's T, never one left from an earlier
+            # flush (audit RQ1: the first condition's T was kept for the rest
+            # of the campaign, so every later background waited out the timeout)
+            self._bkg_T = float(self.current.T_reac)
         self._log(f"🧼 {'BLANK' if kind == 'blank' else 'FLUSH'} START ({kind}) — "
                   f"{flush_pump} at {r:g} µL/min for {d:g}s; "
                   f"new recipes are blocked until it finishes", "info")
@@ -613,7 +616,14 @@ class SequenceMixin:
             if not self.queue:
                 self._log("💤 no more conditions — pumps idled, waiting for next", "info")
 
-    def _to_idle(self) -> None:
+    def _to_idle(self, cool: bool = True) -> None:
+        # Nothing runs after idle, so nothing should stay hot (audit RQ2, Nov
+        # 2026: Stop during a ramping flush left the heater at the NEXT
+        # condition's T, unsupervised). E-stop does not come through here and
+        # still leaves the temperature as it is.
+        if cool:
+            self._cool_down("going idle")
+        self._bkg_T = None
         failed = self.pumps.idle_all()
         if failed:
             self._log(f"⚠ could not idle {', '.join(failed)} — check these pumps", "warn")
@@ -661,7 +671,7 @@ class SequenceMixin:
         # synthesised, and a record there reads as a completed run to every
         # other app. The feedback file and the event are how the optimizer and
         # Auto Watch learn about it.
-        self._to_idle()
+        self._to_idle(cool=not (self.auto_run and self.queue))
         # Keep the campaign moving. One condition that cannot arm must not
         # stall the queue behind it.
         if self.auto_run and self.queue:

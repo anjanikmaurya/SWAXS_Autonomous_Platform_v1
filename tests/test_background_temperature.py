@@ -178,3 +178,50 @@ def test_no_background_means_no_temperature_condition():
         assert c._bkg_T is None and c._bkg_temperature_ready(time.time()) is True
     finally:
         c.shutdown()
+
+
+def test_after_mode_uses_each_conditions_own_temperature(monkeypatch):
+    """Audit RQ1: the first condition's T was kept for every later flush."""
+    c = _ctl("after")
+    try:
+        _running(c, "r001", 240)
+        c.queue.append((_rec("r002", 280), {}))
+        c._end_run(flush=True)
+        assert c._bkg_T == 240
+        c._bkg_fired = True
+        c._end_flush()                                   # advances to r002
+        _running(c, "r002", 280)
+        c._end_run(flush=True)
+        assert c._bkg_T == 280, "r002's background must be measured at 280 °C"
+        monkeypatch.setattr(c.temp, "is_stable", lambda: True)
+        assert c._bkg_temperature_ready(time.time()) is True
+    finally:
+        c.shutdown()
+
+
+def test_stop_during_a_ramping_flush_cools_the_reactor():
+    """Audit RQ2: Stop left the heater at the next condition's T, idle."""
+    c = _ctl("before")
+    try:
+        _running(c, "r001", 240)
+        c.queue.append((_rec("r002", 280), {}))
+        c._end_run(flush=True)
+        assert c.temp.target == 280
+        ok, _msg = c.abort()
+        assert ok and c.state == "idle"
+        assert c.temp.target == 25.0 and c._bkg_T is None
+        assert c.status()["bkg_target_T"] is None
+    finally:
+        c.shutdown()
+
+
+def test_estop_still_leaves_the_temperature_alone():
+    c = _ctl("before")
+    try:
+        _running(c, "r001", 240)
+        c.queue.append((_rec("r002", 280), {}))
+        c._end_run(flush=True)
+        c.estop()
+        assert c.temp.target == 280
+    finally:
+        c.shutdown()
