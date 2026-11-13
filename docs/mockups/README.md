@@ -32,4 +32,5 @@ A new version copies the latest builder to `_vN+1` and changes that copy only.
 | File | What |
 |---|---|
 | `synthesis_flow_mockup.html` (`build_flow_mockup.py`, `_fake_reactor_backend.js`) | Synthesis app flow |
+| `instrument_mockup_v1.html` (`build_instrument_mockup_v1.py`) | Brainstorm, Nov 2026: a lab SAXSpoint 700 as the measurement instrument next to beamline 1-5, inside the Synthesis app (one instrument active, switch only when idle; SAXSpoint checks, may / never lists, the lab heater question, data collection settings). Built from the real page and the flow mockup's simulator. |
 | `hub_layout_mockup.html` (`build_hub_mockup.py`) | Hub layout, on hold |
