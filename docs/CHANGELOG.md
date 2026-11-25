@@ -7,6 +7,16 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## November 2026
 
+### SAXSpoint 700: trigger-only driver and a simulated SAXSdrive (not wired yet)
+
+- `src/beamline/saxspoint.py`: a simulated SAXSdrive Command Interface (TCP, JSON
+  ping / start / stop, finished / failed / canceled, the operator's Automatic
+  Experiment, the known trigger-timeout issue) and the trigger-only client behind the
+  beamline interface. It sends only `ping`, `start` and `stop`, keeps its own timeout,
+  never sends `stop` by itself and refuses temperatures. Every command:
+  `docs/SAXSPOINT_COMMANDS.md`. Read-only check: `tools/saxspoint_ping.py`.
+- Mockup `docs/mockups/instrument_mockup_v3.html` follows the same workflow.
+
 ### Reactor and Analyser quick audit: 9 fixes
 
 - Reactor: "after" mode measures each background at its own condition's T

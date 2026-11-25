@@ -96,6 +96,7 @@ SWAXS_Autonomous_Platform_v1/
 │   │                           #   (OpenAlex, AI drafting) · campaigns · freeze
 │   │                           #   · replay (did the knowledge help?, improvement loop)
 │   ├── beamline/driver.py      # SPEC bServer HTTP + EPICS reads
+│   │                           #   · saxspoint.py (SAXSpoint 700, trigger only, + simulated SAXSdrive; not wired yet)
 │   ├── synthesis/              # Instrument contract (phase 0, not used by the reactor yet):
 │   │                           #   types · instrument (gated InstrumentSession) · registry · toy
 │   ├── simulator/              # Mock-only synthetic 2D data: ground_truth · pattern
