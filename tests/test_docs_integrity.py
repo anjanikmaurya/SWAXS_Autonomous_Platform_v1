@@ -293,7 +293,7 @@ def test_the_audits_folder_stays_consolidated():
                    "BEAMLINE_SAFETY_AUDIT.md", "OPEN_DEFECTS.md",
                    "PLATFORM_QUICK_AUDIT_2026_10.md",
                    "PRE_BEAMTIME_READINESS.md", "REACTOR_AUDIT.md",
-                   "README.md"], got
+                   "README.md", "SYNTHESIS_DEEP_AUDIT_2026_11.md"], got
 
 
 def test_every_subsystem_audit_files_its_residuals_in_the_register():
@@ -318,6 +318,11 @@ def test_every_subsystem_audit_files_its_residuals_in_the_register():
     for a in sorted(set(re.findall(r"^\| (AN\d+) \|", an, flags=re.M))):
         assert f"| {a} |" in reg, f"analyser audit item missing from the register: {a}"
     assert "ANALYZER_QUICK_AUDIT_2026_10.md" in reg
+    # Synthesis deep audit (Nov 25 2026): every RC/RA/RU/RX item lives in the register too.
+    sy = (ROOT / "docs" / "audits" / "SYNTHESIS_DEEP_AUDIT_2026_11.md").read_text()
+    for a in sorted(set(re.findall(r"^\| (R[CAUX]\d+) \|", sy, flags=re.M))):
+        assert f"| {a} |" in reg, f"synthesis audit item missing from the register: {a}"
+    assert "SYNTHESIS_DEEP_AUDIT_2026_11.md" in reg
 
 
 def test_the_open_defect_register_still_carries_the_reactor_residuals():

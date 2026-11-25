@@ -360,6 +360,50 @@ touched, and new alerts use the never-suppressed `reactor.safety` event.
 | AQ4 | ~~LOW-MED~~ **FIXED** | Analyser, API | Start did not check the target on the server: tolerance 0 failed every recipe; a non-number threw after the old conditions were set aside. | Target, tolerance and PDI cap must be finite and above 0, budget a whole number 1 to 500, checked before anything is cleared. |
 | AQ5 | ~~LOW~~ **FIXED** | Analyser | Continue hard-coded `reactor/feedback`; the 1 Hz status read `_batches` without the lock. | `_feedback_dir()` everywhere; the status snapshot is taken under the lock. |
 
+---
+
+## Synthesis (reactor) app deep audit, 2026-11-25 (RC, RA, RU, RX: 35 items, open)
+
+Write-up with evidence and the suggested order: [SYNTHESIS_DEEP_AUDIT_2026_11.md](SYNTHESIS_DEEP_AUDIT_2026_11.md).
+
+| ID | Severity | Finding | Fix |
+|---|---|---|---|
+| RC1 | HIGH (data; regression) | Reagents can start while the background is still being measured: `_end_flush` starts the staged recipe when the flush deadline passes, without waiting for the collection to finish; with the reactor already at temperature (ramp during the flush), arming passes in seconds. Confirmed (separate heater: running while collecting). | Never end a flush, or start a recipe, while its background shot is in flight. |
+| RC2 | HIGH (safety) | A start blocked by the instrument check (`_begin_next`) leaves the heater hot, `current` set and auto-run ON; nothing resumes it. `set_auto_run(True)` ignores readiness. Confirmed. | Cool down, clear current, turn auto-run off in the block; refuse auto-run ON when not ready. |
+| RC3 | MED-HIGH (safety) | Changing instrument/heater or backend (allowed in E-stop) orphans the old heater at its setpoint. `switch_backend` also clears the E-stop latch; `shutdown()` never cools a separate heater. Confirmed. | Cool the old link before the swap (or refuse while hot); keep E-stop latched; cool on shutdown. |
+| RC4 | MED | The control loop can stall, holding its lock, for the rest of a SPEC collection (`set_temperature` waits on the driver lock): no safety checks, Stop blocks. Confirmed (about 6 s; up to about 70 s with shipped settings). E-stop still works. | Skip an unchanged setpoint; never call the driver under the controller lock. |
+| RC5 | LOW-MED | In E-stop no temperature alarm runs (T_max, stale), while the heater stays at its setpoint. | Still evaluate T_max and staleness in E-stop and alert once. |
+| RC6 | LOW | SAXSpoint ping / fault flags are not tied to the link they describe (ping races a settings change; any later shot clears a fault, even after "stop"). | Record a link generation with each flag. |
+| RA1 | HIGH (security) | Any web page in the operator's browser can POST to the reactor (start, auto-run, recipe, E-stop, shutdown): no cross-site check, unlike the hub and the assistant. Confirmed (auto-run turned on from a foreign Origin). | The hub's `_reject_cross_site` in the reactor. |
+| RA2 | HIGH | `recipe_id` and `data_dir` are not validated: `;` or a newline become extra SPEC statements; `recipe_id="../../x"` writes files outside the feedback folder. Confirmed. | `[A-Za-z0-9_-]{1,64}` for recipe ids on every backend; refuse `;`, newlines, quotes in `data_dir`. |
+| RA3 | HIGH | Re-saving the same conditions folder (or a touched file) queues every condition again, including the one running: it is dosed twice. Confirmed. | Skip sources already queued, staged or current; clear caches only when the folder really changes. |
+| RA4 | HIGH | An E-stop during a run drops the condition with no record, no feedback, no manifest; its file stays and runs again after a restart. Confirmed. | Close the run as "estopped", write feedback, retire the file NOT RUN. |
+| RA5 | MED | `file.averaged` can end the wrong run (keyword without a role tag ends any run) or never end the right one (a recipe id containing a role word). Confirmed. | Require `rid == current` for folder/auto runs; refuse role words inside recipe ids. |
+| RA6 | MED | `spec_lead_s` accepts nan, inf, negatives, and they survive a restart: no shot ever fires. Confirmed. | Finite and ≥ 0, else 409. |
+| RA7 | MED | Switching project keeps the old project's conditions folder and pump limits when the new one has none saved; the switch is allowed mid-run. Confirmed (first part). | Reset to config defaults before loading; refuse unless idle and auto-run off. |
+| RA8 | MED | After `/api/shutdown` the routes still start runs, with no control loop. Confirmed. | 503 after shutdown, except status. |
+| RA9 | LOW | `/api/run_settings` says ok and saves values it refused. Confirmed. | Report and save only accepted values. |
+| RA10 | LOW | A JSON body of `null` or a list gives a 500 on several routes. Confirmed. | Check the body is an object; 400. |
+| RU1 | HIGH | Green readiness results survive an instrument or heater change (and never expire): step 5 says "✓ go" for the old setup. | Key results on backend + instrument + heater; clear on change; stale after 10 min. |
+| RU2 | HIGH | "Save SAXSpoint settings" wipes the saved data folder and SFTP login (form never filled from the server; blank fields saved). | Return saved transfer settings (no password) and fill the form; ignore blanks server-side. |
+| RU3 | HIGH | The Autonomous setup summary says "ready ✓" when the checks were never run or failed (it shows only the instrument gate). | Combine with step 5, or name it "Instrument setup". |
+| RU4 | MED-HIGH | One null number (NaN → null) throws in `render()` and freezes most of the page while it still looks live. | Null-safe formatting, a try/catch per section, a visible render-error pill. |
+| RU5 | MED | Heater None with temperature arming (the default): no condition can ever start, yet the summary says ready. | Readiness item, and suggest timed arming. |
+| RU6 | MED | Errors from Start, Reset, Clear queue, Flush now land in a field on another tab; autonomous mode's reply is ignored. | A message visible on every tab; disable Start when not ready. |
+| RU7 | MED | Start and Run autonomously in Hardware have no confirmation. | Confirm in Hardware, naming instrument and heater. |
+| RU8 | MED | The SAXSdrive address cannot be set on the page, though the text says it can. | Host and port fields. |
+| RU9 | LOW-MED | The two mode toggles lock by different rules. | One rule. |
+| RU10 | LOW | Wording from the wrong instrument (temperature tooltip, Live plots titles, a "Hardware test" mention, fixed flush-pump limits in options, step 1 chip always ✓). | Instrument-aware text. |
+| RU11 | LOW | Test trigger and Vent are clickable when the server will refuse. | Disable by state. |
+| RU12 | LOW | Accessibility: radio groups without roles, labels not linked, tare buttons unnamed, close × not reachable by keyboard. | ARIA roles and labels. |
+| RX1 | HIGH | A SAXSpoint shot can be reported "finished" with an earlier shot's answer (the reply's postfix is never checked). Confirmed (B returned in 0.00 s on A's finished). | Accept only the reply for the postfix sent; clear the inbox before "start". |
+| RX2 | HIGH | The copy can take the wrong file: an old file with the same postfix is returned at once; a same-size new file is never copied; subfolders collide; the match has no left boundary. Confirmed. | Only files new since "start"; never skip on name+size; keep subfolders or refuse duplicates; boundary on both sides. |
+| RX3 | HIGH (data) | Runs and flushes end on their timer while a shot is still running (sample measured on flush solvent; background on reagent); the beamline has no lead ≥ exposure check. | Hold the phase until the shot returns (bounded), record overruns; beamline readiness check. Same root as RC1. |
+| RX4 | MED | A SPEC wait that times out counts as success; the macro continues on a busy SPEC and "DONE" is logged. | Raise on timeout and stop the macro. |
+| RX5 | LOW-MED | A manual shot can run on the instrument just switched away from. | Cancel unless the beamline object is still current; count shots in flight. |
+| RX6 | LOW | Ping can hold a web request for a whole measurement. | Non-blocking lock; "busy". |
+| RX7 | LOW | Slow growth over days: `sent`, `copied`, simulator lists and threads; full-tree listing every second. SPEC remote control cached forever. | Bounded deques; list only the experiment folder; re-take control. |
+
 ## Redundancy
 
 An AST scan compared every same-named helper across the ten app files. Most
