@@ -950,14 +950,14 @@ function legendHTML(st,key,unit){
   return Object.entries(st.pumps).map(([n,p])=>{
     const col=PUMP_COLORS[n]||'#888';
     const val=key==='press'?p.pressure.toFixed(0):p.actual.toFixed(1);
-    const tgt=key==='press'?'':` <span style="opacity:.55">→ ${p.target.toFixed(1)}</span>`;
+    const tgt=key==='press'?'':` <span>→ ${p.target.toFixed(1)}</span>`;
     const taring=p.state_code===2?' <b style="color:var(--warn)">'+icoSvg('wrench')+' taring…</b>':'';
     const fault=p.fault?' <b style="color:var(--err)">'+icoSvg('warning')+' ERROR</b>':'';
     // flow-off-setpoint warning (only when the pump is actively running)
     const flowbad=(key!=='press'&&!p.idle&&p.flow_ok===false)?' <b style="color:var(--warn)">'+icoSvg('warning')+' flow≠set</b>':'';
     return `<span style="display:inline-flex;align-items:center;gap:5px;margin-right:14px;font-size:12px">
       <i style="width:10px;height:10px;border-radius:2px;background:${col}"></i>
-      ${n}: <b>${val}</b>${tgt} <span style="opacity:.6">${unit}</span>${taring}${fault}${flowbad}</span>`;
+      ${n}: <b>${val}</b>${tgt} <span>${unit}</span>${taring}${fault}${flowbad}</span>`;
   }).join('');
 }
 function fmtDur(s){if(s==null)return '—';const m=Math.floor(s/60),ss=Math.round(s%60);return m+'m '+ss+'s';}

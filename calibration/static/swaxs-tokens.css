@@ -157,7 +157,7 @@ html:root:not([data-theme="dark"]) {
   color-scheme: light;
   --bg:#f5f7fa; --surface:#ffffff; --surface2:#f0f2f5;
   --border:#e5e7eb; --border-strong:#c3c9d1;
-  --txt:#1f2937; --txt-strong:#111827; --muted:#4b5563; --faint:#6b7280; --disabled:#9ca3af;
+  --txt:#111827; --txt-strong:#030712; --muted:#111827; --faint:#1f2937; --disabled:#9ca3af;
   --text:var(--txt); --text-strong:var(--txt-strong);
   --accent:#B1040E; --accent-d:#8C1515; --accent-lt:#fee2e2; --accent-l:#fbe9ea; --accent-text:#B1040E;
   --teal:#B83A4B; --teal-lt:#fee2e2;
@@ -169,7 +169,7 @@ html:root:not([data-theme="dark"]) {
   --blue:#1d4ed8; --green:#16a34a; --red:#dc2626; --yellow:#b45309;
   --hint-info:#eff6ff; --hint-warn:#fffbeb; --hint-err:#fef2f2;
   --panel2:var(--surface2);
-  --sidebar:#eef1f5; --sidebar-h:#e3e7ed; --sf:31,41,55;
+  --sidebar:#eef1f5; --sidebar-h:#e3e7ed; --sf:17,24,39;
   --sidebar-active-bg:rgba(177,4,14,.10); --sidebar-active-fg:#8C1515;
   --ai-bg:#f9fafb; --ai-border:#e5e7eb; --user-bg:#eff6ff; --user-border:#bfdbfe;
   --shadow:0 4px 18px rgba(15,23,42,.10);
@@ -178,7 +178,7 @@ html:root[data-theme="dark"] {
   color-scheme: dark;
   --bg:#15161a; --surface:#1f2126; --surface2:#272a31;
   --border:#343842; --border-strong:#4c515c;
-  --txt:#e7e9ee; --txt-strong:#f5f7fa; --muted:#a4abb6; --faint:#8a919c; --disabled:#5a606b;
+  --txt:#e7e9ee; --txt-strong:#f5f7fa; --muted:#e7e9ee; --faint:#d7dbe2; --disabled:#5a606b;
   --text:var(--txt); --text-strong:var(--txt-strong);
   /* --accent is a FILL (white text on it 4.66:1); text in the accent colour uses
      --accent-text, which a dark surface needs lighter (6.5:1). */
@@ -251,24 +251,24 @@ html body #sidebar { width:236px; flex-shrink:0; display:flex; flex-direction:co
   background:var(--sidebar); border-right:1px solid var(--border); }
 html body #logo { padding:18px 16px 14px; border-bottom:1px solid rgba(var(--sf),.10); }
 html body #logo-badge { font-size:12px; font-weight:700; letter-spacing:.14em; text-transform:uppercase;
-  color:rgba(var(--sf),.6); margin-bottom:6px; }
+  color:rgb(var(--sf)); margin-bottom:6px; }
 html body #logo .app-lockup { display:flex; align-items:center; gap:10px; }
 html body #logo .app-mark { width:28px; height:28px; flex-shrink:0; }
-html body #logo-name { font-size:20px; font-weight:700; line-height:1.15; color:rgba(var(--sf),.95); }
-html body #logo-sub { font-size:14px; margin-top:4px; color:rgba(var(--sf),.6); }
+html body #logo-name { font-size:20px; font-weight:700; line-height:1.15; color:rgb(var(--sf)); }
+html body #logo-sub { font-size:14px; margin-top:4px; color:rgb(var(--sf)); }
 html body #sidebar .nav-section-label { padding:14px 16px 5px; font-size:13px; font-weight:700;
-  letter-spacing:.12em; text-transform:uppercase; color:rgba(var(--sf),.5); }
+  letter-spacing:.12em; text-transform:uppercase; color:rgb(var(--sf)); }
 html body #sidebar .nav-btn { display:flex; align-items:center; gap:10px; width:100%; margin:0;
   padding:11px 16px; border:none; border-left:3px solid transparent; border-radius:0; background:transparent;
-  color:rgba(var(--sf),.80); font-size:16px; font-weight:500; text-align:left; cursor:pointer;
+  color:rgb(var(--sf)); font-size:16px; font-weight:500; text-align:left; cursor:pointer;
   transition:background .15s,color .15s; }
 html body #sidebar .nav-btn:hover { background:var(--sidebar-h); color:var(--sidebar-active-fg); }
 html body #sidebar .nav-btn.active { background:var(--sidebar-active-bg); color:var(--sidebar-active-fg);
   border-left-color:var(--accent); font-weight:700; }
 html body #sidebar .nav-icon { width:22px; display:inline-flex; justify-content:center; flex-shrink:0; }
-html body #sidebar .nav-hint { padding:8px 16px 4px; font-size:13px; line-height:1.5; color:rgba(var(--sf),.7); }
+html body #sidebar .nav-hint { padding:8px 16px 4px; font-size:13px; line-height:1.5; color:rgb(var(--sf)); }
 html body #sidebar-foot { margin-top:auto; padding:12px 16px; font-size:13px; line-height:1.6;
-  color:rgba(var(--sf),.65); border-top:1px solid rgba(var(--sf),.10); }
+  color:rgb(var(--sf)); border-top:1px solid rgba(var(--sf),.10); }
 html body #sidebar-foot a { color:inherit; text-decoration:underline; }
 html body #sse-row { display:flex; align-items:center; gap:7px; margin-bottom:4px; }
 html body #sse-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; background:rgba(var(--sf),.3);
@@ -441,3 +441,7 @@ html body .swx-pick .btn-ghost:hover { background:var(--surface2); }
 html body .swx-pick .btn-ghost:disabled { opacity:.45; cursor:default; }
 html body .swx-pick .btn-primary { background:var(--accent); border:1px solid var(--accent); color:#fff; }
 html body .path-row .btn { white-space:nowrap; flex:none; }
+/* No grey text anywhere (Nov 2026): secondary text uses the main text colour
+ * (--muted / --faint above), and nothing is faded with opacity. Disabled
+ * controls keep --disabled so they still read as disabled. */
+html body #sidebar .nav-btn.soon { opacity:1; }

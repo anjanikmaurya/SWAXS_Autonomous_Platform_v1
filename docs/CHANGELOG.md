@@ -7,6 +7,15 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## November 2026
 
+### No grey text on the platform
+
+- Secondary and tertiary text (`--muted`, `--faint`) now use the main text colour
+  in every app and the hub: near black in the light theme, near white in the dark
+  one. Sidebar labels and hints are no longer faded, and text that was dimmed with
+  opacity is at full strength. Disabled controls still use `--disabled`, so they
+  keep reading as disabled. One change in `assets/icons/swaxs-tokens.css`, copied
+  to every app's `static/`.
+
 ### Reactor: X-ray instrument and heater choice (the SAXSpoint 700 wired in)
 
 - The first tab is now **Instruments** (was Hardware test). Card 3 chooses the X-ray

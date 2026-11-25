@@ -261,10 +261,10 @@ values.
 
 | Token | Hex | Ratio | Role |
 |---|---|---|---|
-| `--txt` / `--text` | `#1f2937` | 14.7:1 | Primary text |
-| `--txt-strong` / `--text-strong` | `#111827` | 16.5:1 | Emphasized headings |
-| `--muted` | `#4b5563` | 7.6:1 | Secondary text |
-| `--faint` | `#6b7280` | 4.8:1 | Tertiary text |
+| `--txt` / `--text` | `#111827` | 17.7:1 | Primary text |
+| `--txt-strong` / `--text-strong` | `#030712` | 20.1:1 | Emphasized headings |
+| `--muted` | `#111827` | 17.7:1 | Secondary text (since Nov 2026 the same near black as the text: no grey text) |
+| `--faint` | `#1f2937` | 14.7:1 | Tertiary text (near black) |
 | `--disabled` | `#9ca3af` | 2.5:1 | **Disabled/decorative only, never essential text** |
 | `--border` | `#e5e7eb` | n/a | Subtle dividers (decorative) |
 | `--border-strong` | `#c3c9d1` | **1.7:1** | Control outlines. **Fails 3:1**, see section 6 |
@@ -324,8 +324,8 @@ The same in the hub and all ten apps. Ratios vs `--surface` `#1f2126`.
 | `--border-strong` | `#4c515c` | **2.0:1** | Control outlines. **Fails 3:1** |
 | `--txt` / `--text` | `#e7e9ee` | 13.3:1 | Primary text |
 | `--txt-strong` / `--text-strong` | `#f5f7fa` | 15.0:1 | Emphasized headings |
-| `--muted` | `#a4abb6` | 7.0:1 | Secondary text |
-| `--faint` | `#8a919c` | 5.1:1 | Tertiary text |
+| `--muted` | `#e7e9ee` | 13.3:1 | Secondary text (since Nov 2026 the same near white as the text) |
+| `--faint` | `#d7dbe2` | 11.6:1 | Tertiary text (near white) |
 | `--disabled` | `#5a606b` | n/a | Disabled/decorative only |
 | `--accent` | `#cc4450` | 3.5:1 | Brand fill (white labels on it: 4.66:1) |
 | `--accent-text` | `#ff7b8a` | 6.5:1 | Text in the brand colour, links |
