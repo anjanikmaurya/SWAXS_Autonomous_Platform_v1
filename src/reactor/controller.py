@@ -30,6 +30,8 @@ from .config import REAGENT_PUMPS, FLUSH_PUMP, PUMP_NAMES
 from .hardware import PumpBank, TempController
 from .recipe import Recipe, RecipeError, recipe_to_setpoints, validate
 from ..beamline import make_beamline
+from .heater import make_heater
+from . import instruments as _ins
 
 #: Module logger. Its absence used to be a safety defect, not a cosmetic one:
 #: the control-loop fault handler called `logger.exception(...)` BEFORE the
@@ -66,16 +68,31 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
             raise ValueError(f"backend must be 'mock' or 'real', got {backend!r}")
         self.backend = backend
         self.pumps = PumpBank(cfg, backend=backend)
-        # beamline follows the same backend as the pumps (one Mock/Real switch)
-        self.beamline = make_beamline(_spec_cfg_for(cfg, backend))
         self._log = log_cb or _noop
+        # Which X-ray instrument measures and which line heats (Nov 2026,
+        # src/reactor/instruments.py). Default: beamline 1-5, heater through
+        # SPEC, i.e. exactly as before.
+        self.measure, self.heater_mode = _ins.defaults(cfg)
+        _why = _ins.check_pair(self.measure, self.heater_mode)
+        if _why:
+            self._log(f"⚠ instrument.heater '{self.heater_mode}' not allowed with "
+                      f"{self.measure}: {_why}. Using no heater.", "warn")
+            self.heater_mode = "none"
+        _h = cfg.get("heater", {}) or {}
+        #: with no heater, recipes above this are refused at intake
+        self.room_max_c = float(_h.get("room_max_c", 40.0))
+        self._heater_ok_at = 0.0      # when the heater test last passed (0 = not tested)
+        self._sp_ping_at = 0.0        # when SAXSdrive last answered
+        self._sp_fault = ""           # why the SAXSpoint must be re-checked ("" = fine)
+        self._sp_secret: dict = {}    # SFTP password, this session only, never saved
+        self._project_root = str(cfg.get("project_root", "") or "")
+        # beamline follows the same backend as the pumps (one Mock/Real switch).
         # TempController takes the log too, so a REFUSED temperature command is
         # audible. It used to swallow every exception from beamline
         # .set_temperature(), which made a failed csettemp — including the
         # end-of-run cooldown and the vent-to-zero — completely invisible
         # (audit R21).
-        self.temp = TempController(cfg, backend=backend, beamline=self.beamline,
-                                   log=self._log)
+        self.beamline, self.temp = self._build_links(backend, self.measure, self.heater_mode)
         self._event = event_cb or _noop
         self._feedback = feedback_cb or _noop
         self._manifest = manifest_cb or _noop
@@ -211,7 +228,7 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
         self._last_collect = None       # {role, recipe_id, path, t} of the last SPEC trigger
         #: hub project folder — holds config.yml (poni_files, detector_shapes).
         #: Distinct from _spec_data_dir, which is the 2D save folder.
-        self._project_root = str(cfg.get("project_root", "") or "")
+        self._project_root = self._project_root or str(cfg.get("project_root", "") or "")
 
         self._lock = threading.RLock()
         self._alive = True
@@ -231,6 +248,20 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
         recipe = Recipe.from_dict(data)
         recipe.source = source
         setpoints = recipe_to_setpoints(recipe, self.cfg)   # validates + clamps
+        if self.measure == "saxspoint":
+            # the postfix SAXSdrive appends to the file names: refuse a name it
+            # cannot take NOW, not mid-run when the shot fires
+            from src.beamline.saxspoint import POSTFIX_RE        # noqa: PLC0415
+            for tag in (self._spec_sample_tag, self._spec_bkg_tag):
+                pf = f"{recipe.recipe_id}_{tag}"
+                if not POSTFIX_RE.match(pf):
+                    raise RecipeError(f"{recipe.recipe_id}: the SAXSpoint file postfix {pf!r} must be "
+                                      f"letters, digits, _ or -, at most 64 characters")
+        if self.heater_mode == "none" and float(recipe.T_reac) > self.room_max_c:
+            raise RecipeError(
+                f"{recipe.recipe_id}: T_reac {recipe.T_reac:g} °C needs a heater, and the "
+                f"heater is set to None (room temperature only, ≤ {self.room_max_c:g} °C). "
+                f"Choose a heater in the Instruments tab.")
         with self._lock:
             self.queue.append((recipe, setpoints))
             self._log(f"📥 queued {recipe.recipe_id} "
@@ -242,9 +273,15 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
                 "queued": len(self.queue)}
 
     def start(self) -> bool:
-        """Operator Start: begin the next queued recipe if free."""
+        """Operator Start: begin the next queued recipe if free (and the chosen
+        instrument and heater are ready, see readiness())."""
         with self._lock:
             if self.state in ("idle", "ready") and self.queue:
+                why = self._instrument_block()
+                if why:
+                    self._log(f"⛔ Start refused: {why}", "warn")
+                    self._last_start_refusal = why
+                    return False
                 self._begin_next()
                 return True
         return False
@@ -638,8 +675,7 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
             new_pumps = new_beamline = new_temp = None
             try:
                 new_pumps = PumpBank(self.cfg, backend=backend)   # opens ports for 'real'
-                new_beamline = make_beamline(_spec_cfg_for(self.cfg, backend))
-                new_temp = TempController(self.cfg, backend=backend, beamline=new_beamline)
+                new_beamline, new_temp = self._build_links(backend, self.measure, self.heater_mode)
             except Exception as exc:
                 for p in getattr(new_pumps, "pumps", {}).values():
                     try:
@@ -677,11 +713,279 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
             self.state = "idle"
             self.current = None
             self.setpoints = {}
+            self._reset_instrument_checks()
             self._log(f"⚙ backend switched to {backend.upper()} — pumps + beamline"
                       + (" are LIVE" if backend == "real" else " (simulation)"),
                       "warn" if backend == "real" else "info")
             self._event("reactor.backend", {"backend": backend})
             return True, backend
+
+    # ── instruments: which X-ray instrument, which heater (Nov 2026) ──────────
+    def _project_dir(self) -> str:
+        return str(getattr(self, "_project_root", "") or getattr(self, "_spec_data_dir", "")
+                   or ((self.cfg.get("spec") or {}).get("data_dir") or ""))
+
+    def _build_links(self, backend: str, measure: str, heater: str):
+        """(beamline, temp) for this choice. Builds everything; the caller swaps
+        only if this succeeds, so a failure leaves the working setup in place."""
+        if measure == "saxspoint":
+            sp_cfg = dict(self.cfg)
+            if self._sp_secret:
+                spc = dict(sp_cfg.get("saxspoint") or {})
+                spc["transfer"] = {**(spc.get("transfer") or {}), **self._sp_secret}
+                sp_cfg["saxspoint"] = spc
+            bl = _ins.make_saxspoint(sp_cfg, backend, self._project_dir())
+        else:
+            bl = make_beamline(_spec_cfg_for(self.cfg, backend))
+        htr = None
+        if heater == "separate":
+            try:
+                htr = make_heater(self.cfg, backend)
+            except Exception:
+                try:
+                    bl.close()
+                except Exception:
+                    pass
+                raise
+        temp = TempController(self.cfg, backend=backend,
+                              beamline=bl if measure == "beamline" else None,
+                              log=self._log, heater=htr, command=(heater != "none"))
+        return bl, temp
+
+    def _reset_instrument_checks(self) -> None:
+        self._heater_ok_at = 0.0
+        self._sp_ping_at = 0.0
+        self._sp_fault = ""
+
+    def set_instruments(self, measure: str | None = None, heater: str | None = None,
+                        saxspoint: dict | None = None) -> tuple[bool, str]:
+        """Change the X-ray instrument, the heater, or the SAXSpoint settings.
+
+        Only when nothing is running, the queue is empty and autonomous mode is
+        off: a condition must be measured and heated by what it was queued for.
+        Builds the new links first and swaps only if that worked."""
+        with self._lock:
+            m = str(measure or self.measure).strip().lower()
+            h = str(heater or self.heater_mode).strip().lower()
+            why = _ins.check_pair(m, h)
+            if why:
+                return False, why
+            sp_new = None
+            if saxspoint:
+                ok, sp_new = self._clean_saxspoint_settings(saxspoint)
+                if not ok:
+                    return False, sp_new
+            if (m, h) == (self.measure, self.heater_mode) and not sp_new:
+                return True, "unchanged"
+            if self.state not in ("idle", "ready", "estop"):
+                return False, f"can't change instruments while {self.state}: stop the run first"
+            if self.queue or self._pending is not None:
+                return False, ("the queue must be empty: every queued condition was accepted "
+                               "for the current instrument and heater. Clear the queue first.")
+            if self.auto_run:
+                return False, "autonomous mode is on: turn it off first"
+            try:
+                if self.beamline.is_collecting():
+                    return False, "a collection is in progress: wait for it to finish"
+            except Exception:
+                pass
+            old_sp = None
+            if sp_new:
+                old_sp = dict(self.cfg.get("saxspoint") or {})
+                self.cfg["saxspoint"] = sp_new["cfg"]
+                if sp_new["secret"] is not None:
+                    self._sp_secret = sp_new["secret"]
+            try:
+                bl, temp = self._build_links(self.backend, m, h)
+            except Exception as exc:
+                if old_sp is not None:
+                    self.cfg["saxspoint"] = old_sp
+                self._log(f"⚠ instruments unchanged — could not set up {m} / heater {h}: {exc}", "error")
+                return False, str(exc)
+            old = self.beamline
+            self.beamline, self.temp = bl, temp
+            try:
+                old.close()
+            except Exception:
+                pass
+            self.measure, self.heater_mode = m, h
+            self._reset_instrument_checks()
+            try:
+                self.beamline.set_project_root(self._project_dir())
+            except Exception:
+                pass
+            mode = "simulated" if self.backend != "real" else "LIVE"
+            self._log(f"⚙ instruments: {_ins.MEASURE_NAMES[m]} ({mode}) · heater "
+                      f"{_ins.HEATER_NAMES[h]}. Run the checks in Instruments before a run.",
+                      "warn" if self.backend == "real" else "info")
+            self._event("reactor.instrument", {"measure": m, "heater": h, "backend": self.backend})
+            return True, f"{m} / {h}"
+
+    def _clean_saxspoint_settings(self, d: dict) -> tuple[bool, object]:
+        """Validate SAXSpoint settings from the app. The SFTP password is kept for
+        this session only and never written to the config."""
+        import math                                              # noqa: PLC0415
+        cur = dict(self.cfg.get("saxspoint") or {})
+        tr = dict(cur.get("transfer") or {})
+        out = dict(cur)
+        for k, lo, hi in (("expected_measure_s", 1, 24 * 3600), ("measure_margin_s", 10, 24 * 3600)):
+            if str(d.get(k, "")).strip() != "":
+                try:
+                    v = float(d[k])
+                except (TypeError, ValueError):
+                    return False, f"{k} must be a number"
+                if not (math.isfinite(v) and lo <= v <= hi):
+                    return False, f"{k} must be {lo} to {hi} s"
+                out[k] = v
+        if str(d.get("host", "")).strip():
+            out["host"] = str(d["host"]).strip()
+        if str(d.get("port", "")).strip():
+            try:
+                p = int(d["port"])
+            except (TypeError, ValueError):
+                return False, "port must be a whole number"
+            if not 1 <= p <= 65535:
+                return False, "port must be 1 to 65535"
+            out["port"] = p
+        t = d.get("transfer") or {}
+        if str(t.get("mode", "")).strip():
+            if t["mode"] not in ("local", "sftp"):
+                return False, "transfer mode must be local or sftp"
+            tr["mode"] = t["mode"]
+        for k in ("source_dir", "host", "username", "key_path"):
+            if k in t:
+                tr[k] = str(t[k] or "").strip()
+        if str(t.get("port", "")).strip():
+            try:
+                tr["port"] = int(t["port"])
+            except (TypeError, ValueError):
+                return False, "SFTP port must be a whole number"
+        for k in ("arrive_timeout_s", "settle_s"):
+            if str(t.get(k, "")).strip():
+                try:
+                    v = float(t[k])
+                except (TypeError, ValueError):
+                    return False, f"{k} must be a number"
+                if not (math.isfinite(v) and 0 <= v <= 24 * 3600):
+                    return False, f"{k} must be 0 to 86400 s"
+                tr[k] = v
+        tr.pop("password", None)
+        out["transfer"] = tr
+        secret = {"password": str(t["password"])} if t.get("password") else None
+        return True, {"cfg": out, "secret": secret}
+
+    def test_heater(self) -> tuple[bool, str]:
+        """Read only: is the temperature a live, fresh reading from the chosen
+        heater? Required before a heated run with a separate controller."""
+        with self._lock:
+            if self.heater_mode == "none":
+                return False, "no heater chosen: only room-temperature recipes run"
+            t = self.temp
+            fresh = (t.source == "beamline" and not t.stale and t.reads_ok >= 2
+                     and t.age_s() <= max(5.0, 3 * t._read_interval))
+            ok = fresh and -30.0 <= float(t.current) <= self.T_max + 30.0
+            if not ok:
+                self._heater_ok_at = 0.0
+                why = ("no reading from the heater" if t.source != "beamline"
+                       else "no reading yet: wait a few seconds and test again" if t.reads_ok < 2
+                       else f"the reading is {t.age_s():.0f}s old" if not fresh
+                       else f"implausible reading {t.current:.1f} °C")
+                self._log(f"🌡 heater test FAILED: {why}", "warn")
+                return False, why
+            self._heater_ok_at = time.time()
+            msg = (f"live reading {t.current:.1f} °C from the "
+                   f"{'separate controller' if t.via == 'heater' else 'beamline (SPEC)'}"
+                   f"{' (simulated)' if self.backend != 'real' else ''}")
+            self._log(f"🌡 heater test passed: {msg}", "ok")
+            return True, msg
+
+    def saxspoint_ping(self) -> tuple[bool, str]:
+        """Read only: SAXSdrive answers "ping" with "pong"."""
+        if self.measure != "saxspoint":
+            return False, "the instrument is not the SAXSpoint"
+        bl = self.beamline
+        if bl.is_collecting():
+            return False, "a measurement is in progress"
+        ok = bl.ping()
+        with self._lock:
+            if ok:
+                self._sp_ping_at, self._sp_fault = time.time(), ""
+                self._log("📡 SAXSdrive answered ping", "ok")
+                return True, "pong"
+            self._sp_ping_at = 0.0
+        return False, ("no answer from SAXSdrive: the operator must start the Automatic "
+                       "Experiment (Trigger sequence first), then ping again")
+
+    def saxspoint_stop(self) -> tuple[bool, str]:
+        """Send "stop": SAXSdrive finishes the current sequences, then ends the
+        Automatic Experiment. Only when nothing is running."""
+        with self._lock:
+            if self.measure != "saxspoint":
+                return False, "the instrument is not the SAXSpoint"
+            if self.state not in ("idle", "ready", "estop"):
+                return False, f"can't stop the SAXSpoint experiment while {self.state}"
+            bl = self.beamline
+        try:
+            bl.stop_experiment()
+        except Exception as exc:
+            return False, f"stop failed: {exc}"
+        with self._lock:
+            self._sp_ping_at = 0.0
+            self._sp_fault = "stop was sent: the Automatic Experiment has ended"
+            self._log("📡 \"stop\" sent to SAXSdrive: the experiment ends after its current "
+                      "sequences; the operator restarts it before the next measurement", "warn")
+        return True, "stop sent"
+
+    def saxspoint_transfer_test(self) -> tuple[bool, str]:
+        """Read only: can the SAXSdrive data folder be listed?"""
+        tr = getattr(self.beamline, "transfer", None) if self.measure == "saxspoint" else None
+        if tr is None:
+            return False, "no SAXSdrive data folder set"
+        return tr.test()
+
+    def readiness(self) -> list[str]:
+        """What must be done before a condition may start ([] = ready). The
+        defaults (beamline, heater through SPEC) add nothing: behaviour as before."""
+        why = []
+        if self.heater_mode == "separate" and not self._heater_ok_at:
+            why.append("heater: run Test the heater (Instruments)")
+        if self.measure == "saxspoint":
+            if self._sp_fault:
+                why.append(f"SAXSpoint: {self._sp_fault}. The operator restarts the Automatic "
+                           f"Experiment, then Ping (Instruments)")
+            elif not self._sp_ping_at:
+                why.append("SAXSpoint: Ping must answer (Instruments); the operator starts the "
+                           "Automatic Experiment first")
+            if self._spec_enabled and getattr(self.beamline, "transfer", None) is None:
+                why.append("SAXSpoint: set the SAXSdrive data folder, or the data never reach "
+                           "the project")
+            exp = float((getattr(self.beamline, "sp", {}) or {}).get("expected_measure_s", 0) or 0)
+            if self._spec_enabled and self._spec_lead < exp:
+                why.append(f"SAXSpoint: 'Trigger before end' ({self._spec_lead:g}s) must be at least "
+                           f"the measurement time ({exp:g}s), or the run ends mid-measurement")
+        return why
+
+    def _instrument_block(self) -> str:
+        return "; ".join(self.readiness())
+
+    def instrument_status(self) -> dict:
+        sp = None
+        if self.measure == "saxspoint":
+            try:
+                sp = self.beamline.status()
+            except Exception:
+                sp = None
+        return {"measure": self.measure, "heater": self.heater_mode,
+                "measure_name": _ins.MEASURE_NAMES[self.measure],
+                "heater_name": _ins.HEATER_NAMES[self.heater_mode],
+                "via": self.temp.via, "heater_tested": bool(self._heater_ok_at),
+                "room_max_c": self.room_max_c,
+                "ready": self.readiness(), "saxspoint": sp,
+                # not a blocker, but say it: reduction cannot read NeXus yet
+                "notes": (["The processing pipeline does not read SAXSpoint (NeXus) files yet: "
+                           "the files are collected and copied, but no profile reaches the Analyser, "
+                           "so a closed loop gets no results."] if self.measure == "saxspoint" else []),
+                "sp_ping_ok": bool(self._sp_ping_at), "sp_fault": self._sp_fault}
 
     def vent_all(self) -> None:
         """Vent every pump so chamber pressure returns to 0, from ANY state and
@@ -882,7 +1186,10 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
                         # 60 s, so a queued condition could end the run with
                         # NO DATA — which then stalls the campaign, because
                         # nothing ever reports the measurement.
-                        and (self._spec_fired or not self._spec_enabled)):
+                        and (self._spec_fired or not self._spec_enabled)
+                        # and never while the sample is still being measured:
+                        # a SAXSpoint measurement takes minutes (Nov 2026)
+                        and not self.beamline.is_collecting()):
                     # a newer condition is queued — advance early (before duration)
                     self._run_reason = "next condition available"
                     self._end_run(flush=True)
@@ -948,6 +1255,7 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
                 "arm_total_s": arm_total,
                 "pumps": self.pumps.state(),
                 "temperature": {"target": round(self.temp.target, 2),
+                                "via": self.temp.via,
                                 "current": round(self.temp.current, 2),
                                 "stable": self.temp.is_stable(),
                                 "tolerance": self.temp.tolerance,
@@ -1006,6 +1314,7 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
                 "queue": [r.recipe_id for r, _ in self.queue],
                 "queue_len": len(self.queue),
                 "runs_completed": len(self.history),
+                "instrument": self.instrument_status(),
             }
 
     def shutdown(self, collect_wait_s: float = 3.0) -> None:

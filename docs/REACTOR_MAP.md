@@ -91,7 +91,7 @@ Abort-during-flush. They are behaviourally distinct, but only by the resulting
     `reactor_settings.json`); `/api/project` → current project root
   - `/api/config` → bounds / pump names / flush defaults for the UI form
   - `/api/checks` (GET) and `/api/checks/run` (POST) → the read-only hardware checklist
-    (`src/reactor/checks.py`, "Run all checks" on the Hardware test tab; sends nothing to
+    (`src/reactor/checks.py`, "Run all checks" on the Instruments tab; sends nothing to
     the pumps or SPEC). There are no `/api/slack*` routes: notifications are the
     watchdog app's (Autonomous Watch, port 5110).
   - `/api/health` → hub health probe (state, queue length, runs completed)

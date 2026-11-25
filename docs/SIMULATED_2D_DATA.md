@@ -44,7 +44,7 @@ the frames still flow through the pipeline but the recovered size will not match
 ### 3. Check one frame
 
 1. In **Autonomous Synthesis**, confirm the top-bar toggle shows **Simulation**.
-2. On the **Hardware test** tab, step 3, press **Collect now** (as *sample*).
+2. On the **Instruments** tab, step 3, press **Collect now** (as *sample*).
 3. A frame appears under `<project>/2D/SAXS/`, with its metadata `.csv` in
    `<project>/2D/` (or a `.raw.pdi` beside the frame if your `config.yml` says
    `metadata_format: "pdi"`). The folders are created if missing.

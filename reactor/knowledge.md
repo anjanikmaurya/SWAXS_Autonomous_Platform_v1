@@ -58,7 +58,7 @@ conditions this app runs.
   every tab: **Start**, **Stop → flush**, **Flush now**, **Vent all pumps**,
   **Reset**, **EMERGENCY STOP**. While arming, Start becomes "Start pumps now"
   (skips the wait, asks for confirmation) with the arming progress above it.
-- **Tabs**: **Hardware test**, **Autonomous setup**, **Live plots**.
+- **Tabs**: **Instruments** (was Hardware test), **Autonomous setup**, **Live plots**.
 - **Activity log**: docked under the tabs, always visible.
 
 ### Step by step
@@ -137,6 +137,32 @@ condition finishes, flushes, and the loop stops at `ready` with the queue kept.
 (stopped, work waiting). Pausing is the way to change data-collection settings
 (see below). A paused flush is a plain clean-out and does not stage the next
 blank.
+
+### X-ray instrument and heater (Nov 2026)
+
+Two independent choices on the **Instruments** tab (card 3 and 3b), changed only
+when idle, with an empty queue and autonomous mode off; every run record keeps
+`instrument` and `heater`. The **Simulation | Hardware** switch still makes
+everything real or simulated at once.
+
+- **X-ray instrument**: **Beamline 1-5** (SPEC, as before) or **SAXSpoint 700**
+  (SAXSdrive Command Interface, trigger only: `ping`, `start` with the postfix
+  `<recipe_id>_<keyword>`, `stop` only when you press Send stop). The operator
+  builds and starts the Automatic Experiment in SAXSdrive (Trigger sequence
+  first); exposure, frames, positions and temperature are set there. After
+  `finished` the file with that postfix is copied into `<project>/2D/SAXS` from
+  a local folder or by SFTP (read only on the SAXSpoint PC). If a measurement
+  fails, is canceled or its file does not arrive, autonomous mode pauses and
+  nothing else starts until the operator restarts the experiment and Ping
+  answers. In Simulation a simulated SAXSdrive answers (`saxspoint.sim_measure_s`).
+  The pipeline does not read SAXSpoint (NeXus) files yet.
+- **Heater**: **through the beamline (SPEC)** (as before; beamline only),
+  **separate controller** (must pass "Test the heater" before a heated run; only
+  simulated until its driver exists), or **None** (recipes above
+  `heater.room_max_c` are refused at intake, no setpoint is ever sent).
+- **Before Start** (summary at the top of Autonomous setup): separate heater
+  tested; SAXSpoint pinged, no fault, data folder set, and "Trigger before end"
+  at least the measurement time. The defaults add no new check.
 
 ## 4. Settings and defaults (`reactor/config.yml`)
 
@@ -279,4 +305,7 @@ fallback.
 | `POST /api/collect_now`, `/api/tare` | Test acquisition, tare pumps |
 | `POST /api/backend` | `{"backend": "mock"}` (Simulation) or `"real"` (Hardware) |
 | `GET /api/checks`, `POST /api/checks/run` | Read-only hardware checklist |
+| `GET/POST /api/instruments` | X-ray instrument, heater, SAXSpoint settings (idle, empty queue, autonomous off) |
+| `POST /api/instruments/test_heater` | Read-only heater test |
+| `POST /api/saxspoint/ping`, `/api/saxspoint/stop`, `/api/saxspoint/transfer_test` | SAXSdrive ping, send stop (asks first), list the data folder |
 | `POST /api/shutdown` | Make safe before exit (local only, called by the hub) |

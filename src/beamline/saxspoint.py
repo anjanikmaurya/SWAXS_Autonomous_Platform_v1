@@ -56,7 +56,8 @@ ALLOWED_SEND = ("ping", "start", "stop")
 #: values SAXSdrive sends back (manual p. 2)
 TERMINAL = ("finished", "failed", "canceled")
 #: file-name characters only (manual p. 2); the manual recommends at most 12
-POSTFIX_RE = re.compile(r"^[A-Za-z0-9_\-]{1,32}$")
+POSTFIX_RE = re.compile(r"^[A-Za-z0-9_\-]{1,64}$")
+POSTFIX_MAX = 64
 POSTFIX_RECOMMENDED = 12
 
 DEFAULTS = {
@@ -344,7 +345,9 @@ class SaxspointDriver(BeamlineDriver):
         # where SAXSdrive's files come from: a local folder (platform on the
         # SAXSpoint PC) or SFTP (another PC); see saxspoint_transfer.py
         self.transfer = None
+        self.sim = None                        # set by make_saxspoint in Simulation
         tcfg = (cfg or {}).get("transfer") or {}
+        self._tcfg = dict(tcfg)                # kept so the copy can follow a project set later
         if tcfg.get("dest_dir"):
             from .saxspoint_transfer import DataTransfer          # noqa: PLC0415
             self.transfer = DataTransfer(tcfg)
@@ -354,7 +357,7 @@ class SaxspointDriver(BeamlineDriver):
         if value not in ALLOWED_SEND:
             raise SaxspointRefused(f"{value!r} is not on the allow-list {ALLOWED_SEND}")
         if postfix and not POSTFIX_RE.match(postfix):
-            raise SaxspointRefused(f"postfix {postfix!r}: file-name characters only, at most 32")
+            raise SaxspointRefused(f"postfix {postfix!r}: file-name characters only, at most 64")
         if self._sock is None:
             raise SaxspointError("not connected to SAXSdrive")
         self._sock.sendall(message(value, postfix))
@@ -428,6 +431,40 @@ class SaxspointDriver(BeamlineDriver):
             finally:
                 self._drop()
 
+    def collect_expected_s(self) -> float:
+        """How long the operator's measurement takes (not exposure × frames:
+        those are set in SAXSdrive, not here)."""
+        return float(self.sp["expected_measure_s"]) if self._collecting else 0.0
+
+    def set_project_root(self, path: str) -> None:
+        """The copied files follow the project's 2D/SAXS folder."""
+        if not path:
+            return
+        from src.reactor.instruments import two_d_saxs        # noqa: PLC0415
+        dest = two_d_saxs(path)
+        try:
+            if self.transfer is not None:
+                self.transfer.set_dest(dest)
+            elif self._tcfg.get("source_dir"):
+                from .saxspoint_transfer import DataTransfer  # noqa: PLC0415
+                self.transfer = DataTransfer({**self._tcfg, "dest_dir": dest})
+        except Exception as exc:                              # noqa: BLE001
+            log.warning("SAXSpoint copy destination not set: %s", exc)
+
+    def status(self) -> dict:
+        """For the reactor page: connection, last answer, where data go."""
+        sim = getattr(self, "sim", None)
+        return {"host": self.sp["host"], "port": int(self.sp["port"]),
+                "connected": self._sock is not None, "busy": self._busy,
+                "simulated": sim is not None,
+                "experiment": (sim.state if sim is not None else None),
+                "last": dict(self.last_result) if self.last_result else None,
+                "last_files": list(self.last_files), "sent": len(self.sent),
+                "expected_measure_s": float(self.sp["expected_measure_s"]),
+                "measure_margin_s": float(self.sp["measure_margin_s"]),
+                "transfer": (self.transfer.describe() if self.transfer is not None else None),
+                "transfer_mode": (self.transfer.mode if self.transfer is not None else None)}
+
     def postfix_for(self, recipe_id: str, role: str) -> str:
         tag = self.sp["bkg_tag"] if role == "background" else self.sp["sample_tag"]
         return f"{recipe_id}_{tag}" if recipe_id else str(tag)
@@ -454,11 +491,12 @@ class SaxspointDriver(BeamlineDriver):
         return self._busy
 
     def _do_collect(self, **params) -> None:
-        # an explicit postfix (the trigger test tool), else <recipe_id>_<tag>
-        postfix = str(params.get("postfix") or "") or \
+        # an explicit postfix (the trigger test tool), else the reactor's own
+        # "<recipe_id>_<tag>" (the same name the beamline frames get), else ours
+        postfix = str(params.get("postfix") or "") or str(params.get("sample") or "") or \
             self.postfix_for(str(params.get("recipe_id") or ""), str(params.get("role") or "sample"))
         if not POSTFIX_RE.match(postfix):
-            raise SaxspointRefused(f"postfix {postfix!r}: file-name characters only, at most 32")
+            raise SaxspointRefused(f"postfix {postfix!r}: file-name characters only, at most 64")
         if len(postfix) > POSTFIX_RECOMMENDED:
             log.warning("SAXSpoint postfix %r is longer than the %d characters the manual "
                         "recommends", postfix, POSTFIX_RECOMMENDED)
@@ -495,3 +533,6 @@ class SaxspointDriver(BeamlineDriver):
         self._drop()                          # never sends "stop" on its own
         if self.transfer is not None:
             self.transfer.close()
+        sim = getattr(self, "sim", None)
+        if sim is not None:                   # the simulated SAXSdrive goes with it
+            sim.close()

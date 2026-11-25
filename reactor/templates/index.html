@@ -41,6 +41,30 @@ body{margin:0;font-family:var(--font);background:var(--bg);color:var(--text);fon
 .wrap{padding:16px 32px;display:grid;grid-template-columns:500px 1fr;gap:20px;align-items:start}
 .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;margin-bottom:14px}
 .card-hd{font-size:var(--fs-sm);font-weight:700;margin-bottom:10px}
+/* instruments (Nov 2026) */
+.pill-now{margin-left:8px;font-size:12px;font-weight:700;padding:1px 9px;border-radius:999px;border:1px solid var(--accent);color:var(--accent)}
+.pick2{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
+.pick3{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}
+.ipick,.hpick,.tpick{display:flex;flex-direction:column;gap:2px;text-align:left;padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface2);color:var(--text);cursor:pointer;font:inherit}
+.ipick span,.hpick span,.tpick span{font-size:12px;color:var(--muted)}
+.ipick.on,.hpick.on,.tpick.on{border-color:var(--accent);outline:2px solid var(--accent);outline-offset:-1px}
+.hpick:disabled,.ipick:disabled{opacity:.5;cursor:not-allowed}
+.mode-note{margin-top:8px;font-size:var(--fs-xs);padding:6px 10px;border-radius:8px;border-left:3px solid var(--info);background:var(--surface2)}
+.mode-note.real{border-left-color:var(--err)}
+.instr-msg{margin-top:6px;font-size:var(--fs-xs)}.instr-msg:empty{display:none}
+.sp-steps{padding:7px 12px;border:1px dashed var(--border);border-radius:10px;margin-bottom:8px;font-size:var(--fs-xs)}
+.sp-steps ol{margin:4px 0 2px 18px;padding:0;line-height:1.55}
+.sp-conn{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--border);display:inline-block}
+.dot.ok{background:var(--ok)}.dot.bad{background:var(--err)}.dot.busy{background:var(--info)}
+.two-lists{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px;font-size:var(--fs-xs)}
+@media (max-width:900px){.two-lists{grid-template-columns:1fr}}
+.two-lists ul{margin:3px 0 0 18px;padding:0;line-height:1.55}.ok-h{color:var(--ok)}.no-h{color:var(--err)}
+.run-summary{border-color:var(--accent)}.rs-row{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:var(--fs-sm)}
+.rs-k{color:var(--muted);font-size:var(--fs-xs)}.rs-msg{margin-top:6px;font-size:var(--fs-xs)}.rs-msg:empty{display:none}
+.rs-ok{color:var(--ok)}.rs-todo{color:var(--warn)}
+.instr-badge{font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;border:1px solid var(--accent);color:var(--accent);white-space:nowrap;margin-left:6px}
+.instr-badge:empty{display:none}
 label{font-size:var(--fs-xs);color:var(--muted);font-weight:600;display:block;margin-bottom:3px}
 input{width:100%;background:var(--surface2);border:1px solid var(--border-strong);border-radius:6px;color:var(--text);padding:6px 9px;font-size:var(--fs-sm)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -246,7 +270,7 @@ select{background:var(--surface2);border:1px solid var(--border-strong);border-r
   </div>
   <span class="live-pill" id="livePill" title="Connection to the reactor app">live</span>
   <div class="bar-extras">
-    <span class="state-pill" id="state">idle</span>
+    <span class="state-pill" id="state">idle</span><span class="instr-badge" id="instrBadge" title="Measurement instrument and heater (Instruments tab)"></span>
     <span class="live-pill sup-bad" id="supPill" style="display:none"
         title="The control loop supervises temperature, pressure, delivered volume and flow. If it is not running, nothing is watching the rig."><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-warning"/></svg> NOT SUPERVISING</span>
     <span class="bk-toggle" id="bkToggle" title="Simulation runs a simulated rig (pumps, temperature, synthetic 2D data). Hardware drives the real pumps and connects to SPEC.">
@@ -294,13 +318,13 @@ select{background:var(--surface2);border:1px solid var(--border-strong);border-r
   <div id="main">
     <div id="route-flow" class="route">
       <div class="toptabbar">
-        <button class="toptab active" data-tab="test">Hardware test</button>
+        <button class="toptab active" data-tab="test" title="Choose and check what is connected: pumps, X-ray instrument, heater">Instruments</button>
         <button class="toptab" data-tab="auto">Autonomous setup</button>
         <button class="toptab" data-tab="live">Live plots</button>
       </div>
       <div class="pages">
         <section class="page active" id="page-test">
-          <div class="steps-hint">Run all checks first, then: <b>1.</b> Tare pumps &nbsp;·&nbsp; <b>2.</b> Pump limits &nbsp;·&nbsp; <b>3.</b> Beamline test shot &nbsp;·&nbsp; <b>4.</b> Temperature reading</div>
+          <div class="steps-hint">Run all checks first, then: <b>1.</b> Tare pumps &nbsp;·&nbsp; <b>2.</b> Pump limits &nbsp;·&nbsp; <b>3.</b> X-ray instrument and heater &nbsp;·&nbsp; <b>4.</b> Temperature reading</div>
           <div class="card" id="hwCheckCard">
             <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-pass"/></svg> Hardware checks</div>
             <table class="chk-table" id="hwChecks"><tbody><tr><td class="muted">Not run yet.</td></tr></tbody></table>
@@ -326,8 +350,48 @@ select{background:var(--surface2);border:1px solid var(--border-strong);border-r
       <div class="muted" style="margin-top:5px">Hard limits: a recipe with any pump flow above max, or nonzero but below min, is rejected. <b>Cal ×</b> is the water→fluid factor (1.0 = none; for ODE, true flow ÷ water reading). Saved to the project.</div>
       <div id="lim-msg" style="font-size:var(--fs-xs);margin-top:5px"></div>
     </div>
-          <div class="card">
-            <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-beam"/></svg> 3 · Probe: SAXS/WAXS beamline (SPEC)</div>
+          <div class="card" id="instrCard">
+            <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-beam"/></svg> 3 · X-ray instrument <span class="pill-now" id="instrNow"></span></div>
+            <div class="pick2" role="radiogroup">
+              <button type="button" class="ipick" data-i="beamline" onclick="pickInstr('beamline')"><b>Beamline 1-5</b><span>SSRL · SPEC bServer · SAXS/WAXS</span></button>
+              <button type="button" class="ipick" data-i="saxspoint" onclick="pickInstr('saxspoint')"><b>SAXSpoint 700</b><span>lab · Anton Paar SAXSdrive, trigger only</span></button>
+            </div>
+            <div class="mode-note" id="modeNote"></div>
+            <div class="muted" style="margin-top:6px">One instrument is chosen; the other is not connected at all. Change it only when the
+              reactor is idle, the queue is empty and autonomous mode is off. Every run record says which one measured.</div>
+            <div class="instr-msg" id="instrMsg"></div>
+          </div>
+          <div class="card sp-only" id="spCard" style="display:none">
+            <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-beam"/></svg> 3a · SAXSpoint 700: SAXSdrive Command Interface</div>
+            <div class="sp-steps"><b>The operator, in SAXSdrive, first</b> (manual p. 4 to 5):
+              <ol><li>New automatic experiment, the <b>Trigger sequence first</b></li>
+                <li>Trigger settings: IP of the SAXSpoint PC (<code>192.168.100.1</code>), port <code>12345</code>, a timeout, a delay</li>
+                <li>The measurement sequences: exposure, frames, sample position, temperature</li>
+                <li>Final sequence: "Leave the temperature controller in current state" if needed</li>
+                <li>Press <b>Start</b>: SAXSdrive waits for a trigger</li></ol></div>
+            <div class="sp-conn"><span class="dot" id="spDot"></span> <b id="spState">—</b> <span class="muted" id="spSub"></span></div>
+            <div class="btn-row" style="align-items:center">
+              <button class="btn btn-accent" onclick="spPing()">Ping (read only)</button>
+              <button class="btn btn-ghost" onclick="spTest()"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-collect"/></svg> Test trigger (idle only)</button>
+              <button class="btn btn-ghost" onclick="spStop()">Send stop</button>
+              <span class="sub" id="spMsg"></span></div>
+            <div class="muted" id="spLast" style="margin-top:6px"></div>
+            <div class="two-lists">
+              <div><div class="sec-h ok-h">The platform sends only</div><ul>
+                <li><code>ping</code>: connection test (SAXSdrive answers <code>pong</code>)</li>
+                <li><code>start</code> with the file postfix <code>&lt;recipe_id&gt;_&lt;keyword&gt;</code>: runs the operator's sequences once</li>
+                <li><code>stop</code>: only when you press Send stop</li></ul></div>
+              <div><div class="sec-h no-h">and never</div><ul>
+                <li>moves the detector, sample, beam stop, absorber or slits</li>
+                <li>sets exposure, frames, positions or a temperature</li>
+                <li>touches the X-ray source, vacuum or interlocks</li>
+                <li>sends stop by itself (timeout, error, closing the app)</li></ul></div>
+            </div>
+            <div class="muted" style="margin-top:6px">If a measurement fails, is canceled or its file does not arrive, autonomous mode
+              pauses and nothing else starts until the operator restarts the experiment and Ping answers.</div>
+          </div>
+          <div class="card bl-only">
+            <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-beam"/></svg> 3a · Beamline 1-5: test shot (SPEC)</div>
             <div class="temp-sub" id="t-bstop" style="margin-bottom:8px"></div>
             <div class="btn-row" style="align-items:center">
         <button class="btn btn-ghost" id="collectNowBtn" onclick="collectNow()"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-collect"/></svg> Collect now</button>
@@ -339,6 +403,22 @@ select{background:var(--surface2);border:1px solid var(--border-strong);border-r
       </div>
             <div class="muted" style="margin-top:5px">“Collect now” takes one test acquisition (idle only). Files are named <code>&lt;recipe_id&gt;_&lt;sample&gt;</code> in the run and <code>&lt;recipe_id&gt;_&lt;background&gt;</code> in the flush. Use a background keyword subtraction recognizes (e.g. <code>bkg</code>, <code>buffer</code>).</div>
           </div>
+          <div class="card" id="heaterCard">
+            <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-thermometer"/></svg> 3b · Reactor heater <span class="pill-now" id="heaterNow"></span></div>
+            <div class="pick3" role="radiogroup">
+              <button type="button" class="hpick" data-h="instrument" onclick="pickHeater('instrument')"><b>Through the beamline (SPEC)</b><span id="hInstrSub">SPEC sets and reads it, as before</span></button>
+              <button type="button" class="hpick" data-h="separate" onclick="pickHeater('separate')"><b>Separate controller</b><span id="hSepSub">the reactor app talks to the heater itself</span></button>
+              <button type="button" class="hpick" data-h="none" onclick="pickHeater('none')"><b>None</b><span>room temperature only: heated recipes are refused</span></button>
+            </div>
+            <table class="chk-table" style="margin-top:8px"><tbody id="heaterChecks"></tbody></table>
+            <div class="btn-row" style="align-items:center">
+              <button class="btn btn-accent" onclick="testHeater()">Test the heater (read only)</button>
+              <span class="sub" id="heaterMsg"></span></div>
+            <div class="muted" style="margin-top:6px">The same safety whichever line heats: the pumps wait until the temperature is
+              reached, T_max stops the run, a reading that stops arriving is a fault, and each background is measured at its
+              sample's temperature. A separate controller must pass the test before a heated run. Set the controller's own
+              high-limit alarm on the device too: it works even if the PC does not.</div>
+          </div>
           <div class="card">
       <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-thermometer"/></svg> 4 · Reactor temperature</div>
       <!-- The badge is not decoration. `current` can be a live counter reading,
@@ -348,7 +428,7 @@ select{background:var(--surface2);border:1px solid var(--border-strong);border-r
       <div class="temp-big"><span id="t-cur">—</span> <span class="temp-sub">/ target <span id="t-tgt">—</span> °C</span><span class="t-src" id="t-src"></span></div>
       <div class="temp-sub" id="t-stable"></div>
       
-      <div class="muted" style="margin-top:4px">Ramps to the recipe temperature (via SPEC) and holds the pumps until it is reached.</div>
+      <div class="muted" style="margin-top:4px" id="tempNote">Ramps to the recipe temperature (via SPEC) and holds the pumps until it is reached.</div>
     </div>
           <div class="card placeholder-card">
             <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-chart"/></svg> Probe: UV Vis flow cell (later)</div>
@@ -356,6 +436,12 @@ select{background:var(--surface2);border:1px solid var(--border-strong);border-r
           </div>
         </section>
         <section class="page" id="page-auto">
+          <div class="card run-summary" id="runSummary">
+            <div class="rs-row"><span class="rs-k">Measuring with</span><b id="rsInstr">—</b>
+              <span class="rs-k">Heater</span><b id="rsHeater">—</b>
+              <span class="rs-k">Checks</span><b id="rsChecks">—</b>
+              <button class="btn btn-ghost btn-sm" style="margin-left:auto" onclick="goInstruments()">Change in Instruments</button></div>
+            <div class="rs-msg" id="rsMsg"></div></div>
           <div class="steps-hint"><b>1.</b> Recipe source &nbsp;·&nbsp; <b>2.</b> Timing &nbsp;·&nbsp; <b>3.</b> Data collection &nbsp;·&nbsp; <b>4.</b> Run</div>
           <div class="card">
       <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-folder"/></svg> 1 · Recipe source: conditions folder</div>
@@ -402,22 +488,52 @@ select{background:var(--surface2);border:1px solid var(--border-strong);border-r
       <div class="muted" style="margin-top:5px">Durations are in <b>seconds</b>, flush rate in <b>µL/min</b>. These apply to queued recipes and to the Flush&nbsp;now button.</div>
     </div>
           <div class="card">
-            <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-beam"/></svg> 3 · Data collection (probe: SAXS/WAXS, SPEC)</div>
+            <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-beam"/></svg> 3 · Data collection (<span id="dcWhat">Beamline 1-5, SPEC</span>)</div>
             <div class="form2"><div class="grid2">
         <!-- min is 0.1, not 0: an exposure of zero multiplies the detector
              frame to nothing and collects blank .raw files that look perfectly
              valid until the average app drops them two stages later. -->
-        <div><label>Exposure (s per frame)</label><input type="number" id="spec_exposure" step="0.1" min="0.1" onchange="pushSpec()"></div>
-        <div><label>Number of frames</label><input type="number" id="spec_frames" step="1" min="1" onchange="pushSpec()"></div>
+        <div class="bl-only"><label>Exposure (s per frame)</label><input type="number" id="spec_exposure" step="0.1" min="0.1" onchange="pushSpec()"></div>
+        <div class="bl-only"><label>Number of frames</label><input type="number" id="spec_frames" step="1" min="1" onchange="pushSpec()"></div>
         <div><label>Sample keyword</label><input type="text" id="spec_sample_tag" onchange="pushSpec()"></div>
         <div><label>Background keyword</label><input type="text" id="spec_bkg_tag" onchange="pushSpec()"></div>
         <div><label>Trigger before end (s)</label><input type="number" id="spec_lead" step="1" min="0" onchange="pushSpec()"></div>
       </div>
-      <div class="field-row span2">
+      <div class="field-row span2 bl-only">
         <label title="SPEC data_dir: the parent of 2D/SAXS, where SPEC writes the detector images">Save folder (SPEC)</label>
         <input type="text" id="spec_data_dir" style="width:100%" onchange="pushSpec()"
                placeholder="Default: hub project folder. Set to where SPEC writes (e.g. /msd_data/...)">
       </div>
+      </div>
+      <div class="sp-only" id="spData" style="display:none">
+        <div class="muted" style="margin:8px 0">Exposure, frames and the sample position are set by the operator in the SAXSdrive
+          Automatic Experiment. The platform says <b>when</b> (start) and <b>what to call it</b> (the postfix
+          <code>&lt;recipe_id&gt;_&lt;keyword&gt;</code>). "Trigger before end" must be at least the measurement time.</div>
+        <div class="grid2">
+          <div><label>Measurement time of the experiment (s)</label><input type="number" id="sp_expected" min="1" step="10"></div>
+          <div><label>Our timeout margin (s)</label><input type="number" id="sp_margin" min="10" step="10"></div>
+        </div>
+        <div class="sec-h" style="margin-top:10px">How the data files reach the project (<code>2D/SAXS</code>)</div>
+        <div class="pick2" role="radiogroup">
+          <button type="button" class="tpick" data-t="local" onclick="pickTransfer('local')"><b>Local folder</b><span>the platform runs on the SAXSpoint PC</span></button>
+          <button type="button" class="tpick" data-t="sftp" onclick="pickTransfer('sftp')"><b>SFTP</b><span>the platform runs on another PC (the calibration app's connection)</span></button>
+        </div>
+        <div class="grid2" style="margin-top:8px">
+          <div class="span2"><label id="spSrcLbl">SAXSdrive data folder</label><input type="text" id="sp_src" style="width:100%" placeholder="e.g. D:\SAXSdrive\Data\Auto_Run"></div>
+          <div class="tr-sftp"><label>SFTP host</label><input type="text" id="sp_sftp_host" placeholder="192.168.100.1"></div>
+          <div class="tr-sftp"><label>Port</label><input type="number" id="sp_sftp_port" value="22"></div>
+          <div class="tr-sftp"><label>Username</label><input type="text" id="sp_sftp_user"></div>
+          <div class="tr-sftp"><label>Key file (or a password below)</label><input type="text" id="sp_sftp_key"></div>
+          <div class="tr-sftp"><label>Password (this session only, never saved)</label><input type="password" id="sp_sftp_pw" autocomplete="off"></div>
+          <div><label>Wait for the file after "finished" (s)</label><input type="number" id="sp_arrive" min="10" step="10"></div>
+        </div>
+        <div class="btn-row" style="align-items:center">
+          <button class="btn btn-accent" onclick="saveSp()">Save SAXSpoint settings</button>
+          <button class="btn btn-ghost" onclick="spTransferTest()">Test the data source (read only)</button>
+          <span class="sub" id="spDataMsg"></span></div>
+        <div class="muted" style="margin-top:6px">Read only on the SAXSpoint PC: files are listed and read, never moved or deleted there.
+          A file is copied once its size stops changing, so the pipeline never sees half a file. Saving needs the reactor idle,
+          the queue empty and autonomous mode off. Reading the NeXus files in reduction is a later step.</div>
       </div><div id="specLockNote" class="hint"
            style="display:none; margin-top:8px; color:var(--warn);"></div>
       
@@ -907,8 +1023,93 @@ function updateBackendPill(backend, state){
   $('bkToggle').title=busy?'Stop the run to switch between Simulation and Hardware'
     :'Simulation runs a simulated rig (pumps, temperature, synthetic 2D data). Hardware drives the real pumps and connects to SPEC.';
 }
+/* ── Instruments: X-ray instrument + heater (Nov 2026) ─────────────────────── */
+let _ins=null;
+const _INAME={beamline:'Beamline 1-5',saxspoint:'SAXSpoint 700'};
+const _HNAME={instrument:'through SPEC',separate:'separate controller',none:'none (room temperature)'};
+function _show(sel,on){ document.querySelectorAll(sel).forEach(e=>e.style.display=on?'':'none'); }
+function renderInstr(st){
+  const I=st.instrument; if(!I) return; _ins=I;
+  const sp=I.measure==='saxspoint', sim=(st.backend||'mock')!=='real';
+  document.querySelectorAll('.ipick').forEach(b=>b.classList.toggle('on',b.dataset.i===I.measure));
+  _show('.sp-only',sp); _show('.bl-only',!sp);
+  $('instrNow').textContent=_INAME[I.measure]+(sim?' · simulated':'');
+  const n=$('modeNote');
+  n.className='mode-note'+(sim?'':' real');
+  n.textContent = sim
+    ? (sp ? 'Simulation: a simulated SAXSpoint. No X-rays and no SAXSdrive: a simulated SAXSdrive Command Interface answers ping / start / stop as the manual describes, and its stand-in files are copied like the real ones.'
+          : 'Simulation: a simulated Beamline 1-5. No X-rays and no SPEC: the reactor\'s simulator writes synthetic 2D frames for each recipe.')
+    : (sp ? 'Hardware: the real SAXSpoint 700 through SAXSdrive at '+((I.saxspoint||{}).host||'?')+':'+((I.saxspoint||{}).port||'?')+', trigger only.'
+          : 'Hardware: the real Beamline 1-5 through the SPEC bServer.');
+  // heater
+  document.querySelectorAll('.hpick').forEach(b=>b.classList.toggle('on',b.dataset.h===I.heater));
+  const hi=document.querySelector('.hpick[data-h="instrument"]');
+  if(hi){ hi.disabled=sp; $('hInstrSub').textContent = sp
+      ? 'not possible with a trigger-only SAXSpoint: it cannot set or read the reactor temperature'
+      : 'SPEC sets and reads it, as before'+(sim?' (simulated ramp)':''); }
+  $('hSepSub').textContent='the reactor app talks to the heater itself'+(sim?' (simulated)':': driver needed, see manuals/Heater_controller');
+  $('heaterNow').textContent=_HNAME[I.heater];
+  const rows=[];
+  if(I.heater==='none') rows.push(['–','Heater','none: recipes above '+I.room_max_c+' °C are refused at intake']);
+  else { const T=st.temperature||{};
+    rows.push([I.heater_tested?'✓':(I.heater==='separate'?'!':'·'),'Test', I.heater_tested?'passed':(I.heater==='separate'?'needed before a heated run':'optional (as before)')]);
+    rows.push([T.stale?'✕':'✓','Reading', (T.current!=null?Number(T.current).toFixed(1)+' °C':'—')+' via '+(I.via==='heater'?'the separate controller':I.via==='beamline'?'SPEC':I.via)+(T.stale?' (STALE)':'')]); }
+  $('heaterChecks').innerHTML=rows.map(([m,k,v])=>`<tr><td>${m}</td><td><b>${k}</b></td><td class="muted">${v}</td></tr>`).join('');
+  const tn=$('tempNote'); if(tn) tn.textContent = I.heater==='none' ? 'No heater: only room-temperature recipes run.'
+     : 'Ramps to the recipe temperature ('+(I.heater==='separate'?'separate controller':'via SPEC')+(sim?', simulated':'')+') and holds the pumps until it is reached.';
+  // SAXSpoint card
+  if(sp){ const S=I.saxspoint||{};
+    const ok=I.sp_ping_ok&&!I.sp_fault;
+    $('spDot').className='dot '+(S.busy?'busy':ok?'ok':'bad');
+    $('spState').textContent = S.busy?'Measuring':I.sp_fault?'Check needed':ok?'Answering':'Not checked';
+    $('spSub').textContent = I.sp_fault || (ok?('SAXSdrive at '+S.host+':'+S.port):'Ping after the operator starts the Automatic Experiment');
+    const L=S.last; $('spLast').textContent = L ? ('Last answer: '+L.Value+' for '+(L.NexusFilePostfix||'—')+(L.ExceptionText?' ('+L.ExceptionText+')':'')+((S.last_files||[]).length?' · copied: '+S.last_files.map(f=>f.split(/[\\/]/).pop()).join(', '):'')) : '';
+    if(!window._spInit){ window._spInit=true;
+      $('sp_expected').value=S.expected_measure_s; $('sp_margin').value=S.measure_margin_s;
+      pickTransfer(S.transfer_mode||'local',true); }
+  }
+  $('dcWhat').textContent = sp ? 'SAXSpoint 700, trigger only' : 'Beamline 1-5, SPEC';
+  // summary on Autonomous setup + badge
+  const why=I.ready||[];
+  $('rsInstr').textContent=_INAME[I.measure]+(sim?' (simulated)':' (real)');
+  $('rsHeater').textContent=_HNAME[I.heater]+(I.heater==='separate'?(I.heater_tested?', tested ✓':', not tested'):'');
+  const c=$('rsChecks'); c.textContent=why.length?why.length+' to do':'ready ✓'; c.className=why.length?'rs-todo':'rs-ok';
+  $('rsMsg').textContent=(why.length?('Before Start: '+why.join('; ')+'. '):'')+((I.notes||[]).join(' '));
+  $('instrBadge').textContent=_INAME[I.measure]+' · heater '+_HNAME[I.heater];
+}
+async function pickInstr(m){
+  if(!_ins||m===_ins.measure) return;
+  if(!confirm('Switch the X-ray instrument to '+_INAME[m]+'?\n\n'+_INAME[_ins.measure]+' is disconnected first. Only when idle, with an empty queue and autonomous mode off.')) return;
+  const h=(m==='saxspoint'&&_ins.heater==='instrument')?'none':_ins.heater;
+  const r=await api('/api/instruments',{measure:m,heater:h});
+  $('instrMsg').textContent = r&&r.ok ? (_INAME[m]+' chosen.'+(h!==_ins.heater?' Heater set to None: choose a separate controller for heated runs.':'')+' Run its checks before a run.') : ('✗ '+((r&&r.error)||'refused'));
+  window._spInit=false;
+}
+async function pickHeater(h){
+  if(!_ins||h===_ins.heater) return;
+  const r=await api('/api/instruments',{heater:h});
+  $('heaterMsg').textContent = r&&r.ok ? ('Heater: '+_HNAME[h]+(h==='separate'?'. Test it before a heated run.':'')) : ('✗ '+((r&&r.error)||'refused'));
+}
+async function testHeater(){ const r=await api('/api/instruments/test_heater',{}); $('heaterMsg').textContent=(r&&r.ok?'✓ ':'✗ ')+((r&&(r.message||r.error))||'no answer'); }
+async function spPing(){ $('spMsg').textContent='Pinging…'; const r=await api('/api/saxspoint/ping',{}); $('spMsg').textContent=(r&&r.ok?'✓ ':'✗ ')+((r&&(r.message||r.error))||'no answer'); }
+async function spTest(){ const r=await api('/api/collect_now',{role:'sample'}); $('spMsg').textContent = r&&r.ok ? '✓ Test trigger sent ('+r.error+')'.replace(' (null)','') : '✗ '+((r&&r.error)||'refused'); }
+async function spStop(){ if(!confirm('Send "stop" to SAXSdrive?\n\nThe current sequences finish, then the Automatic Experiment ends and the connection closes. The operator must start it again before the next measurement.')) return;
+  const r=await api('/api/saxspoint/stop',{}); $('spMsg').textContent=(r&&r.ok?'✓ ':'✗ ')+((r&&(r.message||r.error))||'no answer'); }
+let _tr='local';
+function pickTransfer(t,init){ _tr=t; document.querySelectorAll('.tpick').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+  _show('.tr-sftp',t==='sftp'); $('spSrcLbl').textContent = t==='sftp'?'Remote SAXSdrive data folder (e.g. /D:/SAXSdrive/Data/Auto_Run)':'SAXSdrive data folder (on this PC)'; }
+async function saveSp(){ const pw=$('sp_sftp_pw').value;
+  const r=await api('/api/instruments',{saxspoint:{expected_measure_s:$('sp_expected').value, measure_margin_s:$('sp_margin').value,
+    transfer:{mode:_tr, source_dir:$('sp_src').value.trim(), host:$('sp_sftp_host').value.trim(), port:$('sp_sftp_port').value,
+              username:$('sp_sftp_user').value.trim(), key_path:$('sp_sftp_key').value.trim(), password:pw, arrive_timeout_s:$('sp_arrive').value}}});
+  $('sp_sftp_pw').value='';
+  $('spDataMsg').textContent = r&&r.ok ? '✓ saved (the password is kept for this session only)' : '✗ '+((r&&r.error)||'refused'); window._spInit=false; }
+async function spTransferTest(){ const r=await api('/api/saxspoint/transfer_test',{}); $('spDataMsg').textContent=(r&&r.ok?'✓ ':'✗ ')+((r&&(r.message||r.error))||'no answer'); }
+function goInstruments(){ const t=document.querySelector('.toptab[data-tab="test"]'); if(t) t.click(); }
+
 function render(st){
   $('state').textContent=st.state; $('state').className='state-pill state-'+st.state;
+  try{ renderInstr(st); }catch(_e){}
   if(st.backend) updateBackendPill(st.backend, st.state);
   $('s-state').textContent=st.state;
   _autoOn=st.auto_run;

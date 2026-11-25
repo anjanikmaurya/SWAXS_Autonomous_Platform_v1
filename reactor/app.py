@@ -139,6 +139,12 @@ def _sync_data_dir_from_hub(folder: str) -> None:
     if not folder:
         return
 
+    if getattr(_ctrl, "measure", "beamline") == "saxspoint":
+        # SAXSpoint: no SPEC path to translate. The files are copied into the
+        # hub project's 2D/SAXS (src/beamline/saxspoint_transfer.py).
+        _ctrl.set_data_dir(folder)
+        return
+
     if str(getattr(_ctrl, "backend", "mock")).lower() != "real":
         override = str(spec.get("mock_data_dir", "") or "").strip()
         target = override or folder
@@ -970,6 +976,11 @@ def _acted(result):
 
 @app.route("/api/start", methods=["POST"])
 def api_start():
+    why = _ctrl.readiness()
+    if why and _ctrl.queue:
+        # the chosen instrument / heater is not ready: say exactly what to do
+        _ctrl.start()                       # logs the refusal
+        return jsonify({"ok": False, "error": "Start refused: " + "; ".join(why)})
     return _simple(_ctrl.start,
                    "nothing to start — the queue is empty, or a run is already "
                    "in progress")
@@ -1071,6 +1082,46 @@ def api_flush():
     return jsonify({"ok": ok, "error": None if ok else
                     (f"can't flush while {_ctrl.status()['state']} — a flush runs "
                      f"only from idle or ready")})
+
+
+# ── instruments: X-ray instrument + heater (Nov 2026) ────────────────────────
+@app.route("/api/instruments", methods=["GET"])
+def api_instruments():
+    return jsonify(_finite(_ctrl.instrument_status()))
+
+
+@app.route("/api/instruments", methods=["POST"])
+def api_instruments_set():
+    b = request.get_json(silent=True) or {}
+    ok, msg = _ctrl.set_instruments(b.get("measure"), b.get("heater"), b.get("saxspoint"))
+    if ok and _project_root:
+        _sync_data_dir_from_hub(_project_root)
+    return jsonify({"ok": ok, "error": None if ok else msg,
+                    "instrument": _finite(_ctrl.instrument_status())}), (200 if ok else 409)
+
+
+@app.route("/api/instruments/test_heater", methods=["POST"])
+def api_test_heater():
+    ok, msg = _ctrl.test_heater()
+    return jsonify({"ok": ok, "message": msg, "error": None if ok else msg})
+
+
+@app.route("/api/saxspoint/ping", methods=["POST"])
+def api_saxspoint_ping():
+    ok, msg = _ctrl.saxspoint_ping()
+    return jsonify({"ok": ok, "message": msg, "error": None if ok else msg})
+
+
+@app.route("/api/saxspoint/stop", methods=["POST"])
+def api_saxspoint_stop():
+    ok, msg = _ctrl.saxspoint_stop()
+    return jsonify({"ok": ok, "message": msg, "error": None if ok else msg})
+
+
+@app.route("/api/saxspoint/transfer_test", methods=["POST"])
+def api_saxspoint_transfer_test():
+    ok, msg = _ctrl.saxspoint_transfer_test()
+    return jsonify({"ok": ok, "message": msg, "error": None if ok else msg})
 
 
 @app.route("/api/auto_run", methods=["POST"])

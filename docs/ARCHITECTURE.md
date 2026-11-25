@@ -133,7 +133,7 @@ event to all clients and appends it to the manifest's rolling `events` window
 | `file.classified` | quality | hub log |
 | `analysis.complete` | analysis | assistant (hints) |
 | `fit.complete` | analyzer | watchdog (stage timing, `results` category) |
-| `reactor.run_start`, `reactor.run_complete`, `reactor.run_abandoned`, `reactor.ready`, `reactor.spec_collect`, `reactor.backend` | reactor | watchdog (stage timing, progress) |
+| `reactor.run_start`, `reactor.run_complete`, `reactor.run_abandoned`, `reactor.ready`, `reactor.spec_collect`, `reactor.backend`, `reactor.instrument` (X-ray instrument / heater changed) | reactor | watchdog (stage timing, progress) |
 | `reactor.estop`, `reactor.safety`, `reactor.vent` | reactor | watchdog (`safety` category, never suppressed by quiet hours) |
 | `ai.hint` | assistant | the app the user is in |
 | `app.started`, `app.stopped`, `app.reclaimed`, `app.crashed`, `project.set`, `operator.set` | hub | hub UI |

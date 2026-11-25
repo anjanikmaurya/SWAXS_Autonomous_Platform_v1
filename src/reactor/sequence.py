@@ -91,6 +91,16 @@ class SequenceMixin:
             self._to_idle()
             return
 
+        # The chosen instrument and heater must be ready (Nov 2026). With the
+        # defaults (beamline, heater through SPEC) this is always "".
+        why = self._instrument_block()
+        if why:
+            self._log(f"⏸ not starting {self.queue[0][0].recipe_id}: {why}", "warn")
+            if self.state not in ("idle", "ready"):
+                self.pumps.idle_all()
+                self.state = "ready"
+            return
+
         recipe, setpoints = self.queue.popleft()
 
         # ── background BEFORE synthesis (background_when: "before") ───────────
@@ -225,7 +235,8 @@ class SequenceMixin:
         elif not self._spec_data_dir:
             self._log("   ⚠ 2D collection enabled but SPEC data_dir is UNSET — "
                       "set the Save folder or it will fail", "warn")
-        elif self.backend != "real" and getattr(self.beamline, "simulator", None) is None:
+        elif (self.backend != "real" and getattr(self, "measure", "beamline") == "beamline"
+              and getattr(self.beamline, "simulator", None) is None):
             self._log("   ⚠ Simulation mode with the 2D simulator OFF: collections "
                       "will be logged but NO files written. Set "
                       "spec.simulator.enabled: true to generate synthetic data.",
@@ -296,6 +307,9 @@ class SequenceMixin:
             # mock | real (OPEN_DEFECTS R8): a campaign resuming from
             # manifest.json must be able to tell simulated runs from real ones.
             "backend": self.backend,
+            # which instrument measured and which line heated (Nov 2026)
+            "instrument": getattr(self, "measure", "beamline"),
+            "heater": getattr(self, "heater_mode", "instrument"),
         }
         self.history.append(record)
 
@@ -348,7 +362,8 @@ class SequenceMixin:
             # settings. Paused means a plain clean-out; the next condition gets
             # its own blank when it actually starts.
             if (self.background_when == "before" and self._spec_enabled
-                    and self.queue and self._pending is None and self.auto_run):
+                    and self.queue and self._pending is None and self.auto_run
+                    and not self._instrument_block()):
                 nxt_recipe, nxt_setpoints = self.queue.popleft()
                 self._pending = (nxt_recipe, nxt_setpoints)
                 self._log(f"🧪 this flush doubles as the blank for the next "
@@ -579,6 +594,14 @@ class SequenceMixin:
         # clean and the background has been collected, so run the synthesis it
         # was staged for.
         if self._flush_kind == "blank" and self._pending is not None:
+            why = self._instrument_block()
+            if why:
+                # e.g. SAXSdrive failed on this blank: do not start the synthesis
+                self._release_pending(f"the instrument is not ready ({why})")
+                self._cool_down("instrument not ready")
+                self.pumps.idle_all()
+                self.state = "ready"
+                return
             recipe, setpoints = self._pending
             self._pending = None
             got_bkg = self._bkg_fired or not self._spec_enabled

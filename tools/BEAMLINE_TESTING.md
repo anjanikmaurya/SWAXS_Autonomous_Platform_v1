@@ -263,8 +263,8 @@ SPEC creates the files.)
 Set the confirmed values in `reactor\config.yml` → `spec:` (`read_source` and
 either `epics_pvs` or the counter names, `macro_file` (the **flat** one for
 `commands` mode), `data_dir`, exposure/frames). Then start the Autonomous Synthesis
-app on **Hardware**, press **Run all checks** on the **Hardware test** tab, and use
-**Collect now** (Hardware test, step 3) to repeat step 5 from the app. Exposure,
+app on **Hardware**, press **Run all checks** on the **Instruments** tab, and use
+**Collect now** (Instruments, step 3) to repeat step 5 from the app. Exposure,
 frames and the save folder are on **Autonomous setup → 3 · Data collection**. After
 that you are ready to run the full loop
 ([docs/AUTONOMOUS_RUN_STEPS.md](../docs/AUTONOMOUS_RUN_STEPS.md)).

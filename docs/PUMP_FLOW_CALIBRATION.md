@@ -8,7 +8,7 @@ matters. There are **two ways**, per pump:
 
 | Method | What | Where | Model | Use when |
 |---|---|---|---|---|
-| **A — `cal ×` factor** | one number | **live in the app** (Hardware test, step 2 Pump limits) | linear: `true = raw × cf` | response is ~proportional; quick |
+| **A — `cal ×` factor** | one number | **live in the app** (Instruments, step 2 Pump limits) | linear: `true = raw × cf` | response is ~proportional; quick |
 | **B — flowrate table** | `[setpoint, measured]` pairs | `reactor/config.yml` (edit + restart) | power law: `true = raw^a` | response is nonlinear across the range |
 
 Precedence: **if a `flowrate_table` is present it wins and `cal ×` is ignored.** Both
@@ -35,7 +35,7 @@ Command a flow and measure what's actually delivered, one of:
 
 Best for a quick proportional correction; no restart.
 
-1. In the Autonomous Synthesis app, open **Hardware test → 2 · Pump limits (µL/min) and calibration**.
+1. In the Autonomous Synthesis app, open **Instruments → 2 · Pump limits (µL/min) and calibration**.
 2. For the pump, at one fixed setpoint, get two numbers **at the same pressure/flow**:
    - `app_water` = the flow the app shows (water units, `cal ×` = 1.0), and
    - `true` = the measured true flow (gravimetric or FCC-Hexadecane).

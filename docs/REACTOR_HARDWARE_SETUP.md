@@ -91,7 +91,7 @@ pressure reading (air supply disconnected) and `R1` zeroes the flow sensor (no
 flow through it) — `Py_P_Pump.tare` / `tare_flow`, exposed as
 `PumpBank.tare(name, kind="pressure"|"flow"|"both")`.
 
-Do it **from the reactor app**: **Hardware test → 1 · Tare pumps** has per-pump
+Do it **from the reactor app**: **Instruments → 1 · Tare pumps** has per-pump
 **Pressure / Flow / Both** buttons. They work only when the reactor is idle, ready
 or E-stopped, so a tare can never land mid-run. One pump at a time; wait for it to
 return to IDLE.
@@ -244,7 +244,7 @@ app stopped, then come back here.
 6. Detectors calibrated — `poni` files + masks present for the reduction step.
 7. Beamline runbook passed (`tools/BEAMLINE_TESTING.md`), including `read_source`
    decided and verified.
-8. Then: reactor app → **Hardware** → **Run all checks** (Hardware test tab) → one
+8. Then: reactor app → **Hardware** → **Run all checks** (Instruments tab) → one
    **Collect now** → confirm the pipeline sees it.
 
 Safety review: `docs/audits/BEAMLINE_SAFETY_AUDIT.md`. Readiness:

@@ -137,6 +137,39 @@ temperature:
                                 # is measured at its sample's temperature.
                               # (csettemp sent at run→flush). null/blank = leave temperature as-is.
 
+# ── Measurement instrument and heater (Nov 2026) ────────────────────────────────
+# Two independent choices, changed in the Instruments tab (idle, empty queue,
+# autonomous off). The Simulation | Hardware switch still makes everything real
+# or simulated at once. See src/reactor/instruments.py and docs/SAXSPOINT_COMMANDS.md.
+instrument:
+  measure: "beamline"       # beamline (SSRL 1-5, SPEC) | saxspoint (lab SAXSpoint 700, trigger only)
+  heater:  "instrument"     # instrument (through SPEC; beamline only) | separate | none
+
+heater:                     # the SEPARATE heater controller
+  driver:      ""           # not implemented yet: the model and manual are needed
+                            #   (manuals/Heater_controller/). Simulation only until then.
+  room_max_c:  40.0         # with heater "none", recipes above this are refused at intake
+  # max_setpoint_c: 320     # default safety.T_max; a setpoint above it is REFUSED, never clamped
+  # sim_ramp_c_per_s: 5.0   # simulated heater only
+
+saxspoint:                  # SAXSdrive Command Interface (Rev. 04): ping / start / stop only
+  host: "192.168.100.1"     # the SAXSpoint PC (the platform on the same PC uses the same address)
+  port: 12345
+  connect_timeout_s: 5.0
+  expected_measure_s: 300   # how long the operator's measurement sequences take
+  measure_margin_s: 120     # our own timeout = expected + margin (SAXSdrive's is unreliable)
+  sim_measure_s: 20         # Simulation: how long a simulated measurement takes
+  transfer:                 # how SAXSdrive's NeXus files reach <project>/2D/SAXS
+    mode: "local"           # local (platform on the SAXSpoint PC) | sftp (another PC)
+    source_dir: ""          # SAXSdrive's data folder (local path, or remote path for sftp)
+    settle_s: 3.0           # size unchanged this long before copying
+    arrive_timeout_s: 120   # after "finished"; no file by then is an alert
+    host: ""                # sftp only: the SAXSpoint PC
+    port: 22
+    username: ""
+    key_path: ""            # or a password typed in the app (kept for the session, never saved)
+
+
 # ── Beamline / SPEC (temperature ramp, bstop, 2D data collection) ─────────────
 # The reactor commands temperature via SPEC and, during a run, fires a 2D
 # acquisition ~spec_lead_s before the run ends, naming the output with the

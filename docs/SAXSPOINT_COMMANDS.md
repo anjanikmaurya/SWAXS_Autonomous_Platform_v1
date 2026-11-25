@@ -3,8 +3,9 @@
 The counterpart of `docs/audits/BEAMLINE_SAFETY_AUDIT.md` for the lab SAXSpoint 700.
 Source: SAXSdrive Command Interface Description, Rev. 04 (SAXSdrive 2.02.280), in
 `manuals/SAXSpoint700/vendor_docs/`. Code: `src/beamline/saxspoint.py`
-(`SaxspointDriver`, trigger only). Status (November 2026): simulated and tested,
-**not yet wired into the reactor** and never run against the instrument.
+(`SaxspointDriver`, trigger only). Status (November 2026): **wired into the reactor**
+(Instruments tab: X-ray instrument SAXSpoint 700; `src/reactor/instruments.py`),
+simulated and tested, never run against the instrument yet.
 
 ## Connection
 
@@ -19,7 +20,7 @@ Messages are ASCII JSON, no delimiter:
 | Value | When | Effect (manual) | Guard |
 |---|---|---|---|
 | `ping` | connection test, `tools/saxspoint_ping.py`, the checks | SAXSdrive answers `pong` (p. 2) | read only |
-| `start` | one per sample or background collection | runs the operator's measurement sequences once; the postfix is appended to the data file names (p. 2 to 3) | postfix `<recipe_id>_<sample/bkg tag>`, file-name characters only, at most 32 (the manual recommends 12, a warning above that); one at a time, the driver waits for the answer |
+| `start` | one per sample or background collection | runs the operator's measurement sequences once; the postfix is appended to the data file names (p. 2 to 3) | postfix `<recipe_id>_<sample/bkg tag>`, file-name characters only, at most 64, checked when the recipe is queued (the manual recommends 12, a warning above that); one at a time, the driver waits for the answer |
 | `stop` | only `stop_experiment()`, i.e. an explicit operator action | the current sequences finish, then the experiment ends and the connection closes; no status message after it (p. 2, 7) | never sent on a timeout, an error or when the app closes |
 
 `SaxspointDriver._send` refuses every other value (`SaxspointRefused`), and is the only

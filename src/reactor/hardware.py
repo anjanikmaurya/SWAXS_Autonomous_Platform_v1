@@ -589,10 +589,18 @@ class TempController:
     """Reactor-temperature *reader* with a target setpoint used only to gate the
     run.  This app does not drive a heater."""
 
-    def __init__(self, cfg: dict, backend: str = "mock", beamline=None, log=None):
+    def __init__(self, cfg: dict, backend: str = "mock", beamline=None, log=None, heater=None,
+                 command: bool = True):
         t = cfg.get("temperature", {})
         self.backend = backend
         self.beamline = beamline          # if set, temperature is commanded/read via it
+        #: A SEPARATE heater controller (src/reactor/heater.py). When set, the
+        #: temperature is commanded and read through it instead of the beamline;
+        #: the beamline still supplies bstop / i0 (Nov 2026).
+        self.heater = heater
+        #: False with heater "none": the reading is kept (T_max still watches it)
+        #: but no setpoint is ever sent anywhere.
+        self.command = bool(command)
         #: Operator log. A temperature COMMAND that fails must be audible —
         #: see set_temperature (audit R21).
         self._log = log or (lambda msg, tag="info": None)
@@ -614,10 +622,27 @@ class TempController:
         #: E-stop could never trip. Only meaningful when a beamline is wired.
         self._last_read_ok = time.time()
         self._read_failures = 0
+        #: successful reads since this controller was built (a heater test needs
+        #: real reads, not the construction-time timestamp)
+        self.reads_ok = 0
         self.bstop = None             # live beam-stop counter (from the beamline)
         self.i0 = None                # live incident-flux counter (from the beamline)
         self._in_band_since: float | None = None
         self._lock = threading.Lock()
+
+    @property
+    def _tlink(self):
+        """Where the temperature is set and read: the separate heater, else the beamline."""
+        return self.heater if self.heater is not None else self.beamline
+
+    @property
+    def via(self) -> str:
+        """heater | beamline | mock | unwired: who sets and reads the temperature."""
+        if self.heater is not None:
+            return "heater"
+        if self.beamline is not None:
+            return "beamline"
+        return "mock" if self.backend == "mock" else "unwired"
 
     def _stale_limit(self) -> float:
         return max(15.0, 5.0 * self._read_interval)
@@ -651,7 +676,7 @@ class TempController:
         fault: the property goes False, the reading is allowed to go stale, and
         the existing loud alarm fires.
         """
-        bl = self.beamline
+        bl = self._tlink
         if bl is None:
             return False
         try:
@@ -676,7 +701,7 @@ class TempController:
     @property
     def collect_overrun_s(self) -> float:
         """How far the acquisition in flight has run past its own duration."""
-        bl = self.beamline
+        bl = self._tlink
         if bl is None:
             return 0.0
         try:
@@ -698,7 +723,7 @@ class TempController:
         reports once per run as a configuration warning — but it is not a sensor
         fault and must not be raised as one every time we take data.
         """
-        if self.beamline is None:
+        if self._tlink is None:
             return False                      # no live source expected
         if self.polling_paused:
             return False
@@ -712,7 +737,7 @@ class TempController:
         ``spec.read_source: "epics"`` (reads the live monitors directly and keeps
         working during a collection) or ``spec.read_during_collect: true``.
         """
-        bl = self.beamline
+        bl = self._tlink
         if bl is None:
             return False
         try:
@@ -742,8 +767,8 @@ class TempController:
                      temperature-gated arming must not be used in it (see the
                      REAL DRIVER HOOK note on read()).
         """
-        if self.beamline is not None:
-            return "beamline"
+        if self._tlink is not None:
+            return "beamline"                 # a live link (beamline or separate heater): see `via`
         if self.backend == "mock":
             return "mock"
         return "unwired"
@@ -774,17 +799,20 @@ class TempController:
         with self._lock:
             self.target = float(T)
             self._in_band_since = None
-        if self.beamline is None:
+        link = self._tlink
+        if link is None or not self.command:
             return True
         try:
-            self.beamline.set_temperature(T)      # ⟵ real ramp command
+            link.set_temperature(T)               # ⟵ real ramp command
             return True
         except Exception as exc:
+            where = ("the separate heater controller" if self.heater is not None
+                     else "SPEC/bServer and spec.set_temp_cmd")
             self._log(f"🛑 TEMPERATURE COMMAND FAILED — could not set "
                       f"{float(T):g} °C ({exc.__class__.__name__}: {exc}). The "
                       f"reactor is NOT ramping to this setpoint; the app is "
                       f"showing a target it never reached the heater. Check "
-                      f"SPEC/bServer and spec.set_temp_cmd.", "error")
+                      f"{where}.", "error")
             return False
 
     def read(self) -> float:
@@ -805,22 +833,32 @@ class TempController:
         return self.current
 
     def tick(self, dt: float) -> None:
-        if self.beamline is not None:
+        link = self._tlink
+        if link is not None:
             # source temperature (and bstop) from the beamline, throttled so we
             # don't hammer the SPEC server every control tick
             self._read_accum += dt
             if self._read_accum >= self._read_interval:
                 self._read_accum = 0.0
+                if self.heater is not None and self.beamline is not None:
+                    # separate heater: bstop / i0 still come from the beamline
+                    try:
+                        bst = self.beamline.read_state()
+                        self.bstop, self.i0 = bst.get("bstop"), bst.get("i0")
+                    except Exception:
+                        pass
                 try:
-                    st = self.beamline.read_state()
+                    st = link.read_state()
                     if st.get("temperature") is not None:
                         self.current = float(st["temperature"])
                         self._last_read_ok = time.time()
                         self._read_failures = 0
+                        self.reads_ok += 1
                     else:
                         self._read_failures += 1
-                    self.bstop = st.get("bstop")
-                    self.i0 = st.get("i0")
+                    if self.heater is None:
+                        self.bstop = st.get("bstop")
+                        self.i0 = st.get("i0")
                 except Exception:
                     self._read_failures += 1
         elif self.backend != "mock":

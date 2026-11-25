@@ -217,10 +217,16 @@ class CollectionMixin:
             path = (f"{self._spec_data_dir.rstrip('/')}/{prefix}"
                     if self._spec_data_dir else prefix)
             total_s = self._spec_exposure * self._spec_frames
-            self._log(f"📷 2D {role.upper()} collect START — {self._spec_frames} frame(s) "
-                      f"× {self._spec_exposure:g}s = {total_s:g}s total "
-                      f"[{self.backend.upper()}]", "ok")
-            self._log(f"   → {path}_*.raw", "info")
+            is_sp = getattr(self, "measure", "beamline") == "saxspoint"
+            if is_sp:
+                self._log(f"📷 SAXSpoint {role.upper()} trigger — postfix {prefix} "
+                          f"(exposure and frames are the operator's Automatic Experiment) "
+                          f"[{self.backend.upper()}]", "ok")
+            else:
+                self._log(f"📷 2D {role.upper()} collect START — {self._spec_frames} frame(s) "
+                          f"× {self._spec_exposure:g}s = {total_s:g}s total "
+                          f"[{self.backend.upper()}]", "ok")
+                self._log(f"   → {path}_*.raw", "info")
             self._last_collect = {"role": role, "recipe_id": recipe_id, "path": path,
                                   "t": time.time()}
             bl.collect(recipe_id=recipe_id, role=role, path=path,
@@ -233,7 +239,15 @@ class CollectionMixin:
             sim = getattr(bl, "simulator", None)
             recs = getattr(bl, "collections", None) or []
             sim_err = recs[-1].get("simulator_error") if recs else None
-            if backend_at_dispatch != "real" and sim is None:
+            if is_sp:
+                files = list(getattr(bl, "last_files", []) or [])
+                with self._lock:
+                    self._sp_ping_at, self._sp_fault = time.time(), ""
+                self._log(f"📷 SAXSpoint {role.upper()} DONE — finished, "
+                          + (f"{len(files)} file(s) copied: {', '.join(f.rsplit('/', 1)[-1].rsplit(chr(92), 1)[-1] for f in files)}"
+                             if files else "no copy configured")
+                          + f" ({time.time() - t_start:.0f}s)", "ok")
+            elif backend_at_dispatch != "real" and sim is None:
                 self._log(f"📷 2D {role} collect — NO FILES WRITTEN. The simulated "
                           f"beamline only records the request; set "
                           f"spec.simulator.enabled: true in reactor/config.yml to "
@@ -253,8 +267,31 @@ class CollectionMixin:
                         {"recipe_id": recipe_id, "role": role, "path": path})
         except Exception as exc:
             self._log(f"⚠ 2D {role} collect FAILED for {recipe_id}: {exc}", "error")
-            self._log(f"   check: SPEC/bServer reachable, save folder writable "
-                      f"({self._spec_data_dir or 'UNSET'}), detector armed", "error")
+            if getattr(self, "measure", "beamline") == "saxspoint":
+                # The experiment has ended (failed / canceled), the link broke, or
+                # the data did not arrive. Every later trigger would fail too, so
+                # pause the loop: no further condition starts (no reagents
+                # wasted) until the operator restarts SAXSdrive and pings.
+                with self._lock:
+                    self._sp_fault = f"the last measurement failed ({str(exc)[:160]})"
+                    self._sp_ping_at = 0.0
+                    was = self.auto_run
+                    if was:
+                        self.auto_run = False
+                self._log("   ⏸ autonomous mode paused: the SAXSpoint must be checked "
+                          "(Instruments: the operator restarts the Automatic Experiment, "
+                          "then Ping). Nothing else starts until then.", "error")
+                self._event("reactor.safety", {"check": "SAXSpoint measurement failed",
+                                               "recipe_id": recipe_id,
+                                               "detail": str(exc)[:300], "state": self.state})
+                if was:
+                    try:
+                        self._auto_run_changed(False)
+                    except Exception:
+                        pass
+            else:
+                self._log(f"   check: SPEC/bServer reachable, save folder writable "
+                          f"({self._spec_data_dir or 'UNSET'}), detector armed", "error")
 
     def _check_mock_dir_writable(self) -> bool:
         """In mock mode the simulator writes with plain file I/O, so the save

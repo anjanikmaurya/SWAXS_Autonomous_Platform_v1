@@ -7,6 +7,28 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## November 2026
 
+### Reactor: X-ray instrument and heater choice (the SAXSpoint 700 wired in)
+
+- The first tab is now **Instruments** (was Hardware test). Card 3 chooses the X-ray
+  instrument, **Beamline 1-5** or **SAXSpoint 700**; card 3b the heater, **through
+  SPEC**, a **separate controller** or **None**. Changed only when idle, with an
+  empty queue and autonomous mode off; each run record keeps both. Defaults are
+  exactly as before (beamline, heater through SPEC) and add no new check.
+- SAXSpoint: trigger only (ping / start / stop), the postfix is the recipe's own
+  `<recipe_id>_<keyword>` and is checked when the recipe is queued; its files are
+  copied into `2D/SAXS` (local folder or SFTP, read only on the instrument PC). A
+  failed, canceled or missing measurement pauses autonomous mode, raises
+  `reactor.safety`, and nothing starts until the operator restarts SAXSdrive and
+  pings. A run never advances early while its sample is still being measured.
+- Heater None refuses heated recipes at intake and never sends a setpoint; a
+  separate heater must pass a read-only test before a heated run (simulated only
+  until its driver exists); every setpoint above T_max is refused, never clamped.
+- **Autonomous setup** opens with a summary (instrument, heater, checks) and Start
+  says exactly what is missing. New routes `/api/instruments`,
+  `/api/instruments/test_heater`, `/api/saxspoint/{ping,stop,transfer_test}`;
+  new event `reactor.instrument`; config sections `instrument:`, `heater:`,
+  `saxspoint:`. The pipeline does not read SAXSpoint (NeXus) files yet.
+
 ### SAXSpoint 700: trigger-only driver and a simulated SAXSdrive (not wired yet)
 
 - `src/beamline/saxspoint.py`: a simulated SAXSdrive Command Interface (TCP, JSON

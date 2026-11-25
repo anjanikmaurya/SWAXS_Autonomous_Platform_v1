@@ -45,6 +45,13 @@ Every run record notes which backend produced it.
 Switching the toggle does **not** re-read `reactor/config.yml`. After editing that
 file, restart the app.
 
+**X-ray instrument and heater** (Nov 2026) are two more choices, on the
+**Instruments** tab, with startup defaults in `instrument:` (`measure: beamline`,
+`heater: instrument`, i.e. as before): Beamline 1-5 or the lab SAXSpoint 700
+(trigger only, see [SAXSPOINT_COMMANDS.md](SAXSPOINT_COMMANDS.md)), and the
+heater through SPEC, a separate controller (simulated until its driver exists) or
+none. The Simulation | Hardware toggle applies to whichever is chosen.
+
 ## 3. Configure `reactor/config.yml`
 
 Everything rig-specific lives in this file, each key with a comment. The parts to
@@ -125,7 +132,7 @@ SWAXS_REACTOR_BACKEND=real python reactor/app.py   # start on Hardware
 
 1. The app opens at http://localhost:5108 and the top-bar toggle shows the mode you
    expect.
-2. **Hardware test** tab → **Run all checks**. It only reads (pumps connected and
+2. **Instruments** tab → **Run all checks**. It only reads (pumps connected and
    answering, pressure, temperature live, I₀/bstop arriving) and gives a fix hint for
    each failure.
 3. **In Simulation:** queue a recipe (**Autonomous setup**, step 4, **Add to
@@ -136,7 +143,7 @@ SWAXS_REACTOR_BACKEND=real python reactor/app.py   # start on Hardware
    quick test.
 4. **On the rig:** bench-test the beamline first with the app stopped
    ([tools/BEAMLINE_TESTING.md](../tools/BEAMLINE_TESTING.md)), then press **Collect
-   now** once from the app (Hardware test, step 3).
+   now** once from the app (Instruments, step 3).
 5. The reduction app sees the new `.raw` under `<project>/2D/SAXS`.
 
 ## 6. Safety notes (Hardware)

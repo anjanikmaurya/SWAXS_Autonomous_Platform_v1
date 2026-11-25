@@ -29,6 +29,7 @@ _EVENT_CATEGORY = {
     "reactor.run_start": "progress",
     "reactor.run_complete": "progress",
     "reactor.backend": "progress",
+    "reactor.instrument": "progress",
     "fit.complete": "results",
     # Pipeline failures that end a condition. "campaign" was in CATEGORIES and
     # on the Alerts page from the start but nothing ever mapped to it, so the

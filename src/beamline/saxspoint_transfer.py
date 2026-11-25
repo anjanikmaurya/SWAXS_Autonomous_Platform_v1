@@ -162,6 +162,16 @@ class DataTransfer:
         self.mode, self._clock, self._sleep = mode, clock, sleep
         self.copied: list[str] = []
 
+    def set_dest(self, dest: str | Path) -> None:
+        """Follow the project folder. The same rule as at construction: never
+        into the SAXSdrive folder or inside it."""
+        new = Path(dest)
+        if self.mode == "local":
+            src = Path(self.cfg["source_dir"]).resolve()
+            if new.resolve() == src or src in new.resolve().parents:
+                raise TransferError(f"the destination {new} is the SAXSdrive folder or inside it")
+        self.dest = new
+
     def describe(self) -> str:
         return f"{self.source.describe()}  →  {self.dest}"
 

@@ -127,6 +127,15 @@ def format_reactor_safety(data: dict) -> tuple[str, str, str]:
     return title, detail, "fault"
 
 
+def format_reactor_instrument(data: dict) -> tuple[str, str, str]:
+    """Translate reactor.instrument (X-ray instrument / heater changed)."""
+    names = {"beamline": "Beamline 1-5", "saxspoint": "SAXSpoint 700"}
+    heat = {"instrument": "through SPEC", "separate": "separate controller", "none": "none"}
+    m, h = str(data.get("measure") or "?"), str(data.get("heater") or "?")
+    return ("Instrument", f"Measuring with {names.get(m, m)}, heater {heat.get(h, h)}"
+            + (" (simulated)" if data.get("backend") != "real" else ""), "info")
+
+
 def format_reactor_backend(data: dict) -> tuple[str, str, str]:
     """Translate reactor.backend event to (title, text, level)."""
     backend = str(data.get("backend") or "?")
@@ -281,6 +290,7 @@ def event_to_message(event_type: str, data: dict) -> tuple[str, str, str] | None
         "reactor.estop": format_reactor_estop,
         "reactor.safety": format_reactor_safety,
         "reactor.backend": format_reactor_backend,
+        "reactor.instrument": format_reactor_instrument,
         "reactor.vent": format_reactor_vent,
         "reactor.run_abandoned": format_reactor_run_abandoned,
         "fit.complete": format_fit_complete,

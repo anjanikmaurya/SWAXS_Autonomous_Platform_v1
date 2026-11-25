@@ -5,7 +5,7 @@ Status (checked 2026-10-14): **plan; page layout and phase 0 built.**
 - **Built, page layout (section 8, simplified form):** the reactor page has a
   left column with the synthesis route (Flow reactor; robot and well plate are
   placeholders), the pump controls and the emergency stop at its foot; three
-  tabs Hardware test · Autonomous setup · Live plots, each a numbered sequence;
+  tabs Instruments (was Hardware test) · Autonomous setup · Live plots, each a numbered sequence;
   the Activity log docked below. A runnable copy with a simulated backend:
   `docs/mockups/synthesis_flow_mockup.html` (rebuild with
   `python docs/mockups/build_flow_mockup.py`).

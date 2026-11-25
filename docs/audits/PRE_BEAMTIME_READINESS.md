@@ -76,12 +76,12 @@ zero failures.
 1. Autonomous Synthesis top-bar toggle = **Hardware** (covers pumps and beamline).
    It resets to the startup default (`SWAXS_REACTOR_BACKEND`, default `mock`) when
    the app restarts, so check it again after any restart.
-2. **Hardware test → Run all checks** (read only) and fix any failed line.
+2. **Instruments → Run all checks** (read only) and fix any failed line.
 3. **Arming mode matches the rig.** The shipped default waits for the reactor to
    reach temperature, which needs a live thermocouple; the app warns at the start of
    arming if the reading is not trustworthy. Check **Autonomous setup → 2 · Timing**.
 4. Only one SPEC client: no bench tool running alongside the app.
-5. One **Collect now** from the app (Hardware test, step 3), and the new `.raw`
+5. One **Collect now** from the app (Instruments, step 3), and the new `.raw`
    appears under `data_dir/2D/SAXS` and is reduced (via `X:\`).
 6. Reduction, averaging and subtraction monitors started; the analyser campaign
    started with the target diameter, tolerance and bounds that match the chemistry.

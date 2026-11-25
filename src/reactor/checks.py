@@ -1,5 +1,5 @@
 """
-src/reactor/checks.py — the "Run all checks" list on the Hardware test tab.
+src/reactor/checks.py — the "Run all checks" list on the Instruments tab (was Hardware test).
 
 READ ONLY. Every check looks at the latest readings the control loop already
 holds (``ReactorController.status()``) and the config; nothing here sends a
@@ -23,6 +23,7 @@ CHECKS = (
     TestSpec("pressure", "Chamber pressure within each pump's ceiling"),
     TestSpec("temperature", "Reactor temperature is a live reading"),
     TestSpec("beamline", "Beamline readings arriving (I₀, bstop)"),
+    TestSpec("instrument", "Chosen X-ray instrument and heater ready"),
 )
 
 
@@ -111,6 +112,10 @@ def _temperature(status: dict, cfg: dict) -> TestResult:
 
 
 def _beamline(status: dict, cfg: dict) -> TestResult:
+    ins = status.get("instrument") or {}
+    if ins.get("measure") == "saxspoint":
+        return TestResult(True, value="not used: the SAXSpoint has no live I₀ / bstop through its "
+                          "trigger interface", expected="n/a")
     t = status.get("temperature") or {}
     i0, bs = t.get("i0"), t.get("bstop")
     # I₀/bstop are the last cached values: when SPEC stops answering they stay
@@ -131,9 +136,20 @@ def _beamline(status: dict, cfg: dict) -> TestResult:
                       expected="numbers > 0")
 
 
+def _instrument(status: dict, cfg: dict) -> TestResult:
+    ins = status.get("instrument") or {}
+    if not ins:
+        return TestResult(True, value="beamline 1-5, heater through SPEC", expected="ready")
+    name = f"{ins.get('measure_name', '?')} · heater {ins.get('heater_name', '?')}"
+    why = list(ins.get("ready") or [])
+    if why:
+        return TestResult(False, value=name, expected="ready", hint="; ".join(why))
+    return TestResult(True, value=name + (" (simulated)" if _sim(status) else ""), expected="ready")
+
+
 _RUN: Dict[str, Callable[[dict, dict], TestResult]] = {
     "pumps_present": _pumps_present, "pumps_healthy": _pumps_healthy, "pressure": _pressure,
-    "temperature": _temperature, "beamline": _beamline,
+    "temperature": _temperature, "beamline": _beamline, "instrument": _instrument,
 }
 
 

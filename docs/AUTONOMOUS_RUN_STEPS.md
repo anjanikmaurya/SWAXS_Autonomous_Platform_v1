@@ -55,17 +55,17 @@ the conditions folder and the reactor's run and data-collection settings are kep
 ## 3. Reactor and beamline setup (Autonomous Synthesis, 5108)
 
 1. Top-bar toggle → **Hardware** (covers pumps and beamline together). On the
-   **Hardware test** tab press **Run all checks** (read only: pumps connected and
+   **Instruments** tab press **Run all checks** (read only: pumps connected and
    answering, pressure, live temperature, I₀/bstop arriving) and fix any failed
    line.
 2. Check the activity log shows the SPEC save folder (`SPEC data_dir → /msd_data/…`)
    pointing at the `2D/SAXS` of your project. If the `hub_path_map` prefixes in
    `reactor/config.yml` are wrong, the folder stays at the shipped
    `/msd_data/.../Auto_Test` and SPEC writes where nothing is reduced.
-3. **Hardware test**, step 2 **Pump limits and calibration**: per-pump min/max and
+3. **Instruments**, step 2 **Pump limits and calibration**: per-pump min/max and
    `Cal ×` set, then **Apply limits**. See
    [PUMP_FLOW_CALIBRATION.md](PUMP_FLOW_CALIBRATION.md).
-4. **Hardware test**, step 4 (or the **Live plots** tab): temperature, bstop and I₀
+4. **Instruments**, step 4 (or the **Live plots** tab): temperature, bstop and I₀
    are updating.
 5. **Autonomous setup**, step 2 **Timing**: when to start the pumps (**after a
    fixed wait** or when the **reactor reaches temperature**), **Synthesis duration**,
@@ -98,7 +98,7 @@ campaign** is a new Target Run.
 
 ## 4. Single-shot dry pass (always do this first)
 
-1. Autonomous Synthesis → **Hardware test**, step 3 → **Collect now** as *sample*.
+1. Autonomous Synthesis → **Instruments**, step 3 → **Collect now** as *sample*.
 2. A `.raw` appears under `<project>/2D/SAXS/`.
 3. Start the monitors (step 5) or run each app once by hand, and follow the shot:
    `2D/SAXS` → `1D/SAXS/Reduction` → `Averaged` → `Subtracted`.
