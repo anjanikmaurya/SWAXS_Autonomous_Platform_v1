@@ -91,3 +91,12 @@ def test_api_runs_the_checks_and_page_has_the_button(tmp_path, monkeypatch):
             pass
     html = (ROOT / "reactor/templates/index.html").read_text()
     assert 'id="runChecksBtn"' in html and "function runChecks(" in html
+
+
+def test_simulated_temperature_never_reads_as_live():
+    st = {"backend": "mock", "temperature": {"source": "beamline", "current": 25.0, "stale": False,
+                                             "via": "heater"}}
+    r = checks.run_check("temperature", st, {})
+    assert r.ok and "simulated" in r.value and "live" not in r.value
+    st["backend"] = "real"
+    assert "live" in checks.run_check("temperature", st, {}).value

@@ -65,6 +65,11 @@ body{margin:0;font-family:var(--font);background:var(--bg);color:var(--text);fon
 .rs-ok{color:var(--ok)}.rs-todo{color:var(--warn)}
 .instr-badge{font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;border:1px solid var(--accent);color:var(--accent);white-space:nowrap;margin-left:6px}
 .instr-badge:empty{display:none}
+.chk-mode{margin-left:8px;font-size:12px;font-weight:800;padding:2px 10px;border-radius:999px;letter-spacing:.02em}
+.chk-mode.sim{background:var(--info-lt);color:var(--info-text)}.chk-mode.real{background:var(--err-lt);color:var(--err-text)}
+.chk-modebar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:-2px 0 8px;font-size:var(--fs-xs)}
+.chk-toggle button:disabled{opacity:.5;cursor:not-allowed}
+.chk-toggle button{font-size:14px;padding:4px 14px}
 label{font-size:var(--fs-xs);color:var(--muted);font-weight:600;display:block;margin-bottom:3px}
 input{width:100%;background:var(--surface2);border:1px solid var(--border-strong);border-radius:6px;color:var(--text);padding:6px 9px;font-size:var(--fs-sm)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -326,13 +331,18 @@ select{background:var(--surface2);border:1px solid var(--border-strong);border-r
         <section class="page active" id="page-test">
           <div class="steps-hint">Run all checks first, then: <b>1.</b> Tare pumps &nbsp;·&nbsp; <b>2.</b> Pump limits &nbsp;·&nbsp; <b>3.</b> X-ray instrument and heater &nbsp;·&nbsp; <b>4.</b> Temperature reading</div>
           <div class="card" id="hwCheckCard">
-            <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-pass"/></svg> Hardware checks</div>
+            <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-pass"/></svg> Readiness checks <span class="chk-mode" id="chkMode"></span></div>
+            <div class="chk-modebar"><span>Check the</span>
+              <span class="bk-toggle chk-toggle">
+                <button type="button" id="chk-mock" onclick="setBackend('mock')">Simulation</button>
+                <button type="button" id="chk-real" onclick="setBackend('real')">Hardware</button></span>
+              <span class="muted" id="chkModeNote"></span></div>
             <table class="chk-table" id="hwChecks"><tbody><tr><td class="muted">Not run yet.</td></tr></tbody></table>
             <div class="btn-row" style="align-items:center">
               <button class="btn btn-accent" id="runChecksBtn" onclick="runChecks()">Run all checks</button>
               <span class="muted" id="hwChecksAt"></span>
             </div>
-            <div class="muted" style="margin-top:6px">Read only: looks at the latest pump, pressure, temperature and beamline readings. Sends nothing to the pumps or SPEC.</div>
+            <div class="muted" style="margin-top:6px" id="chkReadOnly">Read only: looks at the latest pump, pressure, temperature and instrument readings. Sends nothing to the pumps, the X-ray instrument or the heater.</div>
           </div>
           <div class="card">
       <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-wrench"/></svg> 1 · Tare pumps</div>
@@ -732,8 +742,9 @@ async function runChecks(){
     tr.insertCell().textContent=c.title;
     const v=tr.insertCell(); v.className='val'; v.textContent=(c.value==null?'':String(c.value));
     const h=tr.insertCell(); h.className='hint'; h.textContent=c.ok?'':(c.hint||''); if(!c.ok)fails++; });
+  window._chkBackend=r.backend||'mock';
   $('hwChecksAt').textContent=(fails?fails+' to fix · ':'All passed · ')+new Date().toLocaleTimeString()
-    +(r.backend!=='real'?' · Simulation':'');
+    +(r.backend!=='real'?' · checked in SIMULATION (the simulated rig)':' · checked in HARDWARE (the real rig)');
 }
 function startClicked(){
   if(_uiState!=='arming'){ post('/api/start'); return; }
@@ -1030,6 +1041,26 @@ let _ins=null; window._ins=null;
 const _INAME={beamline:'Beamline 1-5',saxspoint:'SAXSpoint 700'};
 const _HNAME={instrument:'through SPEC',separate:'separate controller',none:'none (room temperature)'};
 function _show(sel,on){ document.querySelectorAll(sel).forEach(e=>e.style.display=on?'':'none'); }
+// The checks always test the mode that is active. Results from the other mode
+// are cleared the moment the mode changes, so a green Simulation list can never
+// stand in for the real rig.
+function renderChkMode(st){
+  const real=(st.backend||'mock')==='real', p=$('chkMode'); if(!p) return;
+  p.className='chk-mode '+(real?'real':'sim');
+  p.textContent=real?'HARDWARE · the real rig':'SIMULATION · the simulated rig';
+  $('chk-mock').className=real?'':'on mock'; $('chk-real').className=real?'on real':'';
+  const busy=!['idle','ready','estop'].includes(st.state)||st.auto_run;
+  $('chk-mock').disabled=$('chk-real').disabled=busy;
+  $('chkModeNote').textContent = busy ? 'locked: stop the run and turn autonomous mode off to switch'
+    : (real ? 'Real pumps, '+((_ins&&_ins.measure==='saxspoint')?'the SAXSpoint':'SPEC')+' and heater are checked.'
+            : 'Nothing real is touched. Switch to Hardware to check the real rig (asks first).');
+  if(window._chkBackend && window._chkBackend!==(st.backend||'mock')){
+    window._chkBackend=null;
+    const tb=$('hwChecks').tBodies[0]; tb.textContent='';
+    const tr=tb.insertRow(); tr.insertCell().textContent='The mode changed to '+(real?'Hardware':'Simulation')+': run the checks again.';
+    $('hwChecksAt').textContent='';
+  }
+}
 function renderInstr(st){
   const I=st.instrument; if(!I) return; _ins=I; window._ins=I;
   const sp=I.measure==='saxspoint', sim=(st.backend||'mock')!=='real';
@@ -1111,7 +1142,7 @@ function goInstruments(){ const t=document.querySelector('.toptab[data-tab="test
 
 function render(st){
   $('state').textContent=st.state; $('state').className='state-pill state-'+st.state;
-  try{ renderInstr(st); }catch(_e){}
+  try{ renderInstr(st); renderChkMode(st); }catch(_e){}
   if(st.backend) updateBackendPill(st.backend, st.state);
   $('s-state').textContent=st.state;
   _autoOn=st.auto_run;
@@ -1233,6 +1264,9 @@ function render(st){
         e.className='t-src bad';
         e.textContent='STALE'+(T.age_s!=null?' '+Math.round(T.age_s)+'s':'')+': interlock blind';
         e.title='No successful read for this long. The over-temperature cut-out has nothing to compare against.';
+      } else if(T.source==='beamline' && st.backend!=='real'){
+        e.className='t-src warn'; e.textContent='simulated';
+        e.title='Simulation mode: a simulated '+(T.via==='heater'?'heater':'beamline')+' reading, not a measurement.';
       } else if(T.source==='beamline'){
         e.className='t-src live';
         e.textContent='live'+(T.age_s!=null?' · '+T.age_s.toFixed(1)+'s':'');

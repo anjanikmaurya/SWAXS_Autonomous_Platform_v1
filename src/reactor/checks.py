@@ -108,7 +108,14 @@ def _temperature(status: dict, cfg: dict) -> TestResult:
         return TestResult(False, value=f"stale{f' ({age:.0f} s old)' if isinstance(age, (int, float)) else ''}",
                           expected="live reading",
                           hint="No fresh temperature read: check that SPEC (bServer) is running and reachable.")
-    return TestResult(True, value=f"{cur} °C, live", expected="live reading")
+    via = {"heater": "separate controller", "beamline": "SPEC"}.get(t.get("via"), "")
+    if _sim(status):
+        # a simulated beamline or heater: plausible, fresh, but not a measurement
+        return TestResult(True, value=f"{cur} °C (simulated{', ' + via if via else ''})",
+                          expected="live reading",
+                          hint="Simulation only. In Hardware mode this must be a live reading.")
+    return TestResult(True, value=f"{cur} °C, live{' from the ' + via if via else ''}",
+                      expected="live reading")
 
 
 def _beamline(status: dict, cfg: dict) -> TestResult:

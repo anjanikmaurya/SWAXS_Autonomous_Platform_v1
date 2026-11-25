@@ -7,6 +7,13 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## November 2026
 
+### Reactor: readiness checks say which mode they test
+
+- The checks card (Instruments tab) shows SIMULATION · the simulated rig or HARDWARE ·
+  the real rig, with its own Simulation | Hardware switch (the same as the top bar,
+  locked during a run or autonomous mode). Results are cleared the moment the mode
+  changes, and a simulated temperature never reads as "live".
+
 ### No grey text on the platform
 
 - Secondary and tertiary text (`--muted`, `--faint`) now use the main text colour
