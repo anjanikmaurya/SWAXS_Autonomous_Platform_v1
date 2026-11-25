@@ -16,6 +16,11 @@ this file is the running summary. Dates are when the work landed on `main`.
   never sends `stop` by itself and refuses temperatures. Every command:
   `docs/SAXSPOINT_COMMANDS.md`. Read-only check: `tools/saxspoint_ping.py`.
 - Mockup `docs/mockups/instrument_mockup_v3.html` follows the same workflow.
+- Its data reach the project by a **local folder** (platform on the SAXSpoint PC) or
+  **SFTP** (another PC, the calibration app's connection), same rules: read only on
+  the instrument side, copied once the size settles, and "finished" counts only when
+  the file has arrived (`src/beamline/saxspoint_transfer.py`). One supervised test:
+  `tools/saxspoint_trigger_test.py`. Mockup v7 shows both setups.
 
 ### Reactor and Analyser quick audit: 9 fixes
 

@@ -339,7 +339,15 @@ class SaxspointDriver(BeamlineDriver):
         self._inbox: list[dict] = []
         self.sent: list[str] = []          # every value sent, for the audit trail
         self.last_result: dict | None = None
+        self.last_files: list[str] = []
         self._busy = False
+        # where SAXSdrive's files come from: a local folder (platform on the
+        # SAXSpoint PC) or SFTP (another PC); see saxspoint_transfer.py
+        self.transfer = None
+        tcfg = (cfg or {}).get("transfer") or {}
+        if tcfg.get("dest_dir"):
+            from .saxspoint_transfer import DataTransfer          # noqa: PLC0415
+            self.transfer = DataTransfer(tcfg)
 
     # -- the one way out -----------------------------------------------------
     def _send(self, value: str, postfix: str = "") -> None:
@@ -446,7 +454,9 @@ class SaxspointDriver(BeamlineDriver):
         return self._busy
 
     def _do_collect(self, **params) -> None:
-        postfix = self.postfix_for(str(params.get("recipe_id") or ""), str(params.get("role") or "sample"))
+        # an explicit postfix (the trigger test tool), else <recipe_id>_<tag>
+        postfix = str(params.get("postfix") or "") or \
+            self.postfix_for(str(params.get("recipe_id") or ""), str(params.get("role") or "sample"))
         if not POSTFIX_RE.match(postfix):
             raise SaxspointRefused(f"postfix {postfix!r}: file-name characters only, at most 32")
         if len(postfix) > POSTFIX_RECOMMENDED:
@@ -468,6 +478,20 @@ class SaxspointDriver(BeamlineDriver):
             self._drop()                      # failed / canceled end the experiment
             raise SaxspointError(f"SAXSdrive: {msg.get('Value')} ({msg.get('ExceptionText') or 'no text'})"
                                  f" for {postfix}")
+        # "finished" is only half of it: the data must arrive in the project
+        self.last_files = []
+        if self.transfer is not None:
+            from .saxspoint_transfer import TransferError          # noqa: PLC0415
+            self._busy = True
+            try:
+                self.last_files = [str(p) for p in self.transfer.wait_for(postfix)]
+            except TransferError as exc:
+                raise SaxspointError(f"SAXSdrive finished {postfix}, but its data did not "
+                                     f"arrive: {exc}") from exc
+            finally:
+                self._busy = False
 
     def _do_close(self) -> None:
         self._drop()                          # never sends "stop" on its own
+        if self.transfer is not None:
+            self.transfer.close()

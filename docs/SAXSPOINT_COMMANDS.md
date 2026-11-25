@@ -41,8 +41,29 @@ Anything that moves or configures hardware: detector, sample, beam stop, absorbe
 temperature, X-ray source, vacuum, interlocks. All of it stays in the operator's
 Automatic Experiment.
 
+## Getting the data into the project (`src/beamline/saxspoint_transfer.py`)
+
+After `finished`, the driver waits for the file(s) whose name carries the postfix and
+copies them into `<project>/2D/SAXS/`. Two setups, the same rules:
+
+| Setup | When | Source |
+|---|---|---|
+| `local` | the platform runs on the SAXSpoint PC (first test) | a folder, e.g. `D:\SAXSdrive\Data\Auto_Run` |
+| `sftp` | the platform runs on another PC | the calibration app's SFTP connection (`src/preprocess/sftp_sync.py`): host, user, key file or a password asked each session |
+
+- **Read only on the instrument side:** list and read (SFTP: `listdir_attr` and `get`), never move, rename, write or delete there.
+- A file is copied only when its size has stopped changing for `settle_s`, as `.part` then renamed.
+- A file already in the project with the same size is not copied again.
+- No file within `arrive_timeout_s` of `finished` raises an error ("finished, but its data did not arrive").
+- The destination may not be the SAXSdrive folder or inside it.
+- A name matches when it contains the postfix followed by the end, a dot or an underscore (so `Run4_r01_sample` never matches `Run4_r013_sample`). The exact SAXSdrive name pattern is still to be confirmed.
+
+Note for later: the SFTP connection accepts an unknown host key on first contact (the
+calibration app's behaviour). On a fixed lab network this is the usual choice; pinning
+the SAXSpoint PC's key would be stricter.
+
 ## Bring-up order (proposal)
 
 1. `python tools/saxspoint_ping.py --sim`, then against the instrument with the operator present (`ping` only).
-2. One `start` with postfix `test_001`, operator present, a short experiment.
+2. `python tools/saxspoint_trigger_test.py --sim`, then on the instrument with the operator present: one `start` (you type yes), the file copied by `--mode local` or `--mode sftp`. Report the file name and folder.
 3. Wire into the reactor (instrument choice, Simulation first), then a closed loop.
