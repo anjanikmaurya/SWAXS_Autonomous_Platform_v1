@@ -657,6 +657,12 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
                 return True, f"already {backend}"
             if self.state not in ("idle", "ready", "estop"):
                 return False, f"can't switch backend while {self.state} — stop the run first"
+            # A campaign must not change data source between two conditions:
+            # Hardware → Simulation mid-campaign would record simulated runs as
+            # measurements of the same experiment (Nov 2026).
+            if self.auto_run:
+                return False, ("autonomous mode is on: turn it off first (a campaign must not "
+                               "switch between Simulation and Hardware between conditions)")
             # A manual collect is allowed in idle/ready/estop and runs in its own
             # thread. Tearing the beamline down underneath it would release SPEC
             # remote control mid-acquisition, or hand a queued mock collect to
@@ -714,8 +720,11 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
             self.current = None
             self.setpoints = {}
             self._reset_instrument_checks()
-            self._log(f"⚙ backend switched to {backend.upper()} — pumps + beamline"
-                      + (" are LIVE" if backend == "real" else " (simulation)"),
+            what = (f"pumps + {_ins.MEASURE_NAMES.get(self.measure, self.measure)}"
+                    + (" + separate heater" if self.heater_mode == "separate" else ""))
+            self._log(f"⚙ backend switched to {backend.upper()} — {what}"
+                      + (" are LIVE" if backend == "real" else " (simulation)")
+                      + ". Run the checks in Instruments again.",
                       "warn" if backend == "real" else "info")
             self._event("reactor.backend", {"backend": backend})
             return True, backend

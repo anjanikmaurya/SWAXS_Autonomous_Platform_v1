@@ -37,6 +37,9 @@ this file is the running summary. Dates are when the work landed on `main`.
   `/api/instruments/test_heater`, `/api/saxspoint/{ping,stop,transfer_test}`;
   new event `reactor.instrument`; config sections `instrument:`, `heater:`,
   `saxspoint:`. The pipeline does not read SAXSpoint (NeXus) files yet.
+- Simulation | Hardware: refused while autonomous mode is on; names the instrument
+  and heater it makes live; resets their checks. The instrument choice survives a
+  restart, and auto-run is never resumed into a different backend or instrument.
 
 ### SAXSpoint 700: trigger-only driver and a simulated SAXSdrive (not wired yet)
 

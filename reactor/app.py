@@ -363,7 +363,45 @@ for _sig in (_signal.SIGTERM, _signal.SIGINT):
 def _persist_auto_run(on: bool) -> None:
     try:
         from src.runstate import save_state
-        save_state(_project_root, "reactor_auto", {"auto_run": bool(on)})
+        # with the backend and instrument it was ON for: a restart that comes
+        # back in a different setup must never resume it (see _restore_auto_run)
+        save_state(_project_root, "reactor_auto", {
+            "auto_run": bool(on), "backend": getattr(_ctrl, "backend", None),
+            "measure": getattr(_ctrl, "measure", None), "heater": getattr(_ctrl, "heater_mode", None)})
+    except Exception:
+        pass
+
+
+def _persist_instruments() -> None:
+    """The X-ray instrument and heater survive a restart (like the run settings);
+    the Simulation | Hardware choice deliberately does not."""
+    try:
+        from src.runstate import save_state
+        save_state(_project_root, "reactor_instruments",
+                   {"measure": _ctrl.measure, "heater": _ctrl.heater_mode})
+    except Exception:
+        pass
+
+
+def _restore_instruments() -> None:
+    try:
+        from src.runstate import load_state
+        # a setting, like the run settings: read whatever the resume policy
+        st = load_state(_project_root, "reactor_instruments", max_age_s=30 * 24 * 3600,
+                        honour_no_resume=False)
+        if not st:
+            return
+        m, h = st.get("measure"), st.get("heater")
+        if (m, h) == (_ctrl.measure, _ctrl.heater_mode):
+            return
+        ok, why = _ctrl.set_instruments(m, h)
+        if ok:
+            _emit(f"♻ instruments restored after restart: {m} · heater {h}. Run their "
+                  f"checks before a run.", "info")
+        else:
+            _emit(f"⚠ could not restore the instruments chosen before the restart "
+                  f"({m} · heater {h}): {why}. Using {_ctrl.measure} · heater "
+                  f"{_ctrl.heater_mode}.", "warn")
     except Exception:
         pass
 
@@ -373,6 +411,18 @@ def _restore_auto_run() -> None:
         from src.runstate import load_state
         st = load_state(_project_root, "reactor_auto", max_age_s=24 * 3600)
         if not st or not st.get("auto_run"):
+            return
+        # Never resume into a different setup: a campaign that ran on the real
+        # rig must not carry on in Simulation (or on another instrument) after
+        # a restart, recording simulated runs as if they were measurements.
+        was = (st.get("backend"), st.get("measure"), st.get("heater"))
+        now = (_ctrl.backend, _ctrl.measure, _ctrl.heater_mode)
+        diff = [f"{k}: {a} → {b}" for k, a, b in zip(("backend", "instrument", "heater"), was, now)
+                if a is not None and a != b]
+        if diff:
+            _emit("⚠ auto-run was ON before this restart, in a DIFFERENT setup ("
+                  + "; ".join(diff) + "). It is NOT resumed. Check the Simulation | "
+                  "Hardware switch and the Instruments tab, then press Start.", "warn")
             return
         if bool((_CFG.get("run", {}) or {}).get("resume_auto_run", False)):
             _ctrl.set_auto_run(True)
@@ -680,6 +730,7 @@ if _project_root:
     # resumed campaign uses the durations they actually chose.
     _restore_run_settings()
     _restore_spec_settings()
+    _restore_instruments()
     _restore_auto_run()
 
 
@@ -1096,6 +1147,7 @@ def api_instruments_set():
     ok, msg = _ctrl.set_instruments(b.get("measure"), b.get("heater"), b.get("saxspoint"))
     if ok and _project_root:
         _sync_data_dir_from_hub(_project_root)
+        _persist_instruments()
     return jsonify({"ok": ok, "error": None if ok else msg,
                     "instrument": _finite(_ctrl.instrument_status())}), (200 if ok else 409)
 

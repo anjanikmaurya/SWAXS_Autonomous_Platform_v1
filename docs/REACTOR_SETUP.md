@@ -37,10 +37,21 @@ bar covers both:
   frames ([SIMULATED_2D_DATA.md](SIMULATED_2D_DATA.md)). The default.
 - **Hardware** (backend `real`): the real pumps and SPEC.
 
-The toggle is locked while a run is in progress. The startup backend comes from the
-environment variable `SWAXS_REACTOR_BACKEND` (`mock`, the default, or `real`); the
-toggle choice does not survive an app restart, so check it after every restart.
-Every run record notes which backend produced it.
+The toggle is locked while a run is in progress **and while autonomous mode is on**
+(a campaign must not switch data source between two conditions). The startup
+backend comes from the environment variable `SWAXS_REACTOR_BACKEND` (`mock`, the
+default, or `real`); the toggle choice does not survive an app restart, so check it
+after every restart. Every run record notes which backend produced it. The X-ray
+instrument and heater choice does survive a restart; if auto-run was on before a
+restart in a different setup (e.g. Hardware, now Simulation), it is never resumed.
+Switching the toggle resets the instrument and heater checks: run them again.
+
+**When to use which.** Simulation for learning the app, rehearsing a campaign and
+testing settings (nothing moves, no X-rays). Hardware only with the rig connected,
+the Dolomite GUI closed and the beamline staff (or the SAXSpoint operator) informed:
+switch with the toggle while idle, autonomous off, then **Run all checks**, the
+instrument's checks (SPEC test shot, or SAXSpoint Ping) and the heater test before
+the first Start. A separate heater cannot go to Hardware until its driver exists.
 
 Switching the toggle does **not** re-read `reactor/config.yml`. After editing that
 file, restart the app.

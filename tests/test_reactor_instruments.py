@@ -228,3 +228,102 @@ def test_saxspoint_settings_are_validated_and_the_password_is_not_saved(tmp_path
     finally:
         c.shutdown()
 
+
+
+# ── Simulation | Hardware with the instrument choice ─────────────────────────
+def _fake_rig(monkeypatch):
+    """No rig here: a 'real' pump bank is built as the simulated one, so the rest
+    of the Hardware path (beamline / SAXSpoint driver, heater) is exercised."""
+    import src.reactor.controller as C
+    real_pb = C.PumpBank
+    monkeypatch.setattr(C, "PumpBank", lambda cfg, backend="mock": real_pb(cfg, backend="mock"))
+
+
+def test_hardware_keeps_the_instrument_and_resets_its_checks(tmp_path, monkeypatch):
+    _fake_rig(monkeypatch)
+    c = _ctl(tmp_path)
+    try:
+        assert c.set_instruments("saxspoint", "none")[0]
+        assert c.saxspoint_ping()[0]
+        assert c.switch_backend("real")[0]
+        assert c.measure == "saxspoint" and c.beamline.sim is None, "real driver, no simulator"
+        assert c.beamline.sp["host"] == "192.168.100.1"
+        assert any("Ping must answer" in w for w in c.readiness()), "checks reset on a switch"
+        assert c.switch_backend("mock")[0] and c.beamline.sim is not None
+    finally:
+        c.shutdown()
+
+
+def test_hardware_with_a_separate_heater_is_refused_until_its_driver_exists(tmp_path, monkeypatch):
+    _fake_rig(monkeypatch)
+    c = _ctl(tmp_path)
+    try:
+        assert c.set_instruments(heater="separate")[0]
+        ok, why = c.switch_backend("real")
+        assert not ok and "no driver" in why and c.backend == "mock"
+    finally:
+        c.shutdown()
+
+
+def test_no_backend_switch_while_autonomous(tmp_path, monkeypatch):
+    _fake_rig(monkeypatch)
+    c = _ctl(tmp_path)
+    try:
+        c.set_auto_run(True)
+        ok, why = c.switch_backend("real")
+        assert not ok and "autonomous" in why and c.backend == "mock"
+    finally:
+        c.shutdown()
+
+
+def test_switching_back_and_forth_leaks_no_simulator(tmp_path, monkeypatch):
+    import threading
+    _fake_rig(monkeypatch)
+    c = _ctl(tmp_path)
+    try:
+        assert c.set_instruments("saxspoint", "none")[0]
+        n0 = threading.active_count()
+        for _ in range(4):
+            assert c.switch_backend("real")[0]
+            assert c.switch_backend("mock")[0]
+        time.sleep(0.6)
+        assert threading.active_count() <= n0 + 1
+    finally:
+        c.shutdown()
+
+
+# ── restart: the instrument is restored, a campaign never resumes into another setup ──
+def _load_app(tmp_path, monkeypatch, tag):
+    import importlib.util as iu
+    monkeypatch.setenv("SWAXS_PROJECT", str(tmp_path))
+    monkeypatch.setenv("SWAXS_SLACK_WEBHOOK_URL", "")
+    monkeypatch.setenv("SWAXS_NO_WATCH", "1")
+    monkeypatch.setenv("SWAXS_NO_BUS", "1")
+    root = Path(__file__).resolve().parent.parent
+    spec = iu.spec_from_file_location(f"reactor_app_{tag}", root / "reactor/app.py")
+    m = iu.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def test_restart_restores_the_instrument_and_never_resumes_into_another_backend(tmp_path, monkeypatch):
+    from src.runstate import save_state
+    a = _load_app(tmp_path, monkeypatch, "r1")
+    try:
+        cl = a.app.test_client()
+        assert cl.post("/api/instruments", json={"measure": "saxspoint", "heater": "none"}).status_code == 200
+    finally:
+        a._ctrl.shutdown()
+    # as if the campaign had been running autonomously on the REAL rig
+    save_state(str(tmp_path), "reactor_auto", {"auto_run": True, "backend": "real",
+                                               "measure": "saxspoint", "heater": "none"})
+    monkeypatch.setenv("SWAXS_RESUME", "1")          # resume on: the auto-run state is read
+    b = _load_app(tmp_path, monkeypatch, "r2")
+    try:
+        assert b._ctrl.measure == "saxspoint", "the instrument choice survives a restart"
+        assert b._ctrl.backend == "mock", "the Simulation | Hardware choice does not"
+        assert b._ctrl.auto_run is False
+        logs = " ".join(str(x) for x in b._log)
+        assert "DIFFERENT setup" in logs and "backend: real → mock" in logs
+    finally:
+        b._ctrl.shutdown()

@@ -160,6 +160,10 @@ everything real or simulated at once.
   **separate controller** (must pass "Test the heater" before a heated run; only
   simulated until its driver exists), or **None** (recipes above
   `heater.room_max_c` are refused at intake, no setpoint is ever sent).
+- **Simulation | Hardware** applies to the chosen instrument and heater; it is
+  refused while autonomous mode is on, resets their checks, and a separate heater
+  cannot go to Hardware until its driver exists. The instrument choice survives a
+  restart; auto-run never resumes into a different backend or instrument.
 - **Before Start** (summary at the top of Autonomous setup): separate heater
   tested; SAXSpoint pinged, no fault, data folder set, and "Trigger before end"
   at least the measurement time. The defaults add no new check.

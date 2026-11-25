@@ -1008,7 +1008,9 @@ function updateCollectBadge(){
 
 async function setBackend(mode){
   if(mode===(window._backend||'mock')) return;
-  if(mode==='real' && !confirm('Switch to Hardware mode?\n\nThis switches BOTH the pumps and the beamline (SPEC) to live: it opens the pump serial ports and connects to the SPEC bServer. Make sure the rig is connected and the Dolomite GUI is closed.')) return;
+  const _ix=(window._ins||{}), _sp=_ix.measure==='saxspoint';
+  const _what = _sp ? 'the SAXSpoint 700 (SAXSdrive at the address in the Instruments tab, trigger only)' : 'the beamline (it connects to the SPEC bServer)';
+  if(mode==='real' && !confirm('Switch to Hardware mode?\n\nThis switches the pumps AND '+_what+(_ix.heater==='separate'?' AND the separate heater':'')+' to live: it opens the pump serial ports. Make sure the rig is connected and the Dolomite GUI is closed. Run the checks in Instruments again afterwards.')) return;
   const r=await api('/api/backend',{backend:mode});
   if(r && !r.ok){ alert('Could not switch to '+(mode==='real'?'Hardware':'Simulation')+':\n\n'+(r.error||'unknown error')); }
   // the pill updates from the next status frame
@@ -1024,12 +1026,12 @@ function updateBackendPill(backend, state){
     :'Simulation runs a simulated rig (pumps, temperature, synthetic 2D data). Hardware drives the real pumps and connects to SPEC.';
 }
 /* ── Instruments: X-ray instrument + heater (Nov 2026) ─────────────────────── */
-let _ins=null;
+let _ins=null; window._ins=null;
 const _INAME={beamline:'Beamline 1-5',saxspoint:'SAXSpoint 700'};
 const _HNAME={instrument:'through SPEC',separate:'separate controller',none:'none (room temperature)'};
 function _show(sel,on){ document.querySelectorAll(sel).forEach(e=>e.style.display=on?'':'none'); }
 function renderInstr(st){
-  const I=st.instrument; if(!I) return; _ins=I;
+  const I=st.instrument; if(!I) return; _ins=I; window._ins=I;
   const sp=I.measure==='saxspoint', sim=(st.backend||'mock')!=='real';
   document.querySelectorAll('.ipick').forEach(b=>b.classList.toggle('on',b.dataset.i===I.measure));
   _show('.sp-only',sp); _show('.bl-only',!sp);
