@@ -100,3 +100,10 @@ def test_simulated_temperature_never_reads_as_live():
     assert r.ok and "simulated" in r.value and "live" not in r.value
     st["backend"] = "real"
     assert "live" in checks.run_check("temperature", st, {}).value
+
+
+def test_no_heater_is_not_a_failed_temperature_check():
+    st = {"backend": "real", "instrument": {"heater": "none"},
+          "temperature": {"source": "unwired", "current": 25.0}}
+    r = checks.run_check("temperature", st, {})
+    assert r.ok and "no heater" in r.value

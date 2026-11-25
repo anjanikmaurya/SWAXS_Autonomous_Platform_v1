@@ -70,6 +70,19 @@ body{margin:0;font-family:var(--font);background:var(--bg);color:var(--text);fon
 .chk-modebar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:-2px 0 8px;font-size:var(--fs-xs)}
 .chk-toggle button:disabled{opacity:.5;cursor:not-allowed}
 .chk-toggle button{font-size:14px;padding:4px 14px}
+.card-hd .unit,.sub-hd .unit{text-transform:none;letter-spacing:0}
+.step-chip{margin-left:auto;font-size:12px;font-weight:800;padding:2px 10px;border-radius:999px;letter-spacing:.02em;text-transform:none}
+.step-chip:empty{display:none}.step-chip.ok{background:var(--ok-lt);color:var(--ok-text)}
+.step-chip.todo{background:var(--warn-lt);color:var(--warn-text)}.step-chip.na{background:var(--surface2);color:var(--muted)}
+.step-chip.bad{background:var(--err-lt);color:var(--err-text)}
+#page-test .card-hd{display:flex;align-items:center;gap:6px}
+.setup-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.setup-k{font-size:var(--fs-xs);font-weight:700;margin-bottom:6px}
+.sub-hd{font-size:var(--fs-sm);font-weight:700;margin:2px 0 6px}
+.fold{margin-top:8px;font-size:var(--fs-xs)}.fold summary{cursor:pointer;font-weight:700}
+.fold ol{margin:6px 0 4px 18px;padding:0;line-height:1.55}
+.sp-stop{margin-left:auto}
+.go-step{margin-left:8px;font-weight:700;color:var(--accent-text);cursor:pointer;text-decoration:underline;background:none;border:0;font:inherit}
 label{font-size:var(--fs-xs);color:var(--muted);font-weight:600;display:block;margin-bottom:3px}
 input{width:100%;background:var(--surface2);border:1px solid var(--border-strong);border-radius:6px;color:var(--text);padding:6px 9px;font-size:var(--fs-sm)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -329,120 +342,125 @@ select{background:var(--surface2);border:1px solid var(--border-strong);border-r
       </div>
       <div class="pages">
         <section class="page active" id="page-test">
-          <div class="steps-hint">Run all checks first, then: <b>1.</b> Tare pumps &nbsp;·&nbsp; <b>2.</b> Pump limits &nbsp;·&nbsp; <b>3.</b> X-ray instrument and heater &nbsp;·&nbsp; <b>4.</b> Temperature reading</div>
-          <div class="card" id="hwCheckCard">
-            <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-pass"/></svg> Readiness checks <span class="chk-mode" id="chkMode"></span></div>
-            <div class="chk-modebar"><span>Check the</span>
+          <div class="steps-hint"><b>1.</b> Setup &nbsp;·&nbsp; <b>2.</b> Pumps &nbsp;·&nbsp; <b>3.</b> X-ray instrument &nbsp;·&nbsp;
+            <b>4.</b> Heater and temperature &nbsp;·&nbsp; <b>5.</b> Readiness checks (go / no-go). Each card shows ✓ when its step is done.</div>
+
+          <div class="card" id="step1Card">
+            <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-settings"/></svg> 1 · Setup <span class="step-chip" id="st1"></span></div>
+            <div class="setup-row"><span class="setup-k">Mode</span>
               <span class="bk-toggle chk-toggle">
                 <button type="button" id="chk-mock" onclick="setBackend('mock')">Simulation</button>
                 <button type="button" id="chk-real" onclick="setBackend('real')">Hardware</button></span>
+              <span class="chk-mode" id="chkMode"></span>
               <span class="muted" id="chkModeNote"></span></div>
-            <table class="chk-table" id="hwChecks"><tbody><tr><td class="muted">Not run yet.</td></tr></tbody></table>
-            <div class="btn-row" style="align-items:center">
-              <button class="btn btn-accent" id="runChecksBtn" onclick="runChecks()">Run all checks</button>
-              <span class="muted" id="hwChecksAt"></span>
-            </div>
-            <div class="muted" style="margin-top:6px" id="chkReadOnly">Read only: looks at the latest pump, pressure, temperature and instrument readings. Sends nothing to the pumps, the X-ray instrument or the heater.</div>
-          </div>
-          <div class="card">
-      <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-wrench"/></svg> 1 · Tare pumps</div>
-      <div id="tareRows"></div>
-      <div id="tareMsg" style="font-size:var(--fs-xs);margin-top:5px"></div>
-      <div class="muted" style="margin-top:4px">Pressure: zero the pressure reading (disconnect air first). Flow: zero the flow sensor (no flow through it). Idle only.</div>
-    </div>
-          <div class="card">
-      <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-sliders"/></svg> 2 · Pump limits (µL/min) and calibration</div>
-      <div class="lim-row muted"><span>Pump</span><span>Min</span><span>Max</span><span>Cal ×</span></div>
-      <div id="limits"></div>
-      <div class="btn-row">
-        <button class="btn btn-accent" onclick="applyLimits()">Apply limits</button>
-      </div>
-      <div class="muted" style="margin-top:5px">Hard limits: a recipe with any pump flow above max, or nonzero but below min, is rejected. <b>Cal ×</b> is the water→fluid factor (1.0 = none; for ODE, true flow ÷ water reading). Saved to the project.</div>
-      <div id="lim-msg" style="font-size:var(--fs-xs);margin-top:5px"></div>
-    </div>
-          <div class="card" id="instrCard">
-            <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-beam"/></svg> 3 · X-ray instrument <span class="pill-now" id="instrNow"></span></div>
+            <div class="setup-k" style="margin-top:10px">X-ray instrument</div>
             <div class="pick2" role="radiogroup">
               <button type="button" class="ipick" data-i="beamline" onclick="pickInstr('beamline')"><b>Beamline 1-5</b><span>SSRL · SPEC bServer · SAXS/WAXS</span></button>
               <button type="button" class="ipick" data-i="saxspoint" onclick="pickInstr('saxspoint')"><b>SAXSpoint 700</b><span>lab · Anton Paar SAXSdrive, trigger only</span></button>
             </div>
             <div class="mode-note" id="modeNote"></div>
-            <div class="muted" style="margin-top:6px">One instrument is chosen; the other is not connected at all. Change it only when the
-              reactor is idle, the queue is empty and autonomous mode is off. Every run record says which one measured.</div>
-            <div class="instr-msg" id="instrMsg"></div>
-          </div>
-          <div class="card sp-only" id="spCard" style="display:none">
-            <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-beam"/></svg> 3a · SAXSpoint 700: SAXSdrive Command Interface</div>
-            <div class="sp-steps"><b>The operator, in SAXSdrive, first</b> (manual p. 4 to 5):
-              <ol><li>New automatic experiment, the <b>Trigger sequence first</b></li>
-                <li>Trigger settings: IP of the SAXSpoint PC (<code>192.168.100.1</code>), port <code>12345</code>, a timeout, a delay</li>
-                <li>The measurement sequences: exposure, frames, sample position, temperature</li>
-                <li>Final sequence: "Leave the temperature controller in current state" if needed</li>
-                <li>Press <b>Start</b>: SAXSdrive waits for a trigger</li></ol></div>
-            <div class="sp-conn"><span class="dot" id="spDot"></span> <b id="spState">—</b> <span class="muted" id="spSub"></span></div>
-            <div class="btn-row" style="align-items:center">
-              <button class="btn btn-accent" onclick="spPing()">Ping (read only)</button>
-              <button class="btn btn-ghost" onclick="spTest()"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-collect"/></svg> Test trigger (idle only)</button>
-              <button class="btn btn-ghost" onclick="spStop()">Send stop</button>
-              <span class="sub" id="spMsg"></span></div>
-            <div class="muted" id="spLast" style="margin-top:6px"></div>
-            <div class="two-lists">
-              <div><div class="sec-h ok-h">The platform sends only</div><ul>
-                <li><code>ping</code>: connection test (SAXSdrive answers <code>pong</code>)</li>
-                <li><code>start</code> with the file postfix <code>&lt;recipe_id&gt;_&lt;keyword&gt;</code>: runs the operator's sequences once</li>
-                <li><code>stop</code>: only when you press Send stop</li></ul></div>
-              <div><div class="sec-h no-h">and never</div><ul>
-                <li>moves the detector, sample, beam stop, absorber or slits</li>
-                <li>sets exposure, frames, positions or a temperature</li>
-                <li>touches the X-ray source, vacuum or interlocks</li>
-                <li>sends stop by itself (timeout, error, closing the app)</li></ul></div>
-            </div>
-            <div class="muted" style="margin-top:6px">If a measurement fails, is canceled or its file does not arrive, autonomous mode
-              pauses and nothing else starts until the operator restarts the experiment and Ping answers.</div>
-          </div>
-          <div class="card bl-only">
-            <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-beam"/></svg> 3a · Beamline 1-5: test shot (SPEC)</div>
-            <div class="temp-sub" id="t-bstop" style="margin-bottom:8px"></div>
-            <div class="btn-row" style="align-items:center">
-        <button class="btn btn-ghost" id="collectNowBtn" onclick="collectNow()"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-collect"/></svg> Collect now</button>
-        <label class="toggle" style="margin:0">as
-          <select id="collect_role" style="width:auto;padding:5px 8px">
-            <option value="sample">sample</option><option value="background">background</option>
-          </select></label>
-        <span class="sub" id="collectNowMsg"></span>
-      </div>
-            <div class="muted" style="margin-top:5px">“Collect now” takes one test acquisition (idle only). Files are named <code>&lt;recipe_id&gt;_&lt;sample&gt;</code> in the run and <code>&lt;recipe_id&gt;_&lt;background&gt;</code> in the flush. Use a background keyword subtraction recognizes (e.g. <code>bkg</code>, <code>buffer</code>).</div>
-          </div>
-          <div class="card" id="heaterCard">
-            <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-thermometer"/></svg> 3b · Reactor heater <span class="pill-now" id="heaterNow"></span></div>
+            <div class="setup-k" style="margin-top:10px">Heater</div>
             <div class="pick3" role="radiogroup">
-              <button type="button" class="hpick" data-h="instrument" onclick="pickHeater('instrument')"><b>Through the beamline (SPEC)</b><span id="hInstrSub">SPEC sets and reads it, as before</span></button>
+              <button type="button" class="hpick" data-h="instrument" onclick="pickHeater('instrument')"><b>Through the beamline (SPEC)</b><span id="hInstrSub">SPEC sets and reads it</span></button>
               <button type="button" class="hpick" data-h="separate" onclick="pickHeater('separate')"><b>Separate controller</b><span id="hSepSub">the reactor app talks to the heater itself</span></button>
               <button type="button" class="hpick" data-h="none" onclick="pickHeater('none')"><b>None</b><span>room temperature only: heated recipes are refused</span></button>
             </div>
-            <table class="chk-table" style="margin-top:8px"><tbody id="heaterChecks"></tbody></table>
-            <div class="btn-row" style="align-items:center">
-              <button class="btn btn-accent" onclick="testHeater()">Test the heater (read only)</button>
-              <span class="sub" id="heaterMsg"></span></div>
-            <div class="muted" style="margin-top:6px">The same safety whichever line heats: the pumps wait until the temperature is
-              reached, T_max stops the run, a reading that stops arriving is a fault, and each background is measured at its
-              sample's temperature. A separate controller must pass the test before a heated run. Set the controller's own
-              high-limit alarm on the device too: it works even if the PC does not.</div>
+            <div class="instr-msg" id="instrMsg"></div>
+            <div class="muted" style="margin-top:6px">Change any of these only when the reactor is idle, the queue is empty and
+              autonomous mode is off. A change clears the checks below. Every run record keeps the mode, instrument and heater.</div>
           </div>
-          <div class="card">
-      <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-thermometer"/></svg> 4 · Reactor temperature</div>
+
+          <div class="card" id="step2Card">
+            <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-sliders"/></svg> 2 · Pumps <span class="step-chip" id="st2"></span></div>
+            <div class="sub-hd">Tare <span class="muted" id="tareWhen"></span></div>
+            <div id="tareRows"></div>
+            <div id="tareMsg" style="font-size:var(--fs-xs);margin-top:5px"></div>
+            <div class="muted" style="margin-top:4px">Pressure: zero the pressure reading (disconnect the air first). Flow: zero the
+              flow sensor (no flow through it). Idle only.</div>
+            <div class="sub-hd" style="margin-top:12px">Limits and calibration <span class="unit">(µL/min)</span></div>
+            <div class="lim-row muted"><span>Pump</span><span>Min</span><span>Max</span><span>Cal ×</span></div>
+            <div id="limits"></div>
+            <div class="btn-row">
+              <button class="btn btn-accent" onclick="applyLimits()">Apply limits</button>
+            </div>
+            <div class="muted" style="margin-top:5px">Hard limits: a recipe with any pump flow above max, or nonzero but below min, is
+              rejected. <b>Cal ×</b> is the water→fluid factor (1.0 = none; for ODE, true flow ÷ water reading). Saved to the project.</div>
+            <div id="lim-msg" style="font-size:var(--fs-xs);margin-top:5px"></div>
+          </div>
+
+          <div class="card" id="step3Card">
+            <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-beam"/></svg> 3 · X-ray instrument: <span id="x3Name">Beamline 1-5</span> <span class="step-chip" id="st3"></span></div>
+            <div class="bl-only">
+              <div class="temp-sub" id="t-bstop" style="margin-bottom:8px"></div>
+              <div class="btn-row" style="align-items:center">
+                <button class="btn btn-ghost" id="collectNowBtn" onclick="collectNow()"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-collect"/></svg> Collect now</button>
+                <label class="toggle" style="margin:0">as
+                  <select id="collect_role" style="width:auto;padding:5px 8px">
+                    <option value="sample">sample</option><option value="background">background</option>
+                  </select></label>
+                <span class="sub" id="collectNowMsg"></span>
+              </div>
+              <div class="muted" style="margin-top:5px">“Collect now” takes one test acquisition (idle only). Files are named <code>&lt;recipe_id&gt;_&lt;sample&gt;</code> in the run and <code>&lt;recipe_id&gt;_&lt;background&gt;</code> in the flush. Use a background keyword subtraction recognizes (e.g. <code>bkg</code>, <code>buffer</code>).</div>
+            </div>
+            <div class="sp-only" id="spCard" style="display:none">
+              <div class="sp-conn"><span class="dot" id="spDot"></span> <b id="spState">—</b> <span class="muted" id="spSub"></span></div>
+              <div class="btn-row" style="align-items:center">
+                <button class="btn btn-accent" onclick="spPing()">Ping (read only)</button>
+                <button class="btn btn-ghost" onclick="spTest()"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-collect"/></svg> Test trigger (idle only)</button>
+                <span class="sub" id="spMsg"></span>
+                <button class="btn btn-warn btn-sm sp-stop" onclick="spStop()" title="Ends the operator's Automatic Experiment">Send stop</button></div>
+              <div class="muted" id="spLast" style="margin-top:6px"></div>
+              <details class="fold"><summary>The operator's steps in SAXSdrive (before Ping)</summary>
+                <ol><li>New automatic experiment, the <b>Trigger sequence first</b></li>
+                  <li>Trigger settings: IP of the SAXSpoint PC (<code>192.168.100.1</code>), port <code>12345</code>, a timeout, a delay</li>
+                  <li>The measurement sequences: exposure, frames, sample position, temperature</li>
+                  <li>Final sequence: "Leave the temperature controller in current state" if needed</li>
+                  <li>Press <b>Start</b>: SAXSdrive waits for a trigger</li></ol>
+                <div class="muted">SAXSdrive Command Interface manual, p. 4 to 5.</div></details>
+              <details class="fold"><summary>What the platform sends, and what it never does</summary>
+                <div class="two-lists">
+                  <div><div class="sec-h ok-h">Sends only</div><ul>
+                    <li><code>ping</code>: connection test (SAXSdrive answers <code>pong</code>)</li>
+                    <li><code>start</code> with the file postfix <code>&lt;recipe_id&gt;_&lt;keyword&gt;</code>: runs the operator's sequences once</li>
+                    <li><code>stop</code>: only when you press Send stop</li></ul></div>
+                  <div><div class="sec-h no-h">Never</div><ul>
+                    <li>moves the detector, sample, beam stop, absorber or slits</li>
+                    <li>sets exposure, frames, positions or a temperature</li>
+                    <li>touches the X-ray source, vacuum or interlocks</li>
+                    <li>sends stop by itself (timeout, error, closing the app)</li></ul></div>
+                </div>
+                <div class="muted" style="margin-top:6px">If a measurement fails, is canceled or its file does not arrive, autonomous
+                  mode pauses and nothing else starts until the operator restarts the experiment and Ping answers.</div></details>
+            </div>
+          </div>
+
+          <div class="card" id="heaterCard">
+            <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-thermometer"/></svg> 4 · Heater and temperature <span class="step-chip" id="st4"></span></div>
       <!-- The badge is not decoration. `current` can be a live counter reading,
            a simulated ramp, or an ambient placeholder that never changes — and
            they used to render identically, to two decimal places (audit R6).
            The over-temperature interlock is only as good as this number. -->
-      <div class="temp-big"><span id="t-cur">—</span> <span class="temp-sub">/ target <span id="t-tgt">—</span> °C</span><span class="t-src" id="t-src"></span></div>
-      <div class="temp-sub" id="t-stable"></div>
-      
-      <div class="muted" style="margin-top:4px" id="tempNote">Ramps to the recipe temperature (via SPEC) and holds the pumps until it is reached.</div>
-    </div>
-          <div class="card placeholder-card">
-            <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-chart"/></svg> Probe: UV Vis flow cell (later)</div>
-            <div class="muted">Placeholder: a future probe. It will show its own checks and a "Take spectrum" test here.</div>
+            <div class="temp-big"><span id="t-cur">—</span> <span class="temp-sub">/ target <span id="t-tgt">—</span> °C</span><span class="t-src" id="t-src"></span></div>
+            <div class="temp-sub" id="t-stable"></div>
+            <table class="chk-table" style="margin-top:8px"><tbody id="heaterChecks"></tbody></table>
+            <div class="btn-row" style="align-items:center">
+              <button class="btn btn-accent" id="testHeaterBtn" onclick="testHeater()">Test the heater (read only)</button>
+              <span class="sub" id="heaterMsg"></span></div>
+            <div class="muted" style="margin-top:6px" id="tempNote"></div>
+            <div class="muted" style="margin-top:4px">Whichever line heats: T_max stops the run, a reading that stops arriving is a
+              fault, and each background is measured at its sample's temperature. Set the controller's own high-limit alarm on
+              the device too: it works even if the PC does not.</div>
+          </div>
+
+          <div class="card" id="hwCheckCard">
+            <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-pass"/></svg> 5 · Readiness checks (go / no-go) <span class="step-chip" id="st5"></span></div>
+            <table class="chk-table" id="hwChecks"><tbody><tr><td class="muted">Not run yet.</td></tr></tbody></table>
+            <div class="btn-row" style="align-items:center">
+              <button class="btn btn-accent" id="runChecksBtn" onclick="runChecks()">Run all checks</button>
+              <span class="muted" id="hwChecksAt"></span>
+            </div>
+            <div class="muted" style="margin-top:6px" id="chkReadOnly">Read only: looks at the latest pump, pressure, temperature
+              and instrument readings and sends nothing. Run it last, after steps 1 to 4; a failed line links to its step.</div>
           </div>
         </section>
         <section class="page" id="page-auto">
@@ -570,7 +588,7 @@ select{background:var(--surface2);border:1px solid var(--border-strong);border-r
         </section>
         <section class="page" id="page-live">
           <div class="card">
-      <div class="card-hd" style="display:flex;align-items:center"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-flow"/></svg> Live flow rate (µL/min)
+      <div class="card-hd" style="display:flex;align-items:center"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-flow"/></svg> Live flow rate <span class="unit">(µL/min)</span>
         <button class="btn btn-ghost" style="margin-left:auto;padding:2px 9px;font-size:var(--fs-xs)" onclick="clearCharts()">Clear</button></div>
       <canvas id="flowChart" style="width:100%;height:190px;display:block"></canvas>
       <div id="flowLegend" style="margin-top:8px;line-height:2"></div>
@@ -741,7 +759,9 @@ async function runChecks(){
     const mk=tr.insertCell(); mk.className='mk '+(c.ok?'ok':'bad'); mk.textContent=c.ok?'✓':'✗';
     tr.insertCell().textContent=c.title;
     const v=tr.insertCell(); v.className='val'; v.textContent=(c.value==null?'':String(c.value));
-    const h=tr.insertCell(); h.className='hint'; h.textContent=c.ok?'':(c.hint||''); if(!c.ok)fails++; });
+    const h=tr.insertCell(); h.className='hint'; h.textContent=c.ok?'':(c.hint||''); if(!c.ok)fails++;
+    if(!c.ok){ const n=_stepOf(c); const a=w_btn('→ step '+n, ()=>goStep(n)); h.appendChild(a); } });
+  window._chkResults=r.results;
   window._chkBackend=r.backend||'mock';
   $('hwChecksAt').textContent=(fails?fails+' to fix · ':'All passed · ')+new Date().toLocaleTimeString()
     +(r.backend!=='real'?' · checked in SIMULATION (the simulated rig)':' · checked in HARDWARE (the real rig)');
@@ -772,6 +792,7 @@ async function pushRunSettings(){
   });
 }
 async function collectNow(){
+  if((window._backend||'mock')==='real' && !confirm('Take ONE real test acquisition at the beamline ('+$('collect_role').value+')?\n\nSPEC opens the shutter and exposes the detector. Only with the beamline staff\'s agreement.')) return;
   const r=await api('/api/collect_now',{role:$('collect_role').value});
   const m=$('collectNowMsg');
   if(r&&r.ok){ m.style.color='var(--ok)'; m.textContent='✓ Collecting…'; }
@@ -1041,6 +1062,31 @@ let _ins=null; window._ins=null;
 const _INAME={beamline:'Beamline 1-5',saxspoint:'SAXSpoint 700'};
 const _HNAME={instrument:'through SPEC',separate:'separate controller',none:'none (room temperature)'};
 function _show(sel,on){ document.querySelectorAll(sel).forEach(e=>e.style.display=on?'':'none'); }
+function w_btn(t,fn){ const b=document.createElement('button'); b.type='button'; b.className='go-step'; b.textContent=t; b.onclick=fn; return b; }
+function _stepOf(c){ if(['pumps_present','pumps_healthy','pressure'].includes(c.id)) return 2;
+  if(c.id==='temperature') return 4; if(c.id==='beamline') return 3;
+  if(c.id==='instrument') return /heater/i.test(c.hint||'')?4:3; return 1; }
+function goStep(n){ const id={1:'step1Card',2:'step2Card',3:'step3Card',4:'heaterCard',5:'hwCheckCard'}[n]; const e=$(id); if(e) e.scrollIntoView({behavior:'smooth',block:'start'}); }
+function _chip(id,cls,txt){ const e=$(id); if(e){ e.className='step-chip '+cls; e.textContent=txt; } }
+function renderSteps(st){ const I=st.instrument||{}, real=(st.backend||'mock')==='real';
+  const R=(window._chkResults && window._chkBackend===(st.backend||'mock')) ? window._chkResults : null;
+  const okIds=ids=>R?ids.every(i=>(R.find(x=>x.id===i)||{ok:true}).ok):null;
+  _chip('st1','ok','✓ '+(real?'Hardware':'Simulation'));
+  $('tareWhen').textContent = real ? '' : '(Hardware only: nothing to tare in Simulation)';
+  const p=okIds(['pumps_present','pumps_healthy','pressure']);
+  _chip('st2', p===null?'na':(p?'ok':'bad'), p===null?'run step 5':(p?'✓ pumps ok':'fix'));
+  let x;
+  if(I.measure==='saxspoint') x = I.sp_fault?['bad','check needed']:(I.sp_ping_ok?['ok','✓ answering']:['todo','Ping']);
+  else { const b=okIds(['beamline']); x = b===null?['na','run step 5']:(b?['ok','✓ readings']:['bad','fix']); }
+  _chip('st3',x[0],x[1]);
+  let h;
+  if(I.heater==='none') h=['na','none'];
+  else if(I.heater==='separate') h=I.heater_tested?['ok','✓ tested']:['todo','Test'];
+  else { const t=okIds(['temperature']); h = t===null?['na','run step 5']:(t?['ok','✓ reading']:['bad','fix']); }
+  _chip('st4',h[0],h[1]);
+  const fails=R?R.filter(x=>!x.ok).length:null;
+  _chip('st5', R===null?'na':(fails?'bad':'ok'), R===null?'not run':(fails?fails+' to fix':'✓ go'));
+}
 // The checks always test the mode that is active. Results from the other mode
 // are cleared the moment the mode changes, so a green Simulation list can never
 // stand in for the real rig.
@@ -1052,10 +1098,10 @@ function renderChkMode(st){
   const busy=!['idle','ready','estop'].includes(st.state)||st.auto_run;
   $('chk-mock').disabled=$('chk-real').disabled=busy;
   $('chkModeNote').textContent = busy ? 'locked: stop the run and turn autonomous mode off to switch'
-    : (real ? 'Real pumps, '+((_ins&&_ins.measure==='saxspoint')?'the SAXSpoint':'SPEC')+' and heater are checked.'
-            : 'Nothing real is touched. Switch to Hardware to check the real rig (asks first).');
+    : (real ? 'The real pumps, '+((_ins&&_ins.measure==='saxspoint')?'SAXSpoint':'beamline')+' and heater are live.'
+            : 'Nothing real is touched. Hardware asks first.');
   if(window._chkBackend && window._chkBackend!==(st.backend||'mock')){
-    window._chkBackend=null;
+    window._chkBackend=null; window._chkResults=null;
     const tb=$('hwChecks').tBodies[0]; tb.textContent='';
     const tr=tb.insertRow(); tr.insertCell().textContent='The mode changed to '+(real?'Hardware':'Simulation')+': run the checks again.';
     $('hwChecksAt').textContent='';
@@ -1066,7 +1112,7 @@ function renderInstr(st){
   const sp=I.measure==='saxspoint', sim=(st.backend||'mock')!=='real';
   document.querySelectorAll('.ipick').forEach(b=>b.classList.toggle('on',b.dataset.i===I.measure));
   _show('.sp-only',sp); _show('.bl-only',!sp);
-  $('instrNow').textContent=_INAME[I.measure]+(sim?' · simulated':'');
+  $('x3Name').textContent=_INAME[I.measure]+(sim?' (simulated)':'');
   const n=$('modeNote');
   n.className='mode-note'+(sim?'':' real');
   n.textContent = sim
@@ -1079,17 +1125,19 @@ function renderInstr(st){
   const hi=document.querySelector('.hpick[data-h="instrument"]');
   if(hi){ hi.disabled=sp; $('hInstrSub').textContent = sp
       ? 'not possible with a trigger-only SAXSpoint: it cannot set or read the reactor temperature'
-      : 'SPEC sets and reads it, as before'+(sim?' (simulated ramp)':''); }
+      : 'SPEC sets and reads it'+(sim?' (simulated ramp)':''); }
   $('hSepSub').textContent='the reactor app talks to the heater itself'+(sim?' (simulated)':': driver needed, see manuals/Heater_controller');
-  $('heaterNow').textContent=_HNAME[I.heater];
   const rows=[];
-  if(I.heater==='none') rows.push(['–','Heater','none: recipes above '+I.room_max_c+' °C are refused at intake']);
-  else { const T=st.temperature||{};
-    rows.push([I.heater_tested?'✓':(I.heater==='separate'?'!':'·'),'Test', I.heater_tested?'passed':(I.heater==='separate'?'needed before a heated run':'optional (as before)')]);
-    rows.push([T.stale?'✕':'✓','Reading', (T.current!=null?Number(T.current).toFixed(1)+' °C':'—')+' via '+(I.via==='heater'?'the separate controller':I.via==='beamline'?'SPEC':I.via)+(T.stale?' (STALE)':'')]); }
+  if(I.heater==='none') rows.push(['–','Heater','none: recipes above '+I.room_max_c+' °C are refused when queued; no setpoint is ever sent']);
+  else if(I.heater==='separate') rows.push([I.heater_tested?'✓':'!','Test', I.heater_tested?'passed: a live reading from the separate controller':'needed before a heated run']);
+  else rows.push([I.heater_tested?'✓':'·','Test', I.heater_tested?'passed':'not required: the SPEC reading is checked in step 5']);
   $('heaterChecks').innerHTML=rows.map(([m,k,v])=>`<tr><td>${m}</td><td><b>${k}</b></td><td class="muted">${v}</td></tr>`).join('');
+  $('testHeaterBtn').disabled = I.heater==='none';
+  const timed=((st.run_settings||{}).arm_mode)==='timed';
   const tn=$('tempNote'); if(tn) tn.textContent = I.heater==='none' ? 'No heater: only room-temperature recipes run.'
-     : 'Ramps to the recipe temperature ('+(I.heater==='separate'?'separate controller':'via SPEC')+(sim?', simulated':'')+') and holds the pumps until it is reached.';
+     : ('Ramps to the recipe temperature ('+(I.heater==='separate'?'separate controller':'via SPEC')+(sim?', simulated':'')+'). '
+        + (timed ? 'Timed arming is set (Autonomous setup): the pumps start after the fixed wait, whatever the temperature.'
+                 : 'Temperature arming: the pumps wait until it is reached.'));
   // SAXSpoint card
   if(sp){ const S=I.saxspoint||{};
     const ok=I.sp_ping_ok&&!I.sp_fault;
@@ -1115,17 +1163,19 @@ async function pickInstr(m){
   if(!confirm('Switch the X-ray instrument to '+_INAME[m]+'?\n\n'+_INAME[_ins.measure]+' is disconnected first. Only when idle, with an empty queue and autonomous mode off.')) return;
   const h=(m==='saxspoint'&&_ins.heater==='instrument')?'none':_ins.heater;
   const r=await api('/api/instruments',{measure:m,heater:h});
-  $('instrMsg').textContent = r&&r.ok ? (_INAME[m]+' chosen.'+(h!==_ins.heater?' Heater set to None: choose a separate controller for heated runs.':'')+' Run its checks before a run.') : ('✗ '+((r&&r.error)||'refused'));
+  $('instrMsg').textContent = r&&r.ok ? (_INAME[m]+' chosen.'+(h!==_ins.heater?' Heater set to None: choose a separate controller for heated runs.':'')+' Check it in step 3.') : ('✗ '+((r&&r.error)||'refused'));
   window._spInit=false;
 }
 async function pickHeater(h){
   if(!_ins||h===_ins.heater) return;
   const r=await api('/api/instruments',{heater:h});
-  $('heaterMsg').textContent = r&&r.ok ? ('Heater: '+_HNAME[h]+(h==='separate'?'. Test it before a heated run.':'')) : ('✗ '+((r&&r.error)||'refused'));
+  $('instrMsg').textContent = r&&r.ok ? ('Heater: '+_HNAME[h]+(h==='separate'?'. Test it in step 4 before a heated run.':'')) : ('✗ '+((r&&r.error)||'refused'));
 }
 async function testHeater(){ const r=await api('/api/instruments/test_heater',{}); $('heaterMsg').textContent=(r&&r.ok?'✓ ':'✗ ')+((r&&(r.message||r.error))||'no answer'); }
 async function spPing(){ $('spMsg').textContent='Pinging…'; const r=await api('/api/saxspoint/ping',{}); $('spMsg').textContent=(r&&r.ok?'✓ ':'✗ ')+((r&&(r.message||r.error))||'no answer'); }
-async function spTest(){ const r=await api('/api/collect_now',{role:'sample'}); $('spMsg').textContent = r&&r.ok ? '✓ Test trigger sent ('+r.error+')'.replace(' (null)','') : '✗ '+((r&&r.error)||'refused'); }
+async function spTest(){
+  if((window._backend||'mock')==='real' && !confirm('Send ONE real trigger to the SAXSpoint?\n\nSAXSdrive runs the operator\'s measurement sequences once (X-rays on the sample). Only with the operator\'s agreement.')) return;
+  const r=await api('/api/collect_now',{role:'sample'}); $('spMsg').textContent = r&&r.ok ? '✓ Test trigger sent ('+r.error+')'.replace(' (null)','') : '✗ '+((r&&r.error)||'refused'); }
 async function spStop(){ if(!confirm('Send "stop" to SAXSdrive?\n\nThe current sequences finish, then the Automatic Experiment ends and the connection closes. The operator must start it again before the next measurement.')) return;
   const r=await api('/api/saxspoint/stop',{}); $('spMsg').textContent=(r&&r.ok?'✓ ':'✗ ')+((r&&(r.message||r.error))||'no answer'); }
 let _tr='local';
@@ -1142,7 +1192,7 @@ function goInstruments(){ const t=document.querySelector('.toptab[data-tab="test
 
 function render(st){
   $('state').textContent=st.state; $('state').className='state-pill state-'+st.state;
-  try{ renderInstr(st); renderChkMode(st); }catch(_e){}
+  try{ renderInstr(st); renderChkMode(st); renderSteps(st); }catch(_e){}
   if(st.backend) updateBackendPill(st.backend, st.state);
   $('s-state').textContent=st.state;
   _autoOn=st.auto_run;

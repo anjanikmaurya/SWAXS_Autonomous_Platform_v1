@@ -7,6 +7,18 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## November 2026
 
+### Reactor: the Instruments tab in five steps
+
+- 1 Setup (mode, X-ray instrument, heater in one card) · 2 Pumps (tare, marked
+  Hardware only, and limits) · 3 X-ray instrument (its test; the SAXSpoint's
+  operator steps and command list folded) · 4 Heater and temperature (one card) ·
+  5 Readiness checks last, as the go / no-go. Each card shows a ✓ / to do chip; a
+  failed check links to its step; the UV-Vis placeholder is gone.
+- Fixes: heater None no longer fails the temperature check; "(µL/min)" no longer
+  reads "(ML/MIN)" in upper-case titles; a real test shot (Collect now, Test
+  trigger) asks first in Hardware and Send stop looks like a warning; the
+  temperature note says when timed arming does not wait for the temperature.
+
 ### Reactor: readiness checks say which mode they test
 
 - The checks card (Instruments tab) shows SIMULATION · the simulated rig or HARDWARE ·

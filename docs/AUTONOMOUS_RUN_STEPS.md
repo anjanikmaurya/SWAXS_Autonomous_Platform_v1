@@ -62,7 +62,7 @@ the conditions folder and the reactor's run and data-collection settings are kep
    pointing at the `2D/SAXS` of your project. If the `hub_path_map` prefixes in
    `reactor/config.yml` are wrong, the folder stays at the shipped
    `/msd_data/.../Auto_Test` and SPEC writes where nothing is reduced.
-3. **Instruments**, step 2 **Pump limits and calibration**: per-pump min/max and
+3. **Instruments**, step 2 **Pumps** (limits and calibration): per-pump min/max and
    `Cal ×` set, then **Apply limits**. See
    [PUMP_FLOW_CALIBRATION.md](PUMP_FLOW_CALIBRATION.md).
 4. **Instruments**, step 4 (or the **Live plots** tab): temperature, bstop and I₀

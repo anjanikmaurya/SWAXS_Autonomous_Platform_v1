@@ -91,7 +91,7 @@ pressure reading (air supply disconnected) and `R1` zeroes the flow sensor (no
 flow through it) — `Py_P_Pump.tare` / `tare_flow`, exposed as
 `PumpBank.tare(name, kind="pressure"|"flow"|"both")`.
 
-Do it **from the reactor app**: **Instruments → 1 · Tare pumps** has per-pump
+Do it **from the reactor app**: **Instruments → 2 · Pumps → Tare** has per-pump
 **Pressure / Flow / Both** buttons. They work only when the reactor is idle, ready
 or E-stopped, so a tare can never land mid-run. One pump at a time; wait for it to
 return to IDLE.

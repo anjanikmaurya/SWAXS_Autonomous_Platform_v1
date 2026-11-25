@@ -66,20 +66,25 @@ conditions this app runs.
 1. **Pick the backend.** Simulation (the default) runs simulated pumps,
    temperature and synthetic 2D data. Hardware opens the pump serial ports and
    connects to the SPEC bServer (close the Dolomite GUI first).
-2. **Hardware test tab.**
-   - **Run all checks**: read-only checklist (pumps connected, pumps answering,
-     pressure under each ceiling, temperature is a live reading, I0/bstop
-     arriving), each with a fix hint. Sends nothing to pumps or SPEC
-     (`src/reactor/checks.py`).
-   - **1 · Tare pumps**: pressure tare (air disconnected) and flow tare (no flow).
-     Idle only.
-   - **2 · Pump limits (µL/min) and calibration**: Min, Max and **Cal ×**
-     (water-to-fluid factor) per pump, then **Apply limits**. Saved to
-     `reactor_limits.json` in the project root.
-   - **3 · Probe: SAXS/WAXS beamline (SPEC)**: live bstop and I0, and
-     **Collect now** (one test shot as sample or background, idle only).
-   - **4 · Reactor temperature**: current vs target, with a badge showing
-     whether the value is a live reading, a simulated ramp, or a placeholder.
+2. **Instruments tab** (was Hardware test), five steps, each card with a ✓ or
+   "to do" chip:
+   - **1 · Setup**: the mode (Simulation | Hardware, the same switch as the top
+     bar), the X-ray instrument (Beamline 1-5 or SAXSpoint 700) and the heater
+     (through SPEC, separate controller, None). Idle, empty queue, autonomous off.
+   - **2 · Pumps**: **Tare** (Hardware only: pressure with the air disconnected,
+     flow with no flow) and **Limits and calibration (µL/min)**: Min, Max and
+     **Cal ×** per pump, then **Apply limits** (saved to `reactor_limits.json`).
+   - **3 · X-ray instrument**: Beamline: live bstop and I0, and **Collect now**
+     (one test shot, idle only; asks first in Hardware). SAXSpoint: status,
+     **Ping**, **Test trigger** (asks first in Hardware), **Send stop**, and folded
+     sections for the operator's SAXSdrive steps and what the platform sends.
+   - **4 · Heater and temperature**: current vs target with a badge (live,
+     simulated, or a placeholder), the heater test, and whether the pumps wait for
+     the temperature (temperature arming) or start after a fixed wait (timed).
+   - **5 · Readiness checks (go / no-go)**: **Run all checks**, read only (pumps,
+     pressure, temperature, I0/bstop, instrument and heater ready). Run it last; it
+     says which mode it tested, is cleared when the mode changes, and each failed
+     line links to its step (`src/reactor/checks.py`).
 3. **Autonomous setup tab.**
    - **1 · Recipe source: conditions folder**: set the watched folder (must
      exist). Persisted in `reactor_settings.json` and reloaded on start.

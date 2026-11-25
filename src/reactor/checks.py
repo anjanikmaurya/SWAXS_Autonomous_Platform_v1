@@ -94,6 +94,9 @@ def _pressure(status: dict, cfg: dict) -> TestResult:
 
 
 def _temperature(status: dict, cfg: dict) -> TestResult:
+    if ((status.get("instrument") or {}).get("heater")) == "none":
+        # no heater chosen on purpose: nothing to read, heated recipes are refused
+        return TestResult(True, value="not used: no heater (room temperature only)", expected="n/a")
     t = status.get("temperature") or {}
     src, cur = t.get("source"), t.get("current")
     if src == "mock":
