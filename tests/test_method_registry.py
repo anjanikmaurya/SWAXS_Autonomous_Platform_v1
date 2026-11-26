@@ -12,6 +12,16 @@ _ROOT = Path(__file__).resolve().parent.parent
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _throwaway_project(tmp_path, monkeypatch):
+    """Campaigns started here write their records into a throwaway project, not
+    into the code folder (they left 1D/SAXS/Results/ behind)."""
+    import analyzer.app as az
+    monkeypatch.setattr(az, "_project_root", str(tmp_path))
+
 
 def test_fitting_registry_defaults_to_ls_sphere():
     import src.fitting as F
