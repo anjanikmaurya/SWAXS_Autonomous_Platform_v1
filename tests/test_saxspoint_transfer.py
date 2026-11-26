@@ -101,7 +101,7 @@ class FakeSftp:
             if path.startswith(d + "/"):
                 head = path[len(d) + 1:].split("/", 1)
                 kids[head[0]] = None if len(head) > 1 else len(data)
-        return [SimpleNamespace(filename=k, st_size=v or 0,
+        return [SimpleNamespace(filename=k, st_size=v or 0, st_mtime=1.0,
                                 st_mode=stat.S_IFDIR if v is None else stat.S_IFREG)
                 for k, v in kids.items()]
 

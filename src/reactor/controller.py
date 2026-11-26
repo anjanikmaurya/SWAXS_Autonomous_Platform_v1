@@ -28,7 +28,7 @@ from collections import deque
 
 from .config import REAGENT_PUMPS, FLUSH_PUMP, PUMP_NAMES
 from .hardware import PumpBank, TempController
-from .recipe import Recipe, RecipeError, recipe_to_setpoints, validate
+from .recipe import Recipe, RecipeError, DuplicateRecipe, recipe_to_setpoints, validate
 from ..beamline import make_beamline
 from .heater import make_heater
 from . import instruments as _ins
@@ -206,6 +206,11 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
         self._spec_sample_tag = str(spec.get("sample_tag", "sample"))
         self._spec_bkg_tag = str(spec.get("bkg_tag", "bkg"))
         self._spec_fired = False        # sample acquisition fired this run
+        #: X-ray shots dispatched and not finished (audit RC1/RX3)
+        self._shots = 0
+        self._shots_lock = threading.Lock()
+        self._hold_since = 0.0          # when the current phase end started waiting for a shot
+        self._shot_overran = False      # a shot overran its phase this condition
         self._bkg_fired = False         # background acquisition fired this flush
         #: temperature the current flush's background must be measured at
         #: (the paired sample's T_reac); None = no temperature condition
@@ -248,6 +253,16 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
         recipe = Recipe.from_dict(data)
         recipe.source = source
         setpoints = recipe_to_setpoints(recipe, self.cfg)   # validates + clamps
+        with self._lock:
+            # the same condition must never be dosed twice (audit RA3): a
+            # re-scan of the folder, or a touched file, re-submits it
+            live = [r.recipe_id for r, _ in self.queue]
+            if self._pending is not None:
+                live.append(self._pending[0].recipe_id)
+            if self.current is not None:
+                live.append(self.current.recipe_id)
+            if recipe.recipe_id in live:
+                raise DuplicateRecipe(f"{recipe.recipe_id} is already queued, staged or running")
         if self.measure == "saxspoint":
             # the postfix SAXSdrive appends to the file names: refuse a name it
             # cannot take NOW, not mid-run when the shot fires
@@ -419,6 +434,10 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
         because "OFF" on its own reads as "stopping now" and the rig may have
         ten more minutes of synthesis in front of it."""
         with self._lock:
+            if on and self.queue and self._instrument_block():
+                why = self._instrument_block()
+                self._log(f"⛔ autonomous mode NOT turned on: {why}", "warn")
+                return False, why
             was = self.auto_run
             self.auto_run = bool(on)
             if on:
@@ -438,6 +457,7 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
                           f"lead {self._spec_lead:g}s", "ok")
             if on and self.state in ("idle", "ready") and self.queue:
                 self._begin_next()
+            return True, ""
 
     def pausing(self) -> bool:
         """True when auto-run is off but a condition is still finishing — the
@@ -593,11 +613,14 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
         # collection finishes on its own; temperature is left exactly as-is.
         failed = self.pumps.idle_all()   # guarded per-pump; never blocks on one
         with self._lock:
+            was, rec = self.state, self.current
             # Record the E-stop state (even if a serial write threw above, the
             # system must not be left without it — _safety_check must see it to
             # stop re-entering).
             self.state = "estop"
             self.current = None
+            if rec is not None and was in ("arming", "running"):
+                self._close_estopped(rec, was)
             # Kill the autonomous loop too: otherwise the folder watcher submits
             # the next condition and the rig restarts into the unresolved fault.
             if self.auto_run:
@@ -627,6 +650,32 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
                 self._log("🛑 EMERGENCY STOP — all pumps idle", "error")
             self._event("reactor.estop", {"failed_to_idle": failed})
             return failed
+
+    def _close_estopped(self, rec, was: str) -> None:
+        """A condition stopped by an E-stop is closed on the record (audit RA4):
+        history, feedback file (so the optimiser is not left waiting and the
+        condition file is retired NOT RUN, never re-run silently), manifest
+        and an event. Pumps are already idle; this is bookkeeping only."""
+        ran = bool(self._run_started) and was == "running"
+        record = {
+            "recipe_id": rec.recipe_id, "recipe": rec.to_dict(), "setpoints": self.setpoints,
+            "measured_flows": ({nm: round(self._meas_sum.get(nm, 0.0) / self._meas_n, 4)
+                                for nm in self._meas_sum} if (ran and self._meas_n) else {}),
+            "started": self._run_started if ran else None, "ended": time.time(),
+            "duration_s": round(time.time() - self._run_started, 1) if ran else None,
+            "reason": "emergency stop", "status": "estopped", "backend": self.backend,
+            "instrument": self.measure, "heater": self.heater_mode,
+        }
+        self.history.append(record)
+        try:
+            if ran:
+                self._manifest(record)
+            self._feedback(rec.recipe_id, record)
+            self._event("reactor.run_abandoned", record)
+        except Exception as exc:
+            self._log(f"⚠ could not record the E-stopped condition: {exc}", "warn")
+        self._log(f"⏹ {rec.recipe_id} closed as E-STOPPED — not run to the end; its "
+                  f"condition file is retired NOT RUN", "warn")
 
     def reset(self) -> tuple[bool, str]:
         """Clear an E-stop (or a finished run) back to idle. Returns
@@ -702,6 +751,8 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
                 self.pumps.idle_all()
             except Exception:
                 pass
+            self._cool_old_link(f"switch to {backend.upper()}")
+            was_estop = self.state == "estop"
             for p in self.pumps.pumps.values():
                 try:
                     p.close()
@@ -716,7 +767,8 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
             self.temp = new_temp
             self.cfg.setdefault("spec", {})["backend"] = backend
             self.backend = backend
-            self.state = "idle"
+            # an E-stop stays latched across a switch: only Reset clears it (RC3)
+            self.state = "estop" if was_estop else "idle"
             self.current = None
             self.setpoints = {}
             self._reset_instrument_checks()
@@ -760,6 +812,20 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
                               beamline=bl if measure == "beamline" else None,
                               log=self._log, heater=htr, command=(heater != "none"))
         return bl, temp
+
+    def _cool_old_link(self, why: str) -> None:
+        """Before the temperature link is replaced, bring the heater it commands
+        to cooldown_c: the new link may never command it again (audit RC3)."""
+        t = getattr(self, "temp", None)
+        if t is None or not getattr(t, "command", True) or self.cooldown_c is None:
+            return
+        try:
+            if float(t.target) > float(self.cooldown_c) + 0.5:
+                t.set_temperature(self.cooldown_c)
+                self._log(f"🌡 {why}: the heater it controlled set to {self.cooldown_c:g} °C "
+                          f"first", "info")
+        except Exception as exc:
+            self._log(f"⚠ could not cool the old heater before the change: {exc}", "warn")
 
     def _reset_instrument_checks(self) -> None:
         self._heater_ok_at = 0.0
@@ -812,6 +878,8 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
                 self._log(f"⚠ instruments unchanged — could not set up {m} / heater {h}: {exc}", "error")
                 return False, str(exc)
             old = self.beamline
+            if (h, m) != (self.heater_mode, self.measure):
+                self._cool_old_link("instrument / heater change")
             self.beamline, self.temp = bl, temp
             try:
                 old.close()
@@ -1178,11 +1246,11 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
                         and now >= self._run_deadline - self._spec_lead):
                     self._spec_fired = True
                     _rid = self.current.recipe_id if self.current else "run"
-                    threading.Thread(target=self._fire_spec_collection,
-                                     args=(_rid, "sample", self.backend, self.beamline),
-                                     daemon=True).start()
+                    self._dispatch_shot(_rid, "sample")
                 if self._measure_done:
                     self._end_run(flush=True)
+                elif now > self._run_deadline and self._hold_for_shot(now, "run"):
+                    pass        # the sample is still being measured: keep the flow (RX3)
                 elif now > self._run_deadline:
                     # synthesis duration reached — applies to manual AND auto
                     self._run_reason = self._run_reason or "duration elapsed"
@@ -1198,7 +1266,7 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
                         and (self._spec_fired or not self._spec_enabled)
                         # and never while the sample is still being measured:
                         # a SAXSpoint measurement takes minutes (Nov 2026)
-                        and not self.beamline.is_collecting()):
+                        and not self.beamline.is_collecting() and not self.shots_in_flight()):
                     # a newer condition is queued — advance early (before duration)
                     self._run_reason = "next condition available"
                     self._end_run(flush=True)
@@ -1217,12 +1285,11 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
                     gap = min(self._spec_lead, getattr(self, "_flush_planned_s", self._spec_lead))
                     if self._bkg_wait_since and self._flush_deadline - now < gap:
                         self._flush_deadline = now + gap
-                    threading.Thread(target=self._fire_spec_collection,
-                                     args=(self._bkg_recipe_id, "background",
-                                           self.backend, self.beamline),
-                                     daemon=True).start()
-                # the flush never ends before its background has been taken
-                if now > self._flush_deadline and not due:
+                    self._dispatch_shot(self._bkg_recipe_id, "background")
+                # the flush never ends before its background has been taken, nor
+                # while that shot is still running: reagents must not reach the
+                # capillary during a background (audit RC1/RX3)
+                if now > self._flush_deadline and not due and not self._hold_for_shot(now, "flush"):
                     self._end_flush()
 
     #: seconds between "still waiting" progress lines while arming
@@ -1346,6 +1413,13 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
         self._alive = False
         try:
             self.pumps.idle_all()
+        except Exception:
+            pass
+        # a separate heater is ours alone: leave it cool, not at the last
+        # setpoint (audit RC3). The SPEC heater is left to the beamline.
+        try:
+            if getattr(self.temp, "heater", None) is not None and self.cooldown_c is not None:
+                self.temp.set_temperature(self.cooldown_c)
         except Exception:
             pass
         # Pump ports next, while there is time (the hub allows 5 s before SIGKILL;

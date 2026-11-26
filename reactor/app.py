@@ -36,6 +36,7 @@ if str(_ROOT) not in sys.path:
 
 from src.favicon import register_favicon               # noqa: E402
 from src.reactor import load_config, ReactorController, RecipeError   # noqa: E402
+from src.reactor.recipe import DuplicateRecipe                          # noqa: E402
 from src.reactor.config import hub_to_spec_dir                        # noqa: E402
 from src.reactor.recipe import parse_param_file                       # noqa: E402
 from src.reactor.intake import decide_intake                          # noqa: E402
@@ -51,6 +52,35 @@ except Exception:
     _bus = None
 
 app = Flask(__name__)
+
+# ── refuse cross-site requests (audit RA1, Nov 2026) ─────────────────────────
+# The reactor moves pumps and fires X-rays. Any web page open in the operator's
+# browser could otherwise POST to localhost:5108 (start, auto-run, a recipe).
+# Same rule as the hub and the assistant: a POST that carries an Origin or
+# Referer must come from this machine. The hub's server-side calls send
+# neither header, so they still pass.
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+def _is_local_url(value: str) -> bool:
+    from urllib.parse import urlsplit
+    try:
+        return (urlsplit(value).hostname or "").lower() in _LOCAL_HOSTS
+    except ValueError:
+        return False
+
+
+@app.before_request
+def _reject_cross_site():
+    if request.method not in ("POST", "PUT", "PATCH", "DELETE"):
+        return None
+    for header in ("Origin", "Referer"):
+        value = request.headers.get(header)
+        if value:
+            if not _is_local_url(value):
+                return jsonify({"error": "Cross-site request refused."}), 403
+            break
+    return None
 
 # Per-app browser-tab icon, from apps.yml — ten apps on ten ports
 # otherwise give ten identical tabs. See src/favicon.py.
@@ -818,6 +848,11 @@ def _folder_watcher() -> None:
                         # auto-run-off reactor from quietly emptying the folder.
                         _watch_handled[key] = sig
                         _watch_lastsig.pop(key, None)
+                    except DuplicateRecipe as e:
+                        # already in the reactor: not an error, just do not dose it twice
+                        _emit(f"↷ {f.name}: {e} (not queued again)", "info")
+                        _watch_handled[key] = sig
+                        _watch_lastsig.pop(key, None)
                     except RecipeError as e:
                         _emit(f"✗ rejected {f.name}: {e}", "error")
                         _watch_handled[key] = sig       # genuinely bad — don't retry this version
@@ -906,12 +941,14 @@ def api_recipes_folder():
                             "folder": _CFG.get("folders", {}).get("recipes", ""),
                             "resolved": str(_resolve("recipes"))}), 400
         if True:
+            same = str(_resolve("recipes")) == str(probe.resolve()) if probe.exists() else False
             _CFG.setdefault("folders", {})["recipes"] = folder
             _CFG["folders"]["processed"] = str(Path(folder) / "done")
-            # re-scan the new folder from scratch (these are the real watcher
-            # caches; _watch_seen no longer exists and raised NameError here)
-            _watch_handled.clear()
-            _watch_lastsig.clear()
+            # re-scan a NEW folder from scratch; saving the same folder again must
+            # not re-submit what is already queued or running (audit RA3)
+            if not same:
+                _watch_handled.clear()
+                _watch_lastsig.clear()
             _save_recipes_folder(folder)
             _emit(f"📁 conditions folder → {folder}", "info")
     return jsonify({"ok": True,
@@ -1178,9 +1215,13 @@ def api_saxspoint_transfer_test():
 
 @app.route("/api/auto_run", methods=["POST"])
 def api_auto_run():
-    b = request.get_json(force=True)
-    _ctrl.set_auto_run(bool(b.get("on", False)))
+    b = request.get_json(silent=True)
+    if not isinstance(b, dict):
+        return jsonify({"ok": False, "error": "send a JSON object {\"on\": true|false}"}), 400
+    res = _ctrl.set_auto_run(bool(b.get("on", False)))
     _persist_auto_run(_ctrl.auto_run)      # so a restart can REPORT it (not resume it)
+    if isinstance(res, tuple) and not res[0]:
+        return jsonify({"ok": False, "auto_run": _ctrl.auto_run, "error": res[1]}), 409
     return jsonify({"ok": True, "auto_run": _ctrl.auto_run})
 
 

@@ -96,9 +96,22 @@ class SequenceMixin:
         why = self._instrument_block()
         if why:
             self._log(f"⏸ not starting {self.queue[0][0].recipe_id}: {why}", "warn")
+            # nothing runs now: nothing stays hot, and autonomous mode stops
+            # until the operator fixes it and turns it on again (audit RC2)
+            self._cool_down("the next condition cannot start")
+            self.current = None
+            self.setpoints = {}
             if self.state not in ("idle", "ready"):
                 self.pumps.idle_all()
                 self.state = "ready"
+            if self.auto_run:
+                self.auto_run = False
+                self._log("⏸ autonomous mode turned OFF: fix the item above in Instruments, "
+                          "then turn it on again", "warn")
+                try:
+                    self._auto_run_changed(False)
+                except Exception:
+                    pass
             return
 
         recipe, setpoints = self.queue.popleft()
@@ -128,6 +141,7 @@ class SequenceMixin:
 
     def _start_recipe(self, recipe, setpoints) -> None:
         """Arm and run a recipe (the part of _begin_next after any blank flush)."""
+        self._shot_overran = False
         self.current = recipe
         self.setpoints = setpoints
         self._measure_done = False
@@ -209,6 +223,7 @@ class SequenceMixin:
         self._run_started = time.time()
         self._meas_last_sample = self._run_started
         self._spec_fired = False
+        self._hold_since = 0.0
         dur = (self.live_duration or self.current.run_duration or self.default_duration)
         if float(dur) <= 0:      # see the R8 note on set_run_settings
             self._log(f"⚠ run duration {float(dur):g}s is not usable — falling back "
@@ -229,6 +244,15 @@ class SequenceMixin:
 
         # And when the 2D collection is due. Silence here was the main reason a
         # missing acquisition was hard to diagnose.
+        shot = self._spec_exposure * self._spec_frames
+        if (self._spec_enabled and getattr(self, "measure", "beamline") == "beamline"
+                and self._spec_lead < shot):
+            # not a blocker: the run is held until the shot finishes (audit
+            # RX3), so the data stay right, the run only lasts longer
+            self._log(f"   ⚠ 'Trigger before end' ({self._spec_lead:g}s) is shorter than "
+                      f"the shot ({shot:g}s): the run will be held up to "
+                      f"{shot - self._spec_lead:g}s past its duration until the shot "
+                      f"finishes. Raise the lead to keep the planned timing.", "warn")
         if not self._spec_enabled:
             self._log("   📷 2D collection DISABLED (spec.enabled = false) — "
                       "no data will be written this run", "warn")
@@ -309,6 +333,8 @@ class SequenceMixin:
             "backend": self.backend,
             # which instrument measured and which line heated (Nov 2026)
             "instrument": getattr(self, "measure", "beamline"),
+            # a shot ran longer than its phase allowed (audit RX3)
+            "shot_overran": bool(getattr(self, "_shot_overran", False)),
             "heater": getattr(self, "heater_mode", "instrument"),
         }
         self.history.append(record)
@@ -553,6 +579,7 @@ class SequenceMixin:
         self._flush_deadline = time.time() + d
         self._flush_planned_s = d
         self._bkg_fired = False        # arm the background acquisition for this flush
+        self._hold_since = 0.0
         self._bkg_wait_since = 0.0     # ramp wait for this flush's background
         self._bkg_wait_logged = False
         # Which recipe this flush's background belongs to. Empty = collect none.

@@ -14,6 +14,7 @@ Conversion to per-pump flow rates (µL/min):
 
 from __future__ import annotations
 
+import re
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -23,6 +24,10 @@ from .config import PUMP_NAMES, REAGENT_PUMPS, FLUSH_PUMP
 
 class RecipeError(ValueError):
     """Raised when a recipe is out of bounds or breaches a hard safety cap."""
+
+
+class DuplicateRecipe(RecipeError):
+    """This recipe id is already queued, staged or running (audit RA3)."""
 
 
 @dataclass
@@ -63,6 +68,19 @@ class Recipe:
                 raise RecipeError(f"field {k} is not a number: {d[k]!r}")
         rid = str(d.get("recipe_id") or d.get("id") or "").strip() \
             or f"rcp_{time.strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+        # The id becomes a file name, a SPEC argument and a data-file postfix:
+        # letters, digits, _ and - only (audit RA2: "r1; umv samx 99" was a SPEC
+        # statement, "../../x" a path outside the feedback folder).
+        if not re.fullmatch(r"[A-Za-z0-9_\-]{1,64}", rid):
+            raise RecipeError(f"recipe_id {rid!r}: letters, digits, _ or - only, at most 64 "
+                              f"characters")
+        # ...and it must not contain a role word (sample, bkg, water, …): the
+        # pipeline would read its own frames as another role (audit RA5).
+        from src.loop_naming import ROLE_TAGS                    # noqa: PLC0415
+        bad = [t for t in rid.lower().replace("-", "_").split("_") if t in ROLE_TAGS]
+        if bad:
+            raise RecipeError(f"recipe_id {rid!r} contains the role word {bad[0]!r}: the "
+                              f"pipeline would read it as a {bad[0]} file. Rename it.")
         arm_mode = str(d.get("arm_mode", "") or "").strip().lower()
         if arm_mode and arm_mode not in ("temperature", "timed"):
             raise RecipeError(

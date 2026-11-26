@@ -41,6 +41,16 @@ def _spec_cfg_for(cfg: dict, backend: str) -> dict:
 
 
 
+
+_DIR_BAD = set(';\n\r"\'`$|&<>')
+
+
+def _dir_ok(p: str) -> bool:
+    """A save folder goes into SPEC commands (newfile …): no statement separators,
+    quotes or shell characters (audit RA2)."""
+    return not (set(str(p)) & _DIR_BAD)
+
+
 class CollectionMixin:
     def spec_lock_reason(self) -> str:
         """Why the data-collection settings cannot be changed right now, or ''.
@@ -134,6 +144,11 @@ class CollectionMixin:
             if bt:
                 self._spec_bkg_tag = bt.lower()
             if str(d.get("data_dir", "")).strip():
+                if not _dir_ok(d["data_dir"]):
+                    msg = ("data-collection settings NOT changed: the save folder may not "
+                           "contain ; \" ' ` $ | & < > or a line break")
+                    self._log(f"⚙ {msg}", "warn")
+                    return False, msg
                 self._spec_data_dir = str(d["data_dir"]).strip()
             msg = (f"exp {self._spec_exposure:g}s ×{self._spec_frames}, "
                    f"lead {self._spec_lead:g}s, tags {self._spec_sample_tag}/"
@@ -157,6 +172,10 @@ class CollectionMixin:
         overwrites whatever was there so data_dir follows the hub)."""
         with self._lock:
             p = str(path).strip()
+            if p and not _dir_ok(p):
+                self._log(f"⚠ save folder NOT changed: {p!r} contains a character SPEC would "
+                          f"read as a command", "warn")
+                return
             if p and p != self._spec_data_dir:
                 self._spec_data_dir = p
                 self._log(f"📁 SPEC data_dir → {p}", "info")
@@ -181,11 +200,70 @@ class CollectionMixin:
                 return False, "a collection is already in progress"
             role = "background" if str(role).lower().startswith("b") else "sample"
             rid = "manual_" + time.strftime("%Y%m%d_%H%M%S")
-        threading.Thread(target=self._fire_spec_collection,
-                         args=(rid, role, self.backend, self.beamline),
-                         daemon=True).start()
+        self._dispatch_shot(rid, role)
         self._log(f"📷 manual collect requested ({role}) — {rid}", "info")
         return True, rid
+
+    def _dispatch_shot(self, recipe_id: str, role: str) -> None:
+        """Start one X-ray shot in its own thread and COUNT it from this moment
+        (audit RC1/RX3): a run or flush never ends, and reagents never start,
+        while a shot is in flight. The count is raised here, at dispatch, not
+        when the thread gets round to collecting, so there is no gap."""
+        with self._shots_lock:
+            self._shots += 1
+        threading.Thread(target=self._run_shot,
+                         args=(recipe_id, role, self.backend, self.beamline),
+                         daemon=True).start()
+
+    def _run_shot(self, recipe_id: str, role: str, backend_at_dispatch: str, bl) -> None:
+        try:
+            # RX5: the instrument was switched between dispatch and now: the old
+            # driver is closed and must not be used (it would reconnect)
+            if bl is not self.beamline:
+                self._log(f"📷 {role} shot for {recipe_id} CANCELLED — the X-ray instrument "
+                          f"changed before it ran", "warn")
+                return
+            self._fire_spec_collection(recipe_id, role, backend_at_dispatch, bl)
+        finally:
+            with self._shots_lock:
+                self._shots = max(0, self._shots - 1)
+
+    def shots_in_flight(self) -> int:
+        return int(getattr(self, "_shots", 0))
+
+    def _shot_hold_limit(self) -> float:
+        """How long a phase may be held for a shot still running before we give up
+        and say so: the instrument's own timeout plus a margin."""
+        if getattr(self, "measure", "beamline") == "saxspoint":
+            sp = getattr(self.beamline, "sp", {}) or {}
+            tr = getattr(getattr(self.beamline, "transfer", None), "cfg", {}) or {}
+            return (float(sp.get("expected_measure_s", 300)) + float(sp.get("measure_margin_s", 120))
+                    + float(tr.get("arrive_timeout_s", 0) or 0) + float(tr.get("settle_s", 0) or 0) + 30.0)
+        return self._spec_exposure * self._spec_frames + 120.0
+
+    def _hold_for_shot(self, now: float, phase: str) -> bool:
+        """True = keep the current phase (the flow as it is) because a shot is
+        still being taken; False = go on (no shot, or it overran its limit)."""
+        if not self.shots_in_flight():
+            self._hold_since = 0.0
+            return False
+        if not self._hold_since:
+            self._hold_since = now
+            self._log(f"⏳ {phase} end held: the X-ray shot is still being taken; the "
+                      f"current flow continues until it finishes", "info")
+            return True
+        limit = self._shot_hold_limit()
+        if now - self._hold_since <= limit:
+            return True
+        if not self._shot_overran:
+            self._shot_overran = True
+            self._log(f"⚠ the X-ray shot overran the {phase} by more than {limit:.0f}s — "
+                      f"going on; this condition's data may be wrong", "error")
+            self._event("reactor.safety", {"check": "X-ray shot overran the " + phase,
+                                           "recipe_id": self.current.recipe_id if self.current else "",
+                                           "detail": f"held {now - self._hold_since:.0f}s",
+                                           "state": self.state})
+        return False
 
     def _fire_spec_collection(self, recipe_id: str, role: str,
                               backend_at_dispatch: str | None = None,

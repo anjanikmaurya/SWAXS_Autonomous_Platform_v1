@@ -57,7 +57,7 @@ def matches(name: str, postfix: str) -> bool:
     """Does a file name carry this postfix (and not a longer one)?"""
     if not postfix:
         return False
-    return re.search(re.escape(postfix) + r"(?=$|[._])", name) is not None
+    return re.search(r"(?:^|(?<=[_.\-]))" + re.escape(postfix) + r"(?=$|[._])", name) is not None
 
 
 def _has_suffix(name: str, suffixes) -> bool:
@@ -82,7 +82,8 @@ class LocalSource:
             for f in files:
                 p = Path(root) / f
                 try:
-                    out.append((str(p), f, p.stat().st_size))
+                    st = p.stat()
+                    out.append((str(p), f, st.st_size, st.st_mtime))
                 except OSError:
                     pass
         return out
@@ -124,7 +125,7 @@ class SftpSource:
                 if a.st_mode is not None and _stat.S_ISDIR(a.st_mode):
                     stack.append(rp)
                 else:
-                    out.append((rp, a.filename, int(a.st_size or 0)))
+                    out.append((rp, a.filename, int(a.st_size or 0), float(a.st_mtime or 0)))
         return out
 
     def fetch(self, ident: str, local_tmp: Path) -> None:
@@ -160,7 +161,9 @@ class DataTransfer:
         self.source = source or (LocalSource(self.cfg["source_dir"]) if mode == "local"
                                  else SftpSource(self.cfg))
         self.mode, self._clock, self._sleep = mode, clock, sleep
-        self.copied: list[str] = []
+        from collections import deque                              # noqa: PLC0415
+        self.copied = deque(maxlen=500)          # bounded over a days-long campaign (RX7)
+        self._baseline: dict | None = None
 
     def set_dest(self, dest: str | Path) -> None:
         """Follow the project folder. The same rule as at construction: never
@@ -183,16 +186,34 @@ class DataTransfer:
         except Exception as exc:                              # noqa: BLE001
             return False, f"{self.source.describe()}: {exc}"
 
+    def snapshot(self) -> None:
+        """Remember every file (and its size and time) BEFORE a shot, so only a
+        file that is new or changed afterwards can be taken as its data (RX2)."""
+        try:
+            self._baseline = {f[0]: (f[2], f[3]) for f in self.source.list()}
+        except Exception:                                         # noqa: BLE001
+            self._baseline = None
+
     def _copy(self, ident: str, name: str, size: int) -> Path:
         self.dest.mkdir(parents=True, exist_ok=True)
         out = self.dest / name
-        if out.exists() and out.stat().st_size == size:
-            return out                                    # already here
-        tmp = out.with_name(out.name + ".part")
+        tmp = self.dest / (name + ".part")
         try:
             self.source.fetch(ident, tmp)
             if tmp.stat().st_size != size:
                 raise TransferError(f"{name}: copied {tmp.stat().st_size} bytes, expected {size}")
+            if out.exists():
+                import filecmp                                     # noqa: PLC0415
+                if filecmp.cmp(tmp, out, shallow=False):
+                    tmp.unlink(missing_ok=True)                    # the very same data: nothing to do
+                    return out
+                # same name, different data: keep the earlier file, never overwrite
+                # it, and never assume name + size means the same data (RX2)
+                stem, dot, ext = name.partition(".")
+                n = 2
+                while (self.dest / f"{stem}__{n}{dot}{ext}").exists():
+                    n += 1
+                out = self.dest / f"{stem}__{n}{dot}{ext}"
             tmp.replace(out)                              # atomic: never half a file
         except Exception:
             tmp.unlink(missing_ok=True)
@@ -210,8 +231,10 @@ class DataTransfer:
         while True:
             now = self._clock()
             try:
-                files = [f for f in self.source.list()
-                         if matches(f[1], postfix) and _has_suffix(f[1], self.cfg["suffixes"])]
+                base = self._baseline or {}
+                files = [f[:3] for f in self.source.list()
+                         if matches(f[1], postfix) and _has_suffix(f[1], self.cfg["suffixes"])
+                         and base.get(f[0]) != (f[2], f[3])]        # new or changed since the shot
             except Exception as exc:                              # noqa: BLE001
                 raise TransferError(f"cannot list {self.source.describe()}: {exc}") from exc
             stable = []
@@ -222,6 +245,11 @@ class DataTransfer:
                 elif size > 0 and now - prev[1] >= settle:
                     stable.append((ident, name, size))
             if files and len(stable) == len(files):
+                names = [n for _i, n, _s in stable]
+                if len(set(names)) != len(names):
+                    raise TransferError(f"two new files are both named {names} for {postfix!r}: "
+                                        f"refusing to guess which is the measurement")
+                self._baseline = None
                 return [self._copy(i, n, s) for i, n, s in stable]
             if now >= deadline:
                 what = (f"{len(files)} file(s) still changing" if files else "no file")

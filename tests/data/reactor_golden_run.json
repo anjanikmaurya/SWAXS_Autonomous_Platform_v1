@@ -87,9 +87,17 @@
  "estop": {
   "events": [
    "reactor.run_start",
+   "reactor.run_abandoned",
    "reactor.estop"
   ],
-  "history": [],
+  "history": [
+   {
+    "backend": "mock",
+    "reason": "emergency stop",
+    "recipe_id": "g#",
+    "status": "estopped"
+   }
+  ],
   "logs": [
    [
     "info",
@@ -114,6 +122,10 @@
    [
     "warn",
     "   \ud83d\udcf7 #D collection DISABLED (spec.enabled = false) \u2014 no data will be written this run"
+   ],
+   [
+    "warn",
+    "\u23f9 g# closed as E-STOPPED \u2014 not run to the end; its condition file is retired NOT RUN"
    ],
    [
     "error",

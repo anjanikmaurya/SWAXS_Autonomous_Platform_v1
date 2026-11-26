@@ -384,12 +384,22 @@ class SaxspointDriver(BeamlineDriver):
         except OSError:
             pass
 
-    def _recv_until(self, values: tuple, timeout: float) -> dict:
+    def _recv_until(self, values: tuple, timeout: float, postfix: str | None = None) -> dict:
+        """The first message with one of ``values`` (and, for a measurement, the
+        postfix we sent: an earlier shot's late answer must never close this one,
+        audit RX1). Answers for another postfix are dropped and logged."""
         deadline = time.time() + timeout
         while True:
-            for i, m in enumerate(self._inbox):
+            for i, m in enumerate(list(self._inbox)):
                 if m.get("Value") in values:
-                    return self._inbox.pop(i)
+                    if postfix is not None and m.get("Value") in TERMINAL \
+                            and str(m.get("NexusFilePostfix", "")) != postfix:
+                        self._inbox.remove(m)
+                        log.warning("SAXSdrive: ignored a late %r for %r while waiting for %r",
+                                    m.get("Value"), m.get("NexusFilePostfix"), postfix)
+                        continue
+                    self._inbox.remove(m)
+                    return m
             left = deadline - time.time()
             if left <= 0:
                 raise SaxspointTimeout(f"no {'/'.join(values)} from SAXSdrive within {timeout:g}s")
@@ -504,8 +514,11 @@ class SaxspointDriver(BeamlineDriver):
         self._busy = True
         try:
             self._connect()
+            self._inbox = [m for m in self._inbox if m.get("Value") not in TERMINAL]
+            if self.transfer is not None:
+                self.transfer.snapshot()          # files that exist BEFORE this shot (RX2)
             self._send("start", postfix)
-            msg = self._recv_until(TERMINAL, wait)
+            msg = self._recv_until(TERMINAL, wait, postfix=postfix)
         except SaxspointError:
             self._drop()
             raise
