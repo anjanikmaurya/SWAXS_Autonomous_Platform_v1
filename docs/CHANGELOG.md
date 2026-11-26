@@ -7,6 +7,14 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## November 2026
 
+### Instrument change keeps a valid queue
+
+- Switching the X-ray instrument or heater no longer needs an empty queue: every
+  queued condition is re-checked with the checks a new one gets (SAXSpoint file
+  postfix, heated recipes need a heater). If one fails, nothing changes and the
+  queue stays as it was. Switching to the SAXSpoint with conditions queued picks
+  the separate heater (the SAXSpoint cannot heat through SAXSdrive).
+
 ### Synthesis app deep audit: 35 fixes
 
 - Data: a run or flush is held (flow unchanged) while its X-ray shot is still

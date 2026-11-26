@@ -68,7 +68,8 @@ Switching the toggle does **not** re-read `reactor/config.yml`. After editing th
 file, restart the app.
 
 **X-ray instrument and heater** are two more choices, on **Instruments → 1 ·
-Setup**, changed only when idle, with an empty queue and autonomous mode off:
+Setup**, changed only when idle and with autonomous mode off; queued conditions are
+re-checked for the new setup and the change is refused if one cannot run there:
 
 | Choice | Options (config value) | Notes |
 |---|---|---|

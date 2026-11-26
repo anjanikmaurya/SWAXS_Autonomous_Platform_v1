@@ -369,8 +369,8 @@ select{background:var(--surface2);border:1px solid var(--border-strong);border-r
               <button type="button" class="hpick" data-h="none" onclick="pickHeater('none')"><b>None</b><span>room temperature only: heated recipes are refused</span></button>
             </div>
             <div class="instr-msg" id="instrMsg"></div>
-            <div class="muted" style="margin-top:6px">Change any of these only when the reactor is idle, the queue is empty and
-              autonomous mode is off. A change clears the checks below. Every run record keeps the mode, instrument and heater.</div>
+            <div class="muted" style="margin-top:6px">Change any of these only when the reactor is idle and autonomous mode is off.
+              Queued conditions are re-checked for the new setup (a change that one of them cannot run on is refused). A change clears the checks below. Every run record keeps the mode, instrument and heater.</div>
           </div>
 
           <div class="card" id="step2Card">
@@ -1203,10 +1203,15 @@ function renderInstr(st){
 }
 async function pickInstr(m){
   if(!_ins||m===_ins.measure) return;
-  if(!confirm('Switch the X-ray instrument to '+_INAME[m]+'?\n\n'+_INAME[_ins.measure]+' is disconnected first. Only when idle, with an empty queue and autonomous mode off.')) return;
-  const h=(m==='saxspoint'&&_ins.heater==='instrument')?'none':_ins.heater;
+  // The SAXSpoint cannot heat through SAXSdrive: with queued conditions keep a
+  // heater (separate controller), with none queued fall back to None.
+  const nq=((window._lastSt||{}).queue||[]).length;
+  const h=(m==='saxspoint'&&_ins.heater==='instrument')?(nq?'separate':'none'):_ins.heater;
+  if(!confirm('Switch the X-ray instrument to '+_INAME[m]+'?\n\n'+_INAME[_ins.measure]+' is disconnected first. Only when idle and autonomous mode is off.'
+     +(h!==_ins.heater?'\nHeater becomes: '+_HNAME[h]+'.':'')
+     +(nq?'\n'+nq+' queued condition(s) are re-checked for the new setup; if one cannot run there, nothing changes.':''))) return;
   const r=await api('/api/instruments',{measure:m,heater:h});
-  $('instrMsg').textContent = r&&r.ok ? (_INAME[m]+' chosen.'+(h!==_ins.heater?' Heater set to None: choose a separate controller for heated runs.':'')+' Check it in step 3.') : ('✗ '+((r&&r.error)||'refused'));
+  $('instrMsg').textContent = r&&r.ok ? (_INAME[m]+' chosen.'+(h!==_ins.heater?(h==='none'?' Heater set to None: choose a separate controller for heated runs.':' Heater set to Separate controller: test it in step 4.'):'')+' Check it in step 3.') : ('✗ '+((r&&r.error)||'refused'));
   window._spInit=false; if(r&&r.ok){ window._chkResults=null; }
 }
 async function pickHeater(h){

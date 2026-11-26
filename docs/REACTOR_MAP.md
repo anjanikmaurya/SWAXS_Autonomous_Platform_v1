@@ -21,7 +21,7 @@ across edits) — search the file for the name.
 | Sample/background shot fires at wrong time | `controller._tick_once` (uses `spec_lead`, `_spec_fired`/`_bkg_fired`); `config.yml spec.background_when`; `sequence._enter_flush` (`_flush_kind`, `_bkg_recipe_id`: empty = no background collected) |
 | Run or flush "end held" in the log | `collection._hold_for_shot` (a shot is in flight, `shots_in_flight`; bounded by `_shot_hold_limit`, then `shot_overran` in the run record) |
 | Start refused / "Before Start: …" in the summary | `controller.readiness` (separate heater untested, heater None with temperature arming, SAXSpoint ping / fault / data folder / lead); checked in `start`, `set_auto_run`, `sequence._begin_next` |
-| Instrument or heater change refused | `controller.set_instruments` (idle, empty queue, autonomous off), `instruments.check_pair` (SAXSpoint + SPEC heater is not allowed) |
+| Instrument or heater change refused | `controller.set_instruments` (idle, autonomous off, every queued condition passes the new setup), `instruments.check_pair` (SAXSpoint + SPEC heater is not allowed) |
 | SAXSpoint ping / trigger / stop | `src/beamline/saxspoint.py` `SaxspointDriver` (`ping`, `_do_collect`, `stop_experiment`, `_recv_until`); `controller.saxspoint_ping` / `saxspoint_stop` |
 | SAXSpoint file not copied, or the wrong one | `src/beamline/saxspoint_transfer.py` `DataTransfer` (`snapshot`, `wait_for`, `matches`); `config.yml saxspoint.transfer` |
 | SAXSpoint failure paused autonomous mode | `collection._fire_spec_collection` (sets `_sp_fault`, raises `reactor.safety`); cleared by a successful Ping |

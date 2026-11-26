@@ -73,7 +73,7 @@ conditions this app runs.
    operator procedure: `docs/AUTONOMOUS_RUN_STEPS.md` §3):
    - **1 · Setup**: the mode (Simulation | Hardware, the same switch as the top
      bar), the X-ray instrument (Beamline 1-5 or SAXSpoint 700) and the heater
-     (through SPEC, separate controller, None). Idle, empty queue, autonomous off.
+     (through SPEC, separate controller, None). Idle, autonomous off; queued conditions are re-checked for the new setup.
    - **2 · Pumps**: **Tare** (Hardware only: pressure with the air disconnected,
      flow with no flow) and **Limits and calibration (µL/min)**: Min, Max and
      **Cal ×** per pump, then **Apply limits** (saved to `reactor_limits.json`).
@@ -162,8 +162,9 @@ blank.
 
 ### X-ray instrument and heater (Nov 2026)
 
-Two independent choices on **Instruments → 1 · Setup**, changed only when idle,
-with an empty queue and autonomous mode off (a change cools the old heater first
+Two independent choices on **Instruments → 1 · Setup**, changed only when idle
+and autonomous mode off; queued conditions must pass the new setup's checks
+(heated ones need a heater), else nothing changes (a change cools the old heater first
 and clears the checks); every run record keeps `instrument` and `heater`. The **Simulation | Hardware** switch still makes
 everything real or simulated at once.
 
@@ -358,7 +359,7 @@ fallback.
 | `POST /api/collect_now`, `/api/tare` | Test acquisition, tare pumps |
 | `POST /api/backend` | `{"backend": "mock"}` (Simulation) or `"real"` (Hardware) |
 | `GET /api/checks`, `POST /api/checks/run` | Read-only hardware checklist |
-| `GET/POST /api/instruments` | X-ray instrument, heater, SAXSpoint settings (idle, empty queue, autonomous off) |
+| `GET/POST /api/instruments` | X-ray instrument, heater, SAXSpoint settings (idle, autonomous off; the queue is re-checked) |
 | `POST /api/instruments/test_heater` | Read-only heater test |
 | `POST /api/saxspoint/ping`, `/api/saxspoint/stop`, `/api/saxspoint/transfer_test` | SAXSdrive ping, send stop (asks first), list the data folder |
 | `POST /api/shutdown` | Make safe before exit (local only, called by the hub) |

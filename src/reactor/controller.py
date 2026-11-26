@@ -248,6 +248,26 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
         self._thread.start()
 
     # ── intake ────────────────────────────────────────────────────────────────
+    def _setup_refusal(self, recipe, measure: str, heater_mode: str) -> str | None:
+        """Why this recipe cannot run on this instrument and heater, or None.
+
+        The same checks for a new recipe (submit) and for every queued one when
+        the instrument or heater changes (set_instruments)."""
+        if measure == "saxspoint":
+            # the postfix SAXSdrive appends to the file names: refuse a name it
+            # cannot take NOW, not mid-run when the shot fires
+            from src.beamline.saxspoint import POSTFIX_RE        # noqa: PLC0415
+            for tag in (self._spec_sample_tag, self._spec_bkg_tag):
+                pf = f"{recipe.recipe_id}_{tag}"
+                if not POSTFIX_RE.match(pf):
+                    return (f"{recipe.recipe_id}: the SAXSpoint file postfix {pf!r} must be "
+                            f"letters, digits, _ or -, at most 64 characters")
+        if heater_mode == "none" and float(recipe.T_reac) > self.room_max_c:
+            return (f"{recipe.recipe_id}: T_reac {recipe.T_reac:g} °C needs a heater, and the "
+                    f"heater is set to None (room temperature only, ≤ {self.room_max_c:g} °C). "
+                    f"Choose a heater in the Instruments tab.")
+        return None
+
     def submit(self, data: dict, source: str = "api") -> dict:
         """Validate + convert a recipe and enqueue it.  Raises RecipeError on a
         bad/unsafe recipe (nothing is sent to hardware).  Auto-starts only if the
@@ -265,20 +285,9 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
                 live.append(self.current.recipe_id)
             if recipe.recipe_id in live:
                 raise DuplicateRecipe(f"{recipe.recipe_id} is already queued, staged or running")
-        if self.measure == "saxspoint":
-            # the postfix SAXSdrive appends to the file names: refuse a name it
-            # cannot take NOW, not mid-run when the shot fires
-            from src.beamline.saxspoint import POSTFIX_RE        # noqa: PLC0415
-            for tag in (self._spec_sample_tag, self._spec_bkg_tag):
-                pf = f"{recipe.recipe_id}_{tag}"
-                if not POSTFIX_RE.match(pf):
-                    raise RecipeError(f"{recipe.recipe_id}: the SAXSpoint file postfix {pf!r} must be "
-                                      f"letters, digits, _ or -, at most 64 characters")
-        if self.heater_mode == "none" and float(recipe.T_reac) > self.room_max_c:
-            raise RecipeError(
-                f"{recipe.recipe_id}: T_reac {recipe.T_reac:g} °C needs a heater, and the "
-                f"heater is set to None (room temperature only, ≤ {self.room_max_c:g} °C). "
-                f"Choose a heater in the Instruments tab.")
+        why = self._setup_refusal(recipe, self.measure, self.heater_mode)
+        if why:
+            raise RecipeError(why)
         with self._lock:
             self.queue.append((recipe, setpoints))
             self._log(f"📥 queued {recipe.recipe_id} "
@@ -854,9 +863,11 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
                         saxspoint: dict | None = None) -> tuple[bool, str]:
         """Change the X-ray instrument, the heater, or the SAXSpoint settings.
 
-        Only when nothing is running, the queue is empty and autonomous mode is
-        off: a condition must be measured and heated by what it was queued for.
-        Builds the new links first and swaps only if that worked."""
+        Only when nothing is running and autonomous mode is off. Queued
+        conditions are re-checked for the new instrument and heater (the checks
+        submit() applies); one that fails refuses the change, so a condition is
+        never measured or heated by something it was not checked for. Builds the
+        new links first and swaps only if that worked."""
         with self._lock:
             m = str(measure or self.measure).strip().lower()
             h = str(heater or self.heater_mode).strip().lower()
@@ -872,9 +883,20 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
                 return True, "unchanged"
             if self.state not in ("idle", "ready", "estop"):
                 return False, f"can't change instruments while {self.state}: stop the run first"
-            if self.queue or self._pending is not None:
-                return False, ("the queue must be empty: every queued condition was accepted "
-                               "for the current instrument and heater. Clear the queue first.")
+            if self._pending is not None:
+                return False, ("a condition is staged behind its blank: wait for it to start, "
+                               "or clear the queue")
+            # Queued conditions stay queued if they pass the same checks a new
+            # condition would get on the new instrument and heater; otherwise the
+            # change is refused and the queue is left exactly as it was.
+            bad = [w for w in (self._setup_refusal(r, m, h) for r, _ in self.queue) if w]
+            if bad:
+                more = f" (and {len(bad) - 3} more)" if len(bad) > 3 else ""
+                return False, ("not changed: queued condition(s) cannot run on "
+                               f"{_ins.MEASURE_NAMES.get(m, m)} with heater {_ins.HEATER_NAMES.get(h, h)}: "
+                               + "; ".join(bad[:3]) + more
+                               + ". Choose another heater, or clear the queue.")
+            n_kept = len(self.queue)
             if self.auto_run:
                 return False, "autonomous mode is on: turn it off first"
             try:
@@ -913,6 +935,8 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
             self._log(f"⚙ instruments: {_ins.MEASURE_NAMES[m]} ({mode}) · heater "
                       f"{_ins.HEATER_NAMES[h]}. Run the checks in Instruments before a run.",
                       "warn" if self.backend == "real" else "info")
+            if n_kept:
+                self._log(f"📋 {n_kept} queued condition(s) re-checked for the new setup and kept", "info")
             self._event("reactor.instrument", {"measure": m, "heater": h, "backend": self.backend})
             return True, f"{m} / {h}"
 

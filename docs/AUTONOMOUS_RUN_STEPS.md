@@ -71,8 +71,8 @@ None in §3.
 1. **1 · Setup**: **Mode** Simulation | Hardware (the same switch as the top bar;
    Hardware asks first), the **X-ray instrument** (**Beamline 1-5** or **SAXSpoint
    700**) and the **Heater** (**Through the beamline (SPEC)**, **Separate
-   controller** or **None**). Changeable only when idle, with an empty queue and
-   autonomous mode off; a change clears the checks. Hardware refuses a separate
+   controller** or **None**). Changeable only when idle and with
+   autonomous mode off; queued conditions are re-checked for the new setup; a change clears the checks. Hardware refuses a separate
    heater until its driver exists.
 2. **2 · Pumps**: **Tare** per pump (**Pressure** with the air disconnected,
    **Flow** with no flow through the sensor, or **Both**; Hardware, idle only), then

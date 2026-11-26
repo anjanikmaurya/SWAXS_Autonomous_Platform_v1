@@ -90,12 +90,13 @@ def test_sim_heater_refuses_above_its_limit_and_has_no_real_driver_yet():
 
 
 # ── changing instruments ─────────────────────────────────────────────────────
-def test_switch_is_refused_while_anything_is_queued_or_autonomous(tmp_path):
+def test_switch_is_refused_when_a_queued_condition_cannot_run_or_autonomous(tmp_path):
     c = _ctl(tmp_path)
     try:
-        c.submit(RECIPE)
+        c.submit(RECIPE)                       # 240 °C: needs a heater
         ok, why = c.set_instruments("saxspoint", "none")
-        assert not ok and "queue must be empty" in why
+        assert not ok and "cannot run" in why and "needs a heater" in why
+        assert c.measure == "beamline" and len(c.queue) == 1   # nothing changed
         c.clear_queue()
         c.set_auto_run(True)
         ok, why = c.set_instruments("saxspoint", "none")
@@ -327,3 +328,27 @@ def test_restart_restores_the_instrument_and_never_resumes_into_another_backend(
         assert "DIFFERENT setup" in logs and "backend: real → mock" in logs
     finally:
         b._ctrl.shutdown()
+
+
+def test_switch_keeps_queued_conditions_that_pass_the_new_setup(tmp_path):
+    c = _ctl(tmp_path)
+    try:
+        c.submit(RECIPE)
+        ok, why = c.set_instruments("saxspoint", "separate")
+        assert ok, why
+        assert c.measure == "saxspoint" and c.heater_mode == "separate"
+        assert [r.recipe_id for r, _ in c.queue] == [c.queue[0][0].recipe_id]
+        assert len(c.queue) == 1
+    finally:
+        c.shutdown()
+
+
+def test_switch_is_refused_when_a_queued_id_is_too_long_for_the_saxspoint(tmp_path):
+    c = _ctl(tmp_path)
+    try:
+        c.submit({**RECIPE, "recipe_id": "R" * 60})   # fine on the beamline
+        ok, why = c.set_instruments("saxspoint", "separate")
+        assert not ok and "postfix" in why
+        assert c.measure == "beamline" and len(c.queue) == 1
+    finally:
+        c.shutdown()
