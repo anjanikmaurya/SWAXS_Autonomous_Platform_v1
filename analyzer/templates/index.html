@@ -568,10 +568,12 @@ details.more>.more-b{margin-top:8px}
 
       <div class="btn-row" style="margin-top:8px">
         <button class="btn btn-accent" id="c_start" onclick="startCampaign()"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-start"/></svg> <span id="c_start_lbl">Start campaign</span></button>
+        <button class="btn btn-ghost" id="c_pause" onclick="pauseCampaign()" disabled title="No new conditions are written; the ones already queued still run and their results are recorded">Pause</button>
+        <button class="btn btn-ghost danger" id="c_abort" onclick="abortCampaign()" disabled title="End the campaign and withdraw the queued conditions (NOT RUN); the running one finishes"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-stop"/></svg> Abort</button>
         <span class="live-only"><button class="btn btn-ghost" id="c_continue" onclick="continueCampaign()" style="display:none"></button>
         <span class="hint" id="c_continue_hint"></span></span>
       </div>
-      <div class="sub" id="c_lock_hint" style="display:none;margin-top:4px"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-lock"/></svg> Campaign running. Goal, spec, methods and starting recipes are locked until it finishes or you Abort (Report tab).</div>
+      <div class="sub" id="c_lock_hint" style="display:none;margin-top:4px"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-lock"/></svg> Campaign running. Goal, spec, methods and starting recipes are locked until it finishes or you Abort (below). Pause stops new conditions; the queued ones still run.</div>
     </div>
     </div><!-- /setup-main -->
 
@@ -690,10 +692,7 @@ details.more>.more-b{margin-top:8px}
   <section class="page" id="page-report">
     <div class="card" id="campStrip">
       <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-gauge"/></svg> Campaign
-        <span class="hd-right">
-          <button class="btn btn-ghost btn-sm" id="c_pause" onclick="pauseCampaign()" disabled title="Stop issuing new recipes; anything already queued still runs">Pause</button>
-          <button class="btn btn-ghost btn-sm danger" id="c_abort" onclick="abortCampaign()" disabled><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-stop"/></svg> Abort</button>
-        </span></div>
+</div>
       <div class="sub" id="r_status">No campaign running.</div>
     </div>
     <div class="card" id="decCard" style="display:none">
@@ -1863,7 +1862,7 @@ async function startCampaign(){
    converges in-silico for testing. */
 
 async function abortCampaign(){
-  if(!confirm('Abort the campaign? The reactor keeps whatever recipe it is running.')) return;
+  if(!confirm('Abort the campaign?\n\nThe queued conditions are withdrawn (moved to Conditions/done/ as NOT RUN). The condition the reactor is running finishes and flushes.')) return;
   await api('/api/campaign/abort',{});
 }
 function renderDecisions(c){

@@ -211,6 +211,10 @@ campaign** is a new Target Run.
   flushes, then the reactor waits with the queue kept. This is when beamline
   settings (exposure, frames, trigger before end) can be changed; they apply when
   you turn it back on.
+- **No more new conditions:** **Pause** in the Analyser (Setup tab, next to
+  Start). The queued conditions still run and their results are recorded, so the
+  reactor queue runs empty (e.g. before switching the X-ray instrument). **Abort**
+  there ends the campaign and withdraws the queued conditions (NOT RUN).
 - **End the current run early:** **Stop → flush**.
 - **Stop / EMERGENCY STOP** act on the pumps only and never interrupt an X-ray
   collection in progress. An E-stop also turns **Run autonomously** off: after

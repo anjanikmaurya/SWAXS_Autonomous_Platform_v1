@@ -7,6 +7,12 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## November 2026
 
+### Analyser: Pause and Abort next to Start
+
+- **Pause** / **Resume** and **Abort** moved from the Report tab to the Setup tab,
+  next to **Start campaign**. The Abort confirmation now says the queued
+  conditions are withdrawn (NOT RUN).
+
 ### Instrument change keeps a valid queue
 
 - Switching the X-ray instrument or heater no longer needs an empty queue: every

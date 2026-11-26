@@ -352,9 +352,10 @@ header link to their page (**Details in the Guide →**).
   **Apply** / **Reject**, and **Undo range**.
 - **Did the knowledge help?**: the last replay of the campaign's knowledge base
   (below), and **Run test**.
-- **Campaign**: status, **Pause** / **Resume** (paused: no new recipe is issued;
-  anything already queued still runs and its result is still recorded) and
-  **Abort** (asks first; the reactor finishes the recipe it is running).
+- **Campaign**: status. (**Pause** / **Resume** and **Abort** are on the Setup tab,
+  next to Start: paused, no new condition is written and the queued ones still
+  run with their results recorded; Abort asks first, withdraws the queued
+  conditions as NOT RUN and the reactor finishes the one it is running.)
 - **Parameter space & convergence**: views **Surrogate** (slice through the GP;
   choose x, y and "Through best recipe" or "Through box centre"),
   **Convergence**, **Trajectory**, **Level set**, **Pareto**. Read-only: viewing
