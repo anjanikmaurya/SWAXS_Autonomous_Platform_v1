@@ -18,6 +18,19 @@ Safety, whatever the controller:
     allowed" value;
   * the controller's own high-limit alarm, set on the device, is the layer
     that works even when the PC does not; the driver never changes it.
+
+PLACEHOLDER for future development: adding the real driver
+  1. Put the model, connection and protocol manual in manuals/Heater_controller/.
+  2. Write a class here with the same link as SimHeater (set_temperature,
+     read_state, is_collecting, collect_overrun_s, collect_expected_s, close,
+     describe), keeping the two safety rules above; reads must report a real,
+     fresh value or raise (never a default).
+  3. In make_heater(), return it for backend "real" when heater.driver names it
+     (reactor/config.yml); every other driver name keeps refusing.
+  4. List every command it sends, as docs/SAXSPOINT_COMMANDS.md does for the
+     SAXSpoint, and test it against SimHeater's tests (tests/test_reactor_instruments.py).
+Nothing else needs to change: the Instruments tab, Test the heater, readiness
+and the Live plots temperature line already work through this link.
 """
 from __future__ import annotations
 
