@@ -271,3 +271,133 @@ def test_changing_the_heater_cools_the_old_one_and_estop_stays(tmp_path, monkeyp
         assert c.state == "estop", "the E-stop latch survives a backend switch"
     finally:
         c.shutdown()
+
+
+# ── RA5: an anonymous signal never ends a campaign run ──────────────────────
+def test_a_signal_without_recipe_id_does_not_end_a_campaign_run(tmp_path):
+    c = _ctl(tmp_path)
+    try:
+        c._spec_enabled = False
+        c.set_run_settings({"arm_mode": "timed", "arm_wait_s": 0, "run_duration": 60})
+        c.submit({**RECIPE, "recipe_id": "r100"}, source="folder:r100.txt")
+        assert c.start() and _wait(lambda: c.state == "running", 5)
+        c.signal_measurement_complete("glassy_carbon_Average.dat", recipe_id="")
+        time.sleep(0.4)
+        assert c.state == "running"
+        c.signal_measurement_complete("r100_sample_Average.dat", recipe_id="r100")
+        assert _wait(lambda: c.state != "running", 5)
+    finally:
+        c.shutdown()
+
+
+# ── RA6: the lead is a finite number ≥ 0 ────────────────────────────────────
+@pytest.mark.parametrize("v", ["nan", "inf", "-1", "abc"])
+def test_bad_trigger_lead_is_refused(tmp_path, v):
+    c = _ctl(tmp_path)
+    try:
+        before = c._spec_lead
+        ok, _ = c.set_spec_settings({"spec_lead_s": v})
+        assert not ok and c._spec_lead == before
+    finally:
+        c.shutdown()
+
+
+# ── RA7 / RA8 / RA9 / RA10: the app layer ───────────────────────────────────
+def test_app_layer_project_switch_shutdown_run_settings_bodies(tmp_path, monkeypatch):
+    a, b = tmp_path / "A", tmp_path / "B"
+    a.mkdir(); b.mkdir()
+    m = _app(a, monkeypatch, "app")
+    try:
+        cl = m.app.test_client()
+        # RA10: a body that is not an object is a 400, not a 500
+        for path in ("/api/set_project", "/api/auto_run", "/api/pumps", "/api/tare", "/api/run_settings"):
+            assert cl.post(path, data="null", content_type="application/json").status_code == 400, path
+        # RA9: refused run settings are reported and not saved
+        r = cl.post("/api/run_settings", json={"run_duration": -5, "flush_rate": "abc", "arm_wait_s": 3})
+        assert r.status_code == 400 and set(r.get_json()["refused"]) == {"run_duration", "flush_rate"}
+        # RA7: the new project starts from the config defaults, not A's limits
+        pump = next(iter(m._ctrl.pump_limits()))
+        cl.post("/api/pumps", json={"limits": {pump: {"sensor_min": 1, "max_flow": 33}}})
+        assert cl.post("/api/set_project", json={"path": str(b)}).status_code == 200
+        assert m._ctrl.pump_limits()[pump]["max_flow"] != 33
+        # RA8: after shutdown nothing can start
+        assert cl.post("/api/shutdown").status_code in (200, 403)
+        m._shutdown_done.set()
+        assert cl.post("/api/start").status_code == 503
+    finally:
+        m._ctrl.shutdown()
+
+
+# ── RC4: an unchanged setpoint is not sent again ────────────────────────────
+def test_an_unchanged_setpoint_is_not_sent_again(tmp_path):
+    c = _ctl(tmp_path)
+    try:
+        assert c.set_instruments(heater="separate")[0]
+        c.temp.set_temperature(240)
+        c.temp.set_temperature(240)
+        assert c.temp.heater.commands == [240.0]
+    finally:
+        c.shutdown()
+
+
+# ── RC5: a hot reactor during an E-stop is reported ─────────────────────────
+def test_temperature_is_watched_during_an_estop(tmp_path):
+    c = _ctl(tmp_path)
+    try:
+        c.estop()
+        c.temp.current = c.T_max + 10
+        with c._lock:
+            c._safety_check()
+        assert any(t == "reactor.safety" and d.get("check") == "temperature during E-stop"
+                   for t, d in c.events)
+        assert c.state == "estop"
+    finally:
+        c.shutdown()
+
+
+# ── RC6: a ping during a settings change does not mark the new link ok ──────
+def test_a_shot_before_the_fault_does_not_clear_it(tmp_path):
+    c = _ctl(tmp_path)
+    try:
+        assert c.set_instruments("saxspoint", "none")[0]
+        assert c.saxspoint_ping()[0]
+        c._sp_fault, c._sp_fault_at = "stop was sent", time.time() + 100   # raised "after" any shot
+        c._fire_spec_collection("Run1_r001", "sample", c.backend, c.beamline)
+        assert c._sp_fault == "stop was sent"
+    finally:
+        c.shutdown()
+
+
+# ── RX4: a SPEC wait that times out is a failure ────────────────────────────
+def test_a_spec_wait_timeout_fails_the_collection(tmp_path):
+    from src.beamline.driver import SpecBeamline
+    pytest.importorskip("requests")
+    bl = SpecBeamline({"macro_file": "", "collect_mode": "named", "newfile_cmd": "newfile {path}",
+                       "collect_cmd": "ct {exposure}"})
+    sent = []
+    bl._cmd = lambda c: sent.append(c)
+    bl._sis = lambda *a, **k: None
+    bl._do_take_control = lambda: None
+    bl._do_is_busy = lambda: True
+    bl._wait = lambda timeout=600.0: False
+    with pytest.raises(RuntimeError, match="still busy"):
+        bl._do_collect(path="/d/x", exposure=1, frames=1)
+
+
+# ── RX6: ping never waits for a measurement ─────────────────────────────────
+def test_ping_does_not_block_while_a_measurement_holds_the_link(tmp_path):
+    import threading
+    sim = SaxsdriveSim(measure_s=2.0)
+    sim.operator_start_experiment()
+    try:
+        d = SaxspointDriver({"saxspoint": {"host": "127.0.0.1", "port": sim.port,
+                                           "expected_measure_s": 3, "measure_margin_s": 3}})
+        t = threading.Thread(target=lambda: d.collect(postfix="P_sample"))
+        t.start()
+        time.sleep(0.4)
+        t0 = time.time()
+        assert d.ping(busy_ok=True) is None and time.time() - t0 < 1.0
+        t.join(6)
+        d.close()
+    finally:
+        sim.close()

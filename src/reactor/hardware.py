@@ -796,16 +796,26 @@ class TempController:
         The target is still recorded either way (the UI and the arming gate
         need it), but the failure is now said out loud and reported to the
         caller."""
-        with self._lock:
-            self.target = float(T)
-            self._in_band_since = None
         link = self._tlink
+        with self._lock:
+            same = (getattr(self, "_commanded", None) is not None and link is not None
+                    and abs(self._commanded - float(T)) < 1e-9
+                    and abs(self.target - float(T)) < 1e-9)
+            self.target = float(T)
+            if not same:
+                self._in_band_since = None
+        if same:
+            # already commanded: do not wait on a link that may be busy with a
+            # 2D collection while the control loop holds its lock (audit RC4)
+            return True
         if link is None or not self.command:
             return True
         try:
             link.set_temperature(T)               # ⟵ real ramp command
+            self._commanded = float(T)
             return True
         except Exception as exc:
+            self._commanded = None
             where = ("the separate heater controller" if self.heater is not None
                      else "SPEC/bServer and spec.set_temp_cmd")
             self._log(f"🛑 TEMPERATURE COMMAND FAILED — could not set "

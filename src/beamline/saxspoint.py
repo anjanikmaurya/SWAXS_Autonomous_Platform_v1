@@ -99,6 +99,10 @@ class JsonStream:
 
     def feed(self, data: bytes) -> list[dict]:
         self._buf += data.decode("ascii", errors="replace")
+        if "{" not in self._buf:
+            self._buf = ""                         # nothing that could become a message (RX7)
+        elif len(self._buf) > 1_000_000:
+            self._buf = self._buf[self._buf.rfind("{"):]
         out, depth, start, in_str, esc = [], 0, None, False, False
         i = 0
         while i < len(self._buf):
@@ -190,7 +194,10 @@ class SaxsdriveSim:
     def _spawn(self, fn, *a) -> None:
         t = threading.Thread(target=fn, args=a, daemon=True)
         t.start()
-        self._threads.append(t)
+        self._threads = [x for x in self._threads if x.is_alive()] + [t]
+        for lst in (self.received, self.measurements):
+            if len(lst) > 1000:
+                del lst[:-500]
 
     def _current_postfix(self) -> str:
         return self.measurements[-1]["postfix"] if self.measurements and \
@@ -362,6 +369,8 @@ class SaxspointDriver(BeamlineDriver):
             raise SaxspointError("not connected to SAXSdrive")
         self._sock.sendall(message(value, postfix))
         self.sent.append(value)
+        if len(self.sent) > 1000:                  # bounded over days (RX7)
+            del self.sent[:-500]
 
     def _connect(self) -> None:
         if self._sock is not None:
@@ -417,8 +426,14 @@ class SaxspointDriver(BeamlineDriver):
             self._inbox.extend(self._stream.feed(data))
 
     # -- public, besides the BeamlineDriver interface ------------------------
-    def ping(self, timeout: float = 5.0) -> bool:
-        """Read-only connection test: "ping" → "pong" (manual p. 2)."""
+    def ping(self, timeout: float = 5.0, busy_ok: bool = False):
+        """Read-only connection test: "ping" → "pong" (manual p. 2). With
+        ``busy_ok`` it returns None at once when a measurement holds the link,
+        instead of waiting for it (audit RX6)."""
+        if busy_ok:
+            if not self._lock.acquire(timeout=0.2):
+                return None
+            self._lock.release()
         with self._lock:
             try:
                 self._connect()

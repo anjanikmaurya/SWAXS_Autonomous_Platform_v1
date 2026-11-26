@@ -44,6 +44,18 @@ def _spec_cfg_for(cfg: dict, backend: str) -> dict:
 class SupervisorMixin:
     def _safety_check(self) -> None:
         if self.state == "estop":
+            # E-stop leaves the heater as it is, so keep watching it: a runaway
+            # or a dead sensor is said out loud once (audit RC5)
+            hot = self.temp.current > self.T_max + 0.5
+            if (hot or self.temp.stale) and not getattr(self, "_estop_temp_alerted", False):
+                self._estop_temp_alerted = True
+                what = (f"{self.temp.current:.1f} °C, above T_max {self.T_max:g} °C" if hot
+                        else "the temperature reading is stale")
+                self._log(f"🛑 SAFETY (during E-stop): {what}. The E-stop does not change "
+                          f"the heater: check it in the hutch.", "error")
+                self._event("reactor.safety", {"check": "temperature during E-stop", "detail": what})
+            elif not (hot or self.temp.stale):
+                self._estop_temp_alerted = False
             return
         # A pump reporting ERROR state (3) while we're trying to run/arm — e.g.
         # low air supply, blockage, or flow-sensor loss — trips the E-stop so it

@@ -137,8 +137,18 @@ class CollectionMixin:
                 try: self._spec_frames = max(1, int(float(d["frames"])))
                 except (TypeError, ValueError): pass
             if str(d.get("spec_lead_s", "")).strip():
-                try: self._spec_lead = float(d["spec_lead_s"])
-                except (TypeError, ValueError): pass
+                import math                                          # noqa: PLC0415
+                try:
+                    v = float(d["spec_lead_s"])
+                except (TypeError, ValueError):
+                    v = float("nan")
+                if not (math.isfinite(v) and v >= 0):
+                    # nan / inf / negative: no shot would ever fire (audit RA6)
+                    msg = (f"data-collection settings NOT changed: 'Trigger before end' must "
+                           f"be a number ≥ 0 (got {d['spec_lead_s']!r})")
+                    self._log(f"⚙ {msg}", "warn")
+                    return False, msg
+                self._spec_lead = v
             if st:
                 self._spec_sample_tag = st.lower()
             if bt:
@@ -320,7 +330,9 @@ class CollectionMixin:
             if is_sp:
                 files = list(getattr(bl, "last_files", []) or [])
                 with self._lock:
-                    self._sp_ping_at, self._sp_fault = time.time(), ""
+                    # only a shot that STARTED after the fault proves it is fixed (RC6)
+                    if not self._sp_fault or t_start > getattr(self, "_sp_fault_at", 0.0):
+                        self._sp_ping_at, self._sp_fault = time.time(), ""
                 self._log(f"📷 SAXSpoint {role.upper()} DONE — finished, "
                           + (f"{len(files)} file(s) copied: {', '.join(f.rsplit('/', 1)[-1].rsplit(chr(92), 1)[-1] for f in files)}"
                              if files else "no copy configured")
@@ -352,6 +364,7 @@ class CollectionMixin:
                 # wasted) until the operator restarts SAXSdrive and pings.
                 with self._lock:
                     self._sp_fault = f"the last measurement failed ({str(exc)[:160]})"
+                    self._sp_fault_at = time.time()
                     self._sp_ping_at = 0.0
                     was = self.auto_run
                     if was:

@@ -85,6 +85,8 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
         self._sp_ping_at = 0.0        # when SAXSdrive last answered
         self._sp_fault = ""           # why the SAXSpoint must be re-checked ("" = fine)
         self._sp_secret: dict = {}    # SFTP password, this session only, never saved
+        self._sp_fault_at = 0.0       # when the fault was raised (audit RC6)
+        self._link_gen = 0            # bumped whenever the instrument link is rebuilt
         self._project_root = str(cfg.get("project_root", "") or "")
         # beamline follows the same backend as the pumps (one Mock/Real switch).
         # TempController takes the log too, so a REFUSED temperature command is
@@ -507,12 +509,18 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
             # flush deadline of NaN never arrives (audit RQ3, Nov 2026)
             return f if math.isfinite(f) else None
 
+        refused: list[str] = []
+
         def bounded(key, *, allow_zero: bool, what: str):
             """Parse one field, or return None and log the refusal."""
             v = num(d[key])
             if v is None:
+                refused.append(key)
+                self._log(f"⚠ {key}={d[key]!r} refused — not a number. Keeping the "
+                          f"current value.", "warn")
                 return None
             if v < 0 or (v == 0 and not allow_zero):
+                refused.append(key)
                 self._log(f"⚠ {key}={v:g} refused — {what}. Keeping the "
                           f"current value.", "warn")
                 return None
@@ -559,6 +567,7 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
                     if self.state == "running" and self._run_started:
                         self._run_deadline = self._run_started + self.live_duration
                         self._log(f"⏱ run duration → {self.live_duration:g}s (applies to current run)", "info")
+        return refused
 
     # ── run-end triggers ───────────────────────────────────────────────────────
     def signal_measurement_complete(self, info: str = "", recipe_id: str = "") -> None:
@@ -574,6 +583,14 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
             if recipe_id and cur and recipe_id != cur:
                 self._log(f"↩ ignoring measurement signal for {recipe_id} — "
                           f"current run is {cur}", "info")
+                return
+            # A signal with no recipe id (e.g. someone averaging a calibrant)
+            # must not end a run that belongs to a campaign (audit RA5).
+            src = str(getattr(self.current, "source", "") or "")
+            if not recipe_id and (self.auto_run or src.startswith("folder:")):
+                self._log(f"↩ ignoring a measurement signal without a recipe id"
+                          f"{(' (' + info + ')') if info else ''} — {cur} is a campaign run",
+                          "info")
                 return
             self._measure_done = True
             self._run_reason = f"SAXS measurement complete{(' — ' + info) if info else ''}"
@@ -828,6 +845,7 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
             self._log(f"⚠ could not cool the old heater before the change: {exc}", "warn")
 
     def _reset_instrument_checks(self) -> None:
+        self._link_gen = getattr(self, "_link_gen", 0) + 1
         self._heater_ok_at = 0.0
         self._sp_ping_at = 0.0
         self._sp_fault = ""
@@ -980,11 +998,15 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
         """Read only: SAXSdrive answers "ping" with "pong"."""
         if self.measure != "saxspoint":
             return False, "the instrument is not the SAXSpoint"
-        bl = self.beamline
-        if bl.is_collecting():
-            return False, "a measurement is in progress"
-        ok = bl.ping()
+        bl, gen = self.beamline, self._link_gen
+        if bl.is_collecting() or self.shots_in_flight():
+            return False, "a measurement is in progress: ping after it finishes"
+        ok = bl.ping(busy_ok=True)
+        if ok is None:
+            return False, "a measurement is in progress: ping after it finishes"
         with self._lock:
+            if gen != self._link_gen or bl is not self.beamline:
+                return False, "the instrument settings changed during the ping: ping again"
             if ok:
                 self._sp_ping_at, self._sp_fault = time.time(), ""
                 self._log("📡 SAXSdrive answered ping", "ok")
@@ -1009,6 +1031,7 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
         with self._lock:
             self._sp_ping_at = 0.0
             self._sp_fault = "stop was sent: the Automatic Experiment has ended"
+            self._sp_fault_at = time.time()
             self._log("📡 \"stop\" sent to SAXSdrive: the experiment ends after its current "
                       "sequences; the operator restarts it before the next measurement", "warn")
         return True, "stop sent"

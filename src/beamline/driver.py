@@ -297,10 +297,15 @@ class BeamlineDriver:
     def _do_is_busy(self) -> bool: return False
     def _do_close(self) -> None: ...
 
-    def _wait(self, timeout: float = 600.0) -> None:
+    def _wait(self, timeout: float = 600.0) -> bool:
+        """True when the instrument is free, False if it was still busy at the
+        timeout (audit RX4: a timeout used to count as success)."""
         t0 = time.time()
-        while self._do_is_busy() and time.time() - t0 < timeout:
+        while self._do_is_busy():
+            if time.time() - t0 >= timeout:
+                return False
             time.sleep(0.2)
+        return True
 
 
 # ── mock ─────────────────────────────────────────────────────────────────────
@@ -488,7 +493,12 @@ class SpecBeamline(BeamlineDriver):
 
     def _cmd(self, spec_cmd: str):
         self._ensure_control()
-        return self._sis("execute_command", spec_cmd=spec_cmd)
+        try:
+            return self._sis("execute_command", spec_cmd=spec_cmd)
+        except Exception:
+            # a bServer restart drops remote control: take it again next time (RX7)
+            self._have_control = False
+            raise
 
     def _do_take_control(self):
         self._sis("get_remote_control")
@@ -560,15 +570,19 @@ class SpecBeamline(BeamlineDriver):
             # variable assignments / eval(sprintf) don't run reliably through the
             # interactive execute_command path. Wait for SPEC between lines so each
             # command finishes before the next (mirrors MSD.wait_until_SPECfinished).
+            wait_s = float(self.cfg.get("cmd_wait_s", 600.0))
             for line in macro_command_lines(render_macro(Path(macro_file).read_text(), p)):
                 self._cmd(line)
-                self._wait(timeout=float(self.cfg.get("cmd_wait_s", 600.0)))
+                if self._wait(timeout=wait_s) is False:
+                    raise RuntimeError(f"SPEC still busy {wait_s:g}s after {line!r}: the macro "
+                                       f"was stopped there (no more lines sent)")
         else:
             # named-command mode: newfile then the collect command
             if p.get("path"):
                 self._cmd(self.cfg["newfile_cmd"].format(path=p["path"]))
             self._cmd(self.cfg["collect_cmd"].format(**p))
-        self._wait()
+        if self._wait() is False:
+            raise RuntimeError("SPEC still busy after the collection: not counted as done")
 
     def _do_is_busy(self) -> bool:
         return bool(self._sis("is_busy"))

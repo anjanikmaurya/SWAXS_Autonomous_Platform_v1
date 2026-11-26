@@ -16,6 +16,7 @@ Run:  python reactor/app.py    Open: http://localhost:5108
 from __future__ import annotations
 
 import collections
+import copy
 import datetime
 import json
 import math
@@ -74,6 +75,10 @@ def _is_local_url(value: str) -> bool:
 def _reject_cross_site():
     if request.method not in ("POST", "PUT", "PATCH", "DELETE"):
         return None
+    # after shutdown the control loop is gone: nothing may start (audit RA8)
+    sd = globals().get("_shutdown_done")
+    if sd is not None and sd.is_set() and request.path != "/api/shutdown":
+        return jsonify({"ok": False, "error": "the reactor app has shut down: restart it"}), 503
     for header in ("Origin", "Referer"):
         value = request.headers.get(header)
         if value:
@@ -91,6 +96,10 @@ _project_root: str = os.environ.get("SWAXS_PROJECT", "")   # folder selected in 
 from src.folder_browse import register_browse   # noqa: E402
 register_browse(app, lambda: _project_root)    # GET /api/browse for the Browse… button
 _CFG = load_config()
+#: the config's own folders and pump limits, to start each project from (audit RA7)
+_CFG_FOLDERS_DEFAULT = copy.deepcopy(_CFG.get("folders", {}) or {})
+_LIMITS_DEFAULT = {n: {k: p[k] for k in ("sensor_min", "max_flow", "calibration_factor") if k in p}
+                   for n, p in (_CFG.get("pumps", {}) or {}).items() if isinstance(p, dict)}
 # Normalise and validate: the pump layer and the beamline layer used to compare
 # this string differently ("== 'real'" vs ".lower() == 'real'"), so a value like
 # "REAL" gave a LIVE beamline with SIMULATED pumps. Fail closed instead.
@@ -918,7 +927,9 @@ def health():
 def api_recipes_folder():
     """GET the watched conditions folder; POST {folder} to change it live."""
     if request.method == "POST":
-        b = request.get_json(force=True) or {}
+        b = request.get_json(silent=True)
+        if not isinstance(b, dict):
+            return jsonify({"ok": False, "error": "send a JSON object"}), 400
         folder = str(b.get("folder", "")).strip()
         if not folder:
             return jsonify({"ok": False,
@@ -959,8 +970,16 @@ def api_recipes_folder():
 @app.route("/api/set_project", methods=["POST"])
 def set_project():
     global _project_root
-    body = request.get_json(force=True)
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify({"ok": False, "error": "send {\"path\": \"...\"}"}), 400
     p = (body.get("path", "") or "").strip()
+    st = _ctrl.status()
+    if p and p != _project_root and (st["state"] not in ("idle", "ready", "estop") or st["auto_run"]):
+        # a running condition belongs to the project it was queued in (audit RA7)
+        return jsonify({"ok": False, "error": f"can't change project while {st['state']}"
+                        + (" with autonomous mode on" if st["auto_run"] else "")
+                        + ": stop the run and turn autonomous off first"}), 409
     if p and not Path(p).is_dir():
         # The hub checks this before propagating, but the route is reachable
         # directly and a bad root silently misdirects the 2D save folder and
@@ -972,6 +991,15 @@ def set_project():
         _project_root = p
         _ctrl.set_project_root(p)    # geometry source for the 2D simulator
         _sync_data_dir_from_hub(p)   # follow the hub folder into SPEC data_dir
+        # start from the config defaults, then the new project's own saved values:
+        # never carry the previous project's limits or folder over (audit RA7)
+        _CFG.setdefault("folders", {}).update(copy.deepcopy(_CFG_FOLDERS_DEFAULT))
+        try:
+            _ctrl.set_pump_limits(copy.deepcopy(_LIMITS_DEFAULT))
+        except Exception:
+            pass
+        _watch_handled.clear()
+        _watch_lastsig.clear()
         _load_limits()          # pick up saved per-pump flow limits
         _load_recipes_folder()  # pick up saved conditions-folder override
     return jsonify({"ok": True})
@@ -1004,7 +1032,9 @@ def api_checks_run():
 def api_pumps():
     """GET current per-pump flow limits; POST {limits:{pump:{sensor_min,max_flow}}}."""
     if request.method == "POST":
-        body = request.get_json(force=True)
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict) or not isinstance(body.get("limits", {}), dict):
+            return jsonify({"ok": False, "error": "send {\"limits\": {pump: {...}}}"}), 400
         try:
             out = _ctrl.set_pump_limits(body.get("limits", {}))
         except ValueError as e:
@@ -1249,16 +1279,23 @@ def api_collect_now():
 
 @app.route("/api/run_settings", methods=["POST"])
 def api_run_settings():
-    b = request.get_json(force=True) or {}
-    _ctrl.set_run_settings(b)
-    # persist, so a restart does not quietly revert to the config defaults
-    _save_run_settings(b)
+    b = request.get_json(silent=True)
+    if not isinstance(b, dict):
+        return jsonify({"ok": False, "error": "send a JSON object"}), 400
+    refused = _ctrl.set_run_settings(b) or []
+    # persist only what was accepted, so a restart never "restores" a refused value
+    _save_run_settings({k: v for k, v in b.items() if k not in refused})
+    if refused:
+        return jsonify({"ok": False, "refused": refused,
+                        "error": "not accepted (kept the current value): " + ", ".join(refused)}), 400
     return jsonify({"ok": True})
 
 
 @app.route("/api/tare", methods=["POST"])
 def api_tare():
-    b = request.get_json(force=True) or {}
+    b = request.get_json(silent=True)
+    if not isinstance(b, dict):
+        return jsonify({"ok": False, "error": "send a JSON object"}), 400
     ok, msg = _ctrl.tare_pump(str(b.get("pump", "")), kind=str(b.get("kind", "pressure")))
     # "error" as well as "msg": the UI's generic post() handler only looks at
     # r.error, and tare() threw the whole reply away, so a refusal ("can't tare
