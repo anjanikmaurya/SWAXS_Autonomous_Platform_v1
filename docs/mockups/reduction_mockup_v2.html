@@ -1,0 +1,2830 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reduction · instruments (mockup v2)</title>
+  <style>/* SWAXS Platform icon accents.
+ *
+ * Two ways to use these, pick one:
+ *
+ * 1. --swaxs-x        single value, ~4.3:1 on both #0d1117 and #fff. Clears the
+ *                     WCAG 1.4.11 bar for non-text contrast (3:1) in either theme
+ *                     with no swap. No single hex can reach 4.5:1 against both
+ *                     backgrounds at once, so if you want that, use option 2.
+ * 2. --swaxs-x-dark / --swaxs-x-light   per-theme pair, ~6.4:1 each, which meets
+ *                     the stricter 4.5:1 text-grade bar Carbon applies to icons.
+ *                     The light-dark() block below wires them up automatically.
+ */
+:root {
+  color-scheme: light dark;
+
+  --swaxs-calibration: #ed1632;
+  --swaxs-reduction: #2374ee;
+  --swaxs-visualisation: #0b8c47;
+  --swaxs-subtraction: #ab43f1;
+  --swaxs-quality: #0a8783;
+  --swaxs-analysis: #a56d0c;
+  --swaxs-autofit: #815ef3;
+  --swaxs-synthesis: #0d81b2;
+  --swaxs-guinier: #e011a2;
+  --swaxs-watch: #dc4011;
+
+  --swaxs-calibration-light: #be0e26;  /* 6.4:1 on #fff   */
+  --swaxs-calibration-dark:  #f4677a;  /* 6.37:1 on #0d1117 */
+  --swaxs-reduction-light: #0f59c7;  /* 6.41:1 on #fff   */
+  --swaxs-reduction-dark:  #5a97f3;  /* 6.45:1 on #0d1117 */
+  --swaxs-visualisation-light: #086e38;  /* 6.37:1 on #fff   */
+  --swaxs-visualisation-dark:  #0dad57;  /* 6.43:1 on #0d1117 */
+  --swaxs-subtraction-light: #8d11e0;  /* 6.38:1 on #fff   */
+  --swaxs-subtraction-dark:  #c175f5;  /* 6.43:1 on #0d1117 */
+  --swaxs-quality-light: #086a67;  /* 6.43:1 on #fff   */
+  --swaxs-quality-dark:  #0da7a2;  /* 6.37:1 on #0d1117 */
+  --swaxs-analysis-light: #83570a;  /* 6.3:1 on #fff   */
+  --swaxs-analysis-dark:  #cd870f;  /* 6.37:1 on #0d1117 */
+  --swaxs-autofit-light: #6136f0;  /* 6.37:1 on #fff   */
+  --swaxs-autofit-dark:  #9e84f6;  /* 6.38:1 on #0d1117 */
+  --swaxs-synthesis-light: #0b678e;  /* 6.28:1 on #fff   */
+  --swaxs-synthesis-dark:  #11a0de;  /* 6.4:1 on #0d1117 */
+  --swaxs-guinier-light: #b20d81;  /* 6.43:1 on #fff   */
+  --swaxs-guinier-dark:  #f35ac5;  /* 6.38:1 on #0d1117 */
+  --swaxs-watch-light: #af330d;  /* 6.36:1 on #fff   */
+  --swaxs-watch-dark:  #f16f47;  /* 6.4:1 on #0d1117 */
+
+  /* Hub chrome: structural icons stay neutral so they don't compete with the
+     ten coloured app marks. Colour is reserved for status. */
+  --swaxs-chrome-light: #586170;  /* 6.25:1 on #fff   */
+  --swaxs-chrome-dark:  #98a3b3;  /* 7.41:1 on #0d1117 */
+  --swaxs-chrome-strong-light: #12161c;  /* 18.15:1 on #fff   */
+  --swaxs-chrome-strong-dark:  #e6edf3;  /* 16.02:1 on #0d1117 */
+  --swaxs-status-running-light: #086e33;  /* 6.39:1 on #fff   */
+  --swaxs-status-running-dark:  #0dad50;  /* 6.41:1 on #0d1117 */
+  --swaxs-status-stopped-light: #55606d;  /* 6.4:1 on #fff   */
+  --swaxs-status-stopped-dark:  #8c97a4;  /* 6.38:1 on #0d1117 */
+  --swaxs-status-warning-light: #7b5909;  /* 6.41:1 on #fff   */
+  --swaxs-status-warning-dark:  #c38d0f;  /* 6.43:1 on #0d1117 */
+  --swaxs-status-error-light: #ba1f0e;  /* 6.38:1 on #fff   */
+  --swaxs-status-error-dark:  #f36b5c;  /* 6.37:1 on #0d1117 */
+
+  /* Unsuffixed names, which is what components should reference.
+     Dark values are the default; the blocks below switch them. */
+  --swaxs-chrome: #98a3b3;
+  --swaxs-chrome-strong: #e6edf3;
+  --swaxs-status-running: #0dad50;
+  --swaxs-status-stopped: #8c97a4;
+  --swaxs-status-warning: #c38d0f;
+  --swaxs-status-error: #f36b5c;
+}
+
+/* Fallback for engines without light-dark(). */
+@media (prefers-color-scheme: light) {
+  :root {
+    --swaxs-calibration: #be0e26;
+    --swaxs-reduction: #0f59c7;
+    --swaxs-visualisation: #086e38;
+    --swaxs-subtraction: #8d11e0;
+    --swaxs-quality: #086a67;
+    --swaxs-analysis: #83570a;
+    --swaxs-autofit: #6136f0;
+    --swaxs-synthesis: #0b678e;
+    --swaxs-guinier: #b20d81;
+    --swaxs-watch: #af330d;
+    --swaxs-chrome: #586170;
+    --swaxs-chrome-strong: #12161c;
+    --swaxs-status-running: #086e33;
+    --swaxs-status-stopped: #55606d;
+    --swaxs-status-warning: #7b5909;
+    --swaxs-status-error: #ba1f0e;
+  }
+}
+
+/* Option 2: resolve per theme automatically. */
+@supports (color: light-dark(#000, #fff)) {
+  :root {
+    --swaxs-calibration: light-dark(var(--swaxs-calibration-light), var(--swaxs-calibration-dark));
+    --swaxs-reduction: light-dark(var(--swaxs-reduction-light), var(--swaxs-reduction-dark));
+    --swaxs-visualisation: light-dark(var(--swaxs-visualisation-light), var(--swaxs-visualisation-dark));
+    --swaxs-subtraction: light-dark(var(--swaxs-subtraction-light), var(--swaxs-subtraction-dark));
+    --swaxs-quality: light-dark(var(--swaxs-quality-light), var(--swaxs-quality-dark));
+    --swaxs-analysis: light-dark(var(--swaxs-analysis-light), var(--swaxs-analysis-dark));
+    --swaxs-autofit: light-dark(var(--swaxs-autofit-light), var(--swaxs-autofit-dark));
+    --swaxs-synthesis: light-dark(var(--swaxs-synthesis-light), var(--swaxs-synthesis-dark));
+    --swaxs-guinier: light-dark(var(--swaxs-guinier-light), var(--swaxs-guinier-dark));
+    --swaxs-watch: light-dark(var(--swaxs-watch-light), var(--swaxs-watch-dark));
+    --swaxs-chrome: light-dark(var(--swaxs-chrome-light), var(--swaxs-chrome-dark));
+    --swaxs-chrome-strong: light-dark(var(--swaxs-chrome-strong-light), var(--swaxs-chrome-strong-dark));
+    --swaxs-status-running: light-dark(var(--swaxs-status-running-light), var(--swaxs-status-running-dark));
+    --swaxs-status-stopped: light-dark(var(--swaxs-status-stopped-light), var(--swaxs-status-stopped-dark));
+    --swaxs-status-warning: light-dark(var(--swaxs-status-warning-light), var(--swaxs-status-warning-dark));
+    --swaxs-status-error: light-dark(var(--swaxs-status-error-light), var(--swaxs-status-error-dark));
+  }
+}
+
+/* A dark-only surface must pin the scheme, or light-dark() follows the OS and
+ * hands a dark page the light values:
+ *     :root { color-scheme: dark; }
+ */
+/* Icons inherit colour, so a card needs only:
+ *   .card--reduction .card__icon   { color: var(--swaxs-reduction); }
+ *   .card--reduction .card__stripe { background: var(--swaxs-reduction); }
+ *
+ * Stroke scales with size: the set is drawn at 2px on a 24px canvas (1/12 of the
+ * icon size). At 16px use ~1.33, at 20px ~1.67, at 32px ~2.67 — or set
+ * vector-effect:non-scaling-stroke if you prefer a fixed rendered width.
+ */
+
+/* ── Shared inline icon ─────────────────────────────────────────────────────
+ * Every in-UI icon is a sprite symbol: <svg class="ico"><use href="#swaxs-ui-…"/></svg>
+ * It sizes to the surrounding text and takes its colour from `color`, so the
+ * same markup works in buttons, headings and pills, in both themes. Emoji are
+ * not used as icons anywhere: they render differently on every OS and do not
+ * follow the theme.
+ */
+.ico { width: 1em; height: 1em; display: inline-block; vertical-align: -0.14em;
+       flex: none; overflow: visible; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * ONE light/dark palette and ONE page chrome for every app (October 2026)
+ * ═══════════════════════════════════════════════════════════════════════════
+ * Every app used to own a :root palette, and they had drifted: different
+ * greys, a dark-only top bar in three apps, semantic text colours that were
+ * never redefined for dark mode. This block is the single source of truth.
+ *
+ * The selectors are deliberately one step more specific than an app's own
+ * (`html:root…` beats `:root…`), so these values win over any leftover app
+ * palette without every template having to be edited in lockstep. Change a
+ * colour HERE, run tools/build_icon_sprite.py, and every app follows.
+ *
+ * Theme is chosen by `data-theme` on <html>, set before first paint by
+ * templates/_theme_boot.html: the saved choice (localStorage `swaxs-theme`,
+ * shared by every app) wins, otherwise the OS preference.
+ */
+html:root:not([data-theme="dark"]) {
+  color-scheme: light;
+  --bg:#f5f7fa; --surface:#ffffff; --surface2:#f0f2f5;
+  --border:#e5e7eb; --border-strong:#c3c9d1;
+  --txt:#111827; --txt-strong:#030712; --muted:#111827; --faint:#1f2937; --disabled:#9ca3af;
+  --text:var(--txt); --text-strong:var(--txt-strong);
+  --accent:#B1040E; --accent-d:#8C1515; --accent-lt:#fee2e2; --accent-l:#fbe9ea; --accent-text:#B1040E;
+  --teal:#B83A4B; --teal-lt:#fee2e2;
+  --ok:#16a34a;   --ok-lt:#dcfce7;   --ok-text:#15803d;
+  --warn:#d97706; --warn-lt:#fef3c7; --warn-text:#b45309;
+  --err:#dc2626;  --err-lt:#fee2e2;  --err-text:#b91c1c;
+  --info:#1d4ed8; --info-lt:#dbeafe; --info-text:#1d4ed8;
+  --violet:#7c3aed; --violet-lt:#ede9fe; --violet-text:#6d28d9;
+  --blue:#1d4ed8; --green:#16a34a; --red:#dc2626; --yellow:#b45309;
+  --hint-info:#eff6ff; --hint-warn:#fffbeb; --hint-err:#fef2f2;
+  --panel2:var(--surface2);
+  --sidebar:#eef1f5; --sidebar-h:#e3e7ed; --sf:17,24,39;
+  --sidebar-active-bg:rgba(177,4,14,.10); --sidebar-active-fg:#8C1515;
+  --ai-bg:#f9fafb; --ai-border:#e5e7eb; --user-bg:#eff6ff; --user-border:#bfdbfe;
+  --shadow:0 4px 18px rgba(15,23,42,.10);
+}
+html:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg:#15161a; --surface:#1f2126; --surface2:#272a31;
+  --border:#343842; --border-strong:#4c515c;
+  --txt:#e7e9ee; --txt-strong:#f5f7fa; --muted:#e7e9ee; --faint:#d7dbe2; --disabled:#5a606b;
+  --text:var(--txt); --text-strong:var(--txt-strong);
+  /* --accent is a FILL (white text on it 4.66:1); text in the accent colour uses
+     --accent-text, which a dark surface needs lighter (6.5:1). */
+  --accent:#cc4450; --accent-d:#b1040e; --accent-lt:#3a2023; --accent-l:#3a2023; --accent-text:#ff7b8a;
+  --teal:#d44a55; --teal-lt:#3a2023;
+  --ok:#4ade80;   --ok-lt:#16301f;   --ok-text:#6ee7a0;
+  --warn:#d8a657; --warn-lt:#33270f; --warn-text:#f0c46b;
+  --err:#f87171;  --err-lt:#371a1c;  --err-text:#fca5a5;
+  --info:#7da9d8; --info-lt:#13243b; --info-text:#93c5fd;
+  --violet:#a78bfa; --violet-lt:#241c3a; --violet-text:#c4b5fd;
+  --blue:#60a5fa; --green:#3fb950; --red:#f85149; --yellow:#d29922;
+  --hint-info:#13243b; --hint-warn:#33270f; --hint-err:#371a1c;
+  --panel2:var(--surface2);
+  --sidebar:#1f2126; --sidebar-h:#2a2d34; --sf:231,233,238;
+  --sidebar-active-bg:rgba(212,74,85,.22); --sidebar-active-fg:#f0a6ab;
+  --ai-bg:#23252b; --ai-border:#343842; --user-bg:#1c2a3f; --user-border:#2d456b;
+  --shadow:0 4px 22px rgba(0,0,0,.45);
+}
+html body { background:var(--bg); color:var(--txt); }
+
+/* ── page chrome: top bar, theme toggle, tab rows ─────────────────────────── */
+html body .topbar {
+  display:flex; align-items:center; flex-wrap:wrap; gap:12px 14px;
+  min-height:56px; height:auto; padding:8px 20px; flex-shrink:0;
+  background:var(--surface); color:var(--txt); border-bottom:1px solid var(--border);
+}
+html body .topbar h1 { font-size:20px; font-weight:700; margin:0; line-height:1.2;
+  color:var(--txt-strong); white-space:nowrap; }
+html body .topbar h1 span { color:var(--accent-text); font-weight:700; }
+html body .topbar .app-mark { width:26px; height:26px; flex-shrink:0; }
+html body .topbar a { color:var(--accent-text); text-decoration:none; }
+html body .topbar a:hover { text-decoration:underline; }
+html body .topbar .sub, html body .topbar .topbar-sub { font-size:14px; color:var(--muted); white-space:nowrap; }
+html body .topbar .proj { color:var(--muted); }
+html body .theme-toggle {
+  display:inline-flex; align-items:center; justify-content:center; width:34px; height:30px;
+  padding:0; border:1px solid var(--border-strong); border-radius:7px;
+  background:var(--surface); color:var(--txt); cursor:pointer; font-size:15px; line-height:1;
+}
+html body .theme-toggle:hover { background:var(--surface2); }
+html body .toptabbar, html body .cattabbar {
+  display:flex; align-items:center; gap:2px; padding:0 16px; flex-shrink:0;
+  background:var(--surface2); border-bottom:2px solid var(--border);
+}
+html body .toptab, html body .cattabbar .navtab {
+  display:inline-flex; align-items:center; gap:7px; padding:10px 16px; margin-bottom:-2px;
+  border:none; border-bottom:3px solid transparent; border-radius:0; background:transparent;
+  color:var(--muted); font-size:15px; font-weight:600; cursor:pointer; white-space:nowrap;
+}
+html body .toptabbar .toptab:hover, html body .cattabbar .navtab:hover { color:var(--txt); background:transparent; }
+html body .toptabbar .toptab.active, html body .cattabbar .navtab.active {
+  color:var(--accent-text); font-weight:700; border-bottom-color:var(--accent); background:transparent;
+}
+/* a status pill anywhere in the bar: neutral surface, theme text */
+html body .topbar .conn-pill {
+  display:inline-flex; align-items:center; gap:7px; padding:3px 11px; border-radius:999px;
+  background:var(--surface2); border:1px solid var(--border); color:var(--muted); font-size:13px; white-space:nowrap;
+}
+
+/* ── Left-column layout (reduction, calibration, watchdog, average, analysis,
+ *    background) ─────────────────────────────────────────────────────────────
+ * The operator's preferred shell for multi-section apps: a left column with the
+ * app's logo and name on top, its sections as a list, and connection status +
+ * Port · ← Hub at the bottom; a slim bar over the content for the project path
+ * and the theme switch; each section's task tabs inside the page. Scoped to
+ * these ids, so the top-bar apps (analyzer, reactor, quality, assistant) are
+ * untouched. Colours come from the themed --sidebar tokens above. */
+html body #app { display:flex; flex-direction:row; height:100vh; overflow:hidden; }
+html body #sidebar { width:236px; flex-shrink:0; display:flex; flex-direction:column; overflow-y:auto;
+  background:var(--sidebar); border-right:1px solid var(--border); }
+html body #logo { padding:18px 16px 14px; border-bottom:1px solid rgba(var(--sf),.10); }
+html body #logo-badge { font-size:12px; font-weight:700; letter-spacing:.14em; text-transform:uppercase;
+  color:rgb(var(--sf)); margin-bottom:6px; }
+html body #logo .app-lockup { display:flex; align-items:center; gap:10px; }
+html body #logo .app-mark { width:28px; height:28px; flex-shrink:0; }
+html body #logo-name { font-size:20px; font-weight:700; line-height:1.15; color:rgb(var(--sf)); }
+html body #logo-sub { font-size:14px; margin-top:4px; color:rgb(var(--sf)); }
+html body #sidebar .nav-section-label { padding:14px 16px 5px; font-size:13px; font-weight:700;
+  letter-spacing:.12em; text-transform:uppercase; color:rgb(var(--sf)); }
+html body #sidebar .nav-btn { display:flex; align-items:center; gap:10px; width:100%; margin:0;
+  padding:11px 16px; border:none; border-left:3px solid transparent; border-radius:0; background:transparent;
+  color:rgb(var(--sf)); font-size:16px; font-weight:500; text-align:left; cursor:pointer;
+  transition:background .15s,color .15s; }
+html body #sidebar .nav-btn:hover { background:var(--sidebar-h); color:var(--sidebar-active-fg); }
+html body #sidebar .nav-btn.active { background:var(--sidebar-active-bg); color:var(--sidebar-active-fg);
+  border-left-color:var(--accent); font-weight:700; }
+html body #sidebar .nav-icon { width:22px; display:inline-flex; justify-content:center; flex-shrink:0; }
+html body #sidebar .nav-hint { padding:8px 16px 4px; font-size:13px; line-height:1.5; color:rgb(var(--sf)); }
+html body #sidebar-foot { margin-top:auto; padding:12px 16px; font-size:13px; line-height:1.6;
+  color:rgb(var(--sf)); border-top:1px solid rgba(var(--sf),.10); }
+html body #sidebar-foot a { color:inherit; text-decoration:underline; }
+html body #sse-row { display:flex; align-items:center; gap:7px; margin-bottom:4px; }
+html body #sse-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; background:rgba(var(--sf),.3);
+  transition:background .3s,box-shadow .3s; }
+html body #sse-dot.live { background:var(--ok); box-shadow:0 0 6px var(--ok); }
+html body #main { flex:1; display:flex; flex-direction:column; overflow:hidden; min-width:0; }
+html body #topbar { display:flex; align-items:center; flex-wrap:wrap; gap:10px 14px; min-height:48px; height:auto;
+  padding:6px 22px; flex-shrink:0; background:var(--surface); border-bottom:1px solid var(--border); }
+html body #topbar-path, html body #topbar .proj { flex:1; min-width:0; font-family:var(--mono); font-size:14px;
+  color:var(--accent-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+html body #topbar .bar-title { font-weight:700; font-size:16px; color:var(--txt-strong); white-space:nowrap; }
+html body #topbar .bar-detail { font-size:14px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+/* ── Left-column apps share the SAME top bar as every other app ─────────────
+ * Operator's choice (October 2026): every app has the identical full-width
+ * header.topbar (logo + name, status, project path, theme switch, Port · ← Hub);
+ * the six multi-section apps add the left column of sections UNDER it. The page
+ * body is marked `swaxs-shell` so it stacks: top bar, then the column + content row. */
+html body.swaxs-shell { display:flex; flex-direction:column; height:100vh; overflow:hidden; margin:0; }
+html body.swaxs-shell > #app { flex:1; min-height:0; height:auto; }
+html body.swaxs-shell #sidebar { padding-top:6px; }
+html body .topbar .spacer { flex:1; }
+/* project folder sits on the RIGHT, just before the theme switch (operator, Oct 2026):
+   margin-left:auto pushes it and everything after it to the right edge. */
+html body .topbar #topbar-path, html body .topbar .proj { flex:0 1 auto; margin-left:auto; max-width:42%;
+  min-width:0; font-family:var(--mono); font-size:14px; color:var(--muted);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+html body .topbar > .project-pill { margin-left:auto; }
+html body .topbar #sse-row { margin:0; }
+html body .topbar #sb-status { margin:0; padding:3px 11px; border-radius:999px; font-size:13px;
+  line-height:1.4; white-space:nowrap; word-break:normal; border:1px solid var(--border); }
+html body .topbar .bar-detail { font-size:14px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:30ch; }
+
+/* ── One text size and one heading size for every app (operator: 18px) ─────
+ * html:root outranks each app's own html{font-size}, and body is reset to 1rem
+ * so apps that pinned body to 16px follow too. All rem-based sizes scale with it. */
+html:root { font-size:18px; }
+html body { font-size:1rem; }
+html body .card-hd, html body .section-title { font-size:15px; }
+/* One card heading style everywhere: uppercase, accent text, a rule underneath.
+ * Covers .card-hd and analysis' bare .card > h3 so no app drifts on its own. */
+html body .card-hd, html body .card > h3 {
+  font-size:15px; font-weight:700; letter-spacing:.08em; text-transform:uppercase;
+  color:var(--accent-text); margin:0 0 14px; padding-bottom:10px;
+  border-bottom:1px solid var(--border); }
+/* project path in the top bar: a folder icon in front makes it read as a location */
+html body .topbar .proj:not(:empty)::before, html body .topbar #topbar-path:not(:empty)::before,
+html body .topbar .pill.path::before {
+  content:''; display:inline-block; width:14px; height:14px; margin-right:6px; vertical-align:-2px;
+  background:currentColor; opacity:.75; -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 width=%2224%22 height=%2224%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222.0%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E %3Cpath d=%22M3.2 18.4V6.2A1.8 1.8 0 0 1 5 4.4h4.3l2.1 2.6h7.6a1.8 1.8 0 0 1 1.8 1.8v9.6a1.8 1.8 0 0 1-1.8 1.8H5a1.8 1.8 0 0 1-1.8-1.8z%22/%3E %3C/svg%3E ") center/contain no-repeat; mask:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 width=%2224%22 height=%2224%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222.0%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E %3Cpath d=%22M3.2 18.4V6.2A1.8 1.8 0 0 1 5 4.4h4.3l2.1 2.6h7.6a1.8 1.8 0 0 1 1.8 1.8v9.6a1.8 1.8 0 0 1-1.8 1.8H5a1.8 1.8 0 0 1-1.8-1.8z%22/%3E %3C/svg%3E ") center/contain no-repeat; }
+html body .topbar > .topbar-sub { padding-left:12px; border-left:1px solid var(--border); }
+
+/* ── Uniform top row (October 2026) ──────────────────────────────────────────
+ * Same order in every app:  logo + name │ status │ project folder │ app extras │
+ * theme │ Port · ← Hub.  The project folder takes the free width, so the extras
+ * always sit in one fixed place, just left of the theme switch. */
+html body .topbar .bar-status { display:inline-flex; align-items:center; gap:7px; padding:3px 11px;
+  border-radius:999px; border:1px solid var(--border); background:var(--surface2);
+  color:var(--muted); font-size:13px; white-space:nowrap; }
+html body .topbar .bar-status .dot { width:8px; height:8px; border-radius:50%; background:var(--faint); }
+html body .topbar .bar-status.ok .dot { background:var(--ok); box-shadow:0 0 5px var(--ok); }
+html body .topbar .bar-status.down .dot { background:var(--err); }
+html body .topbar .bar-status.down { color:var(--err-text); }
+html body .topbar .bar-extras { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+html body .topbar .bar-operator { display:inline-flex; align-items:center; gap:7px; font-size:14px;
+  color:var(--muted); white-space:nowrap; }
+html body .topbar .bar-operator input { width:150px; padding:5px 9px; font-size:14px; border-radius:6px;
+  border:1px solid var(--border-strong); background:var(--surface); color:var(--txt); }
+
+/* ── Every status chip in the top bar has ONE shape (operator, Oct 2026) ─────
+ * Standard status pill, reduction/calibration connection, watchdog status,
+ * analyzer pills, reactor live/state pills, assistant API badge: same height,
+ * padding, radius, border and type size. Each keeps its own state colours. */
+html body .topbar > .bar-status, html body .topbar > .conn-pill, html body .topbar > #sb-status,
+html body .topbar > .pill, html body .topbar > .live-pill, html body .topbar > .badge,
+html body .topbar .bar-extras > .pill, html body .topbar .bar-extras > .live-pill,
+html body .topbar .bar-extras > .state-pill {
+  display:inline-flex; align-items:center; gap:7px; height:28px; padding:0 12px; margin:0;
+  border-radius:999px; border:1px solid var(--border); font-size:13px; font-weight:600;
+  line-height:1; white-space:nowrap; box-sizing:border-box;
+}
+/* Label beside input forms (.fg in reduction, calibration) stack the label
+ * above the input on a narrow window, so inputs are never squeezed. */
+/* ── Label beside its box, in every app (operator, October 2026) ──────────────
+ * One line per setting: label on the left, the box on the right, as in
+ * reduction. Covers the three form patterns the apps use:
+ *   .fg            label / .cell pairs (reduction, calibration, average)
+ *   .field         a label followed by ONE box (background, quality)
+ *   .grid2/.grid3  cells holding a label and ONE box (analyzer, reactor)
+ * Checkboxes, radios and sliders keep their own inline layout. Narrow windows
+ * stack the label above the box again so nothing is squeezed. */
+html body .fg {
+  display:grid; grid-template-columns:minmax(150px,max-content) minmax(0,1fr);
+  gap:8px 16px; align-items:center; }
+html body .fg > label { text-align:right; margin:0; padding-top:0; line-height:1.3; }
+html body .fg > .cell { min-width:0; }
+html body .field:has(> label + input:not([type=checkbox]):not([type=radio]):not([type=range])),
+html body .field:has(> label + select),
+html body .field:has(> .browse-row) {
+  display:grid; grid-template-columns:minmax(110px,max-content) minmax(0,1fr);
+  gap:4px 12px; align-items:center; }
+html body .field:has(> label + input:not([type=checkbox]):not([type=radio]):not([type=range])) > label,
+html body .field:has(> label + select) > label,
+html body .field:has(> .browse-row) > label { text-align:right; margin:0; padding-top:0; line-height:1.3; }
+html body .field:has(> .browse-row) > :not(label),
+html body .field:has(> label + input:not([type=checkbox]):not([type=radio]):not([type=range])) > :not(label):not(input),
+html body .field:has(> label + select) > :not(label):not(select) { grid-column:2; }
+html body :is(.grid2, .grid3) > div:has(> label + input:not([type=checkbox]):not([type=radio]):not([type=range])),
+html body :is(.grid2, .grid3) > div:has(> label + select) {
+  display:grid; grid-template-columns:170px minmax(0,1fr);
+  gap:4px 10px; align-items:center; }
+/* a fixed label column, so the boxes in a two- or three-per-line form line up */
+html body .grid3 > div:has(> label + input, > label + select) { grid-template-columns:110px minmax(0,1fr); }
+html body :is(.grid2, .grid3) > div:has(> label + input:not([type=checkbox]):not([type=radio]):not([type=range])) > label,
+html body :is(.grid2, .grid3) > div:has(> label + select) > label { text-align:right; margin:0; line-height:1.3; }
+html body :is(.grid2, .grid3) > div:has(> label + input, > label + select) > :not(label):not(input):not(select) { grid-column:2; }
+@media (max-width: 1100px) {
+  html body .fg, html body .field, html body :is(.grid2, .grid3) > div { grid-template-columns:1fr !important; }
+  html body .fg > label, html body .field > label, html body :is(.grid2, .grid3) > div > label { text-align:left !important; }
+  html body .field > *, html body :is(.grid2, .grid3) > div > * { grid-column:1 !important; }
+}
+/* ── Shared folder picker (swaxsBrowse in _icon_helpers.html) ─────────────── */
+html body .swx-pick-bd { position:fixed; inset:0; z-index:10000; background:rgba(0,0,0,.45);
+  display:flex; align-items:center; justify-content:center; }
+html body .swx-pick { width:min(640px,92vw); max-height:80vh; display:flex; flex-direction:column;
+  background:var(--surface); color:var(--txt); border:1px solid var(--border);
+  border-radius:10px; box-shadow:0 12px 40px rgba(0,0,0,.35); overflow:hidden; }
+html body .swx-pick-hd { display:flex; align-items:center; justify-content:space-between;
+  padding:12px 16px; border-bottom:1px solid var(--border); }
+html body .swx-pick-x { background:none; border:0; color:var(--muted); cursor:pointer; padding:4px; }
+html body .swx-pick-path { display:flex; gap:8px; padding:10px 16px; border-bottom:1px solid var(--border); }
+html body .swx-pick-path .swx-cur { flex:1; min-width:0; font-family:var(--mono); font-size:14px; }
+html body .swx-pick-list { flex:1; overflow:auto; padding:6px 8px; min-height:160px; }
+html body .swx-dir { display:flex; align-items:center; gap:8px; width:100%; text-align:left;
+  background:none; border:0; border-radius:6px; padding:7px 10px; color:var(--txt);
+  font:inherit; cursor:pointer; }
+html body .swx-dir:hover, html body .swx-dir:focus-visible { background:var(--surface2); outline:none; }
+html body .swx-empty { color:var(--muted); padding:10px; }
+html body .swx-pick-ft { display:flex; justify-content:flex-end; gap:8px; padding:10px 16px;
+  border-top:1px solid var(--border); }
+
+/* ── One path row for apps without a form grid: label | path | Browse… [Set] ── */
+html body .path-row { display:grid; grid-template-columns:minmax(110px,max-content) minmax(0,1fr);
+  gap:6px 14px; align-items:center; }
+html body .path-row > label { font-size:15px; font-weight:600; color:var(--muted);
+  white-space:nowrap; margin:0; line-height:1.3; text-transform:none; letter-spacing:0; }
+html body .path-row input, html body .swx-pick .swx-cur {
+  padding:7px 10px; font-size:.9375rem; color:var(--txt); background:var(--surface2);
+  border:1px solid var(--border-strong); border-radius:6px; }
+html body .path-row input:focus, html body .swx-pick .swx-cur:focus {
+  outline:none; border-color:var(--accent); box-shadow:0 0 0 3px rgba(140,21,21,.15); }
+html body .path-row .browse-row { display:flex; gap:6px; align-items:center; min-width:0; }
+html body .path-row .browse-row input { flex:1; min-width:0; }
+html body .path-row > .path-note { grid-column:2; }
+@media (max-width: 700px) {
+  html body .path-row { grid-template-columns:1fr; }
+  html body .path-row > .path-note { grid-column:1; }
+}
+/* Button fallbacks for apps that never defined these variants (zero
+ * specificity via :where, so an app's own .btn-ghost etc. always wins). */
+:where(.btn.btn-ghost) { background:transparent; border:1px solid var(--border-strong); color:var(--txt); }
+:where(.btn.btn-ghost):hover { background:var(--surface2); }
+:where(.btn.btn-sm) { padding:4px 10px; font-size:14px; }
+:where(.btn.btn-primary) { background:var(--accent); border:1px solid var(--accent); color:#fff; }
+/* the picker's own buttons look the same in every app */
+html body .swx-pick .btn { display:inline-flex; align-items:center; gap:6px; border-radius:6px;
+  padding:6px 12px; font-family:inherit; font-weight:600; font-size:14px; line-height:1.2; cursor:pointer; white-space:nowrap; }
+html body .swx-pick .btn-ghost { background:transparent; border:1px solid var(--border-strong); color:var(--txt); }
+html body .swx-pick .btn-ghost:hover { background:var(--surface2); }
+html body .swx-pick .btn-ghost:disabled { opacity:.45; cursor:default; }
+html body .swx-pick .btn-primary { background:var(--accent); border:1px solid var(--accent); color:#fff; }
+html body .path-row .btn { white-space:nowrap; flex:none; }
+/* No grey text anywhere (Nov 2026): secondary text uses the main text colour
+ * (--muted / --faint above), and nothing is faded with opacity. Disabled
+ * controls keep --disabled so they still read as disabled. */
+html body #sidebar .nav-btn.soon { opacity:1; }
+</style>
+<script>
+/* Platform theme boot (generated by tools/build_icon_sprite.py — do not edit). */
+(function(){var d;try{
+/* Each app runs on its own port, and the browser keeps saved settings per port,
+   so a theme chosen in one app does not exist in another. Links between apps
+   carry ?theme=…; adopt it here so moving between apps keeps the theme. */
+var q=new URLSearchParams(location.search).get('theme');
+if(q==='dark'||q==='light'){localStorage.setItem('swaxs-theme',q);}
+var s=localStorage.getItem('swaxs-theme');
+d=s?s==='dark':!!(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);}catch(e){d=true;}
+document.documentElement.setAttribute('data-theme',d?'dark':'light');})();
+</script>
+
+<style>
+/* ── Design tokens — SLAC cardinal red theme ───────────────────────────── */
+:root {
+  /* ── SWAXS shared design system — Light theme ───────── */
+  --bg:         #f5f7fa;
+  --surface:    #ffffff;
+  --surface2:   #f0f2f5;
+  --sidebar:    #eef1f5;   /* light rail (matches content by day) */
+  --sidebar-h:  #e3e7ed;
+  --sf:         31,41,55;   /* sidebar foreground RGB (dark text by day) */
+  --sidebar-active-bg:rgba(177,4,14,.10);
+  --sidebar-active-fg:#8C1515;
+  --accent:     #B1040E;   /* bright cardinal (primary) */
+  --accent-d:   #8C1515;   /* deep cardinal (hover) */
+  --accent-lt:  #fee2e2;
+  --teal:       #B83A4B;
+  --teal-lt:    #fee2e2;
+  /* Semantic — fills / dots / borders */
+  --ok:         #16a34a;  --ok-lt:   #dcfce7;
+  --warn:       #d97706;  --warn-lt: #fef3c7;
+  --err:        #dc2626;  --err-lt:  #fee2e2;
+  /* Semantic — accessible text (≥4.5:1 on white) */
+  --ok-text:    #15803d;
+  --warn-text:  #b45309;
+  --err-text:   #b91c1c;
+  --info-text:  #1d4ed8;
+  /* Text & lines */
+  --txt:        #1f2937;   /* primary  14.7:1 */
+  --txt-strong: #111827;
+  --muted:      #4b5563;   /* secondary 7.6:1 */
+  --faint:      #6b7280;   /* tertiary  4.8:1 */
+  --disabled:   #9ca3af;   /* decoration/disabled only */
+  --border:     #e5e7eb;
+  --border-strong:#c3c9d1; /* softened control outlines */
+  /* Typography scale (shared across all SWAXS apps) */
+  --font:       'Inter','Segoe UI',system-ui,-apple-system,sans-serif;
+  --mono:       'JetBrains Mono','Fira Code','Cascadia Code',ui-monospace,Menlo,Consolas,monospace;
+  --fs-2xs:.6875rem; --fs-xs:.75rem; --fs-sm:.8125rem; --fs-md:.875rem;
+  --fs-base:1rem;    --fs-lg:1.125rem; --fs-xl:1.375rem; --fs-2xl:1.75rem;
+  --fw-regular:400; --fw-medium:500; --fw-semibold:600; --fw-bold:700;
+  --lh-tight:1.25; --lh-snug:1.4; --lh-normal:1.5; --ls-label:.06em;
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px; --sp-6:32px;
+  --radius:     8px;
+  --label-w:    190px;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  height: 100%;
+  font-family: var(--font);
+  font-size: 16px; line-height: var(--lh-normal); color: var(--txt); background: var(--bg);
+}
+
+/* ── Shell ────────────────────────────────────────────────────────── */
+#app { display: flex; height: 100vh; overflow: hidden; }
+
+/* ── Sidebar ─────────────────────────────────────────────────────── */
+#sidebar {
+  width: 220px; flex-shrink: 0;
+  background: var(--sidebar);
+  display: flex; flex-direction: column;
+}
+#logo {
+  padding: 18px 16px 14px;
+  border-bottom: 1px solid rgba(var(--sf),.10);
+}
+#logo-badge {
+  font-size:12px; font-weight: 700; letter-spacing: .14em;
+  text-transform: uppercase; color: rgba(var(--sf),.6); margin-bottom: 4px;
+}
+#logo-name { font-size: 20px; font-weight: 700; color: rgba(var(--sf),.95); line-height: 1.15; }
+#logo-sub  { font-size:14px; color: rgba(var(--sf),.5); margin-top: 3px; }
+
+.nav-section-label {
+  padding: 14px 16px 5px;
+  font-size:13px; font-weight: 700; letter-spacing: .12em;
+  text-transform: uppercase; color: rgba(var(--sf),.45);
+}
+.nav-btn {
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 16px; border: none; background: transparent;
+  color: rgba(var(--sf),.72); font-size: 16px; font-weight: 500;
+  text-align: left; width: 100%; cursor: pointer;
+  transition: background .15s, color .15s;
+  border-left: 3px solid transparent;
+}
+.nav-btn:hover  { background: var(--sidebar-h); color: var(--sidebar-active-fg); }
+.nav-btn.active { background: var(--sidebar-active-bg); color: var(--sidebar-active-fg);
+                  border-left-color: var(--accent);
+                  font-weight: 700; }
+.nav-icon { font-size: 19px; width: 24px; text-align: center; flex-shrink: 0; }
+
+.nav-divider { height: 1px; background: rgba(var(--sf),.10); margin: 10px 16px; }
+
+/* Visualisation & Average launch buttons — distinct style */
+.launch-btn {
+  display: flex; align-items: center; gap: 10px;
+  padding: 11px 16px; border: none; cursor: pointer;
+  background: var(--sidebar-active-bg); color: var(--sidebar-active-fg);
+  font-size:15px; font-weight: 600;
+  text-align: left; width: 100%;
+  border-left: 3px solid var(--accent);
+  transition: background .15s;
+  margin-bottom: 2px;
+}
+.launch-btn:hover { background: rgba(177,4,14,.18); }
+.launch-badge {
+  margin-left: auto; font-size:12px;
+  background: rgba(var(--sf),.14); border-radius: 3px;
+  padding: 1px 5px;
+}
+
+#sidebar-foot {
+  margin-top: auto; padding: 10px 14px 12px;
+  font-size:13px; color: rgba(var(--sf),.4);
+  border-top: 1px solid rgba(var(--sf),.10);
+  line-height: 1.6;
+}
+#sse-row { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; }
+#sse-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: rgba(var(--sf),.25); flex-shrink: 0;
+  transition: background .3s, box-shadow .3s;
+}
+#sse-dot.live { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+#sse-txt { font-size:12px; color: rgba(var(--sf),.5); }
+
+/* ── Main ─────────────────────────────────────────────────────────── */
+#main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+#topbar {
+  height: 44px; flex-shrink: 0;
+  background: var(--surface); border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; padding: 0 22px; gap: 14px;
+}
+#topbar-title { font-weight: 700; color: var(--txt); font-size: 17px; }
+#topbar-path  {
+  font-size:15px; font-family: var(--mono);
+  color: var(--accent); flex: 1;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+.tab-panel { display: none; flex: 1; overflow-y: auto; padding: 22px 22px 22px 48px; }
+.tab-panel.active { display: flex; flex-direction: column; gap: 18px; }
+
+/* ── Cards ────────────────────────────────────────────────────────── */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px 22px;
+}
+.card-hd {
+  font-size:15px; font-weight: 700; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--accent);
+  margin-bottom: 16px; padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+/* ── Form layout ─────────────────────────────────────────────────── */
+/*
+  2-column grid:  [label]  [.cell{input-row + optional note}]
+  ALL rows use the same grid — Browse button lives inside .cell → .ir
+  so label alignment is always identical regardless of button presence.
+*/
+.fg {
+  display: grid;
+  grid-template-columns: var(--label-w) 1fr;
+  gap: 10px 16px;
+  align-items: start;
+}
+.fg > label {
+  text-align: right;
+  padding-top: 8px;       /* visually centre with input */
+  font-size: 15px;
+  color: var(--muted);
+  font-weight: 500;
+  line-height: 1.3;
+}
+.fg > .cell {
+  display: flex; flex-direction: column; gap: 4px;
+}
+.ir {
+  display: flex; gap: 6px; align-items: center;
+}
+.ir input { flex: 1; }
+.fnote {
+  font-size:14px; color: var(--muted); padding-left: 2px;
+}
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+
+/* ── Inputs ───────────────────────────────────────────────────────── */
+input[type="text"],
+input[type="number"],
+select {
+  width: 100%; padding: 7px 10px;
+  background: var(--surface2); border: 1px solid var(--border-strong);
+  border-radius: 5px; font-size: 15px; color: var(--txt);
+  transition: border-color .15s, box-shadow .15s;
+  appearance: auto;
+}
+input:focus, select:focus {
+  outline: none; border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(140,21,21,.12);
+  background: var(--surface);
+}
+select option { background: var(--surface); }
+
+/* ── Normalisation pill toggles ───────────────────────────────────── */
+.norm-pills { display: flex; gap: 8px; flex-wrap: wrap; padding-top: 4px; }
+.norm-pill {
+  padding: 5px 16px; border-radius: 20px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface2); color: var(--muted);
+  font-size:15px; font-weight: 600;
+  cursor: pointer; transition: background .15s, color .15s, border-color .15s;
+  user-select: none;
+}
+.norm-pill:hover:not(.active) {
+  border-color: var(--accent); color: var(--accent); background: var(--accent-lt);
+}
+.norm-pill.active {
+  background: var(--accent); color: #fff;
+  border-color: var(--accent); box-shadow: 0 2px 6px rgba(184,58,75,.25);
+}
+.norm-pill.none-pill.active {
+  background: var(--muted); border-color: var(--muted); color: #fff;
+}
+
+/* ── Buttons ─────────────────────────────────────────────────────── */
+.btn {
+  padding: 7px 15px; border: none; border-radius: 5px;
+  font-size: 15px; font-weight: 600; cursor: pointer;
+  transition: opacity .15s; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.btn:hover    { opacity: .86; }
+.btn:disabled { opacity: .35; cursor: not-allowed; }
+.btn-primary { background: var(--accent); color: #fff; }
+.btn-ok      { background: var(--ok);     color: #fff; }
+.btn-warn    { background: var(--warn);   color: #fff; }
+.btn-err     { background: var(--err);    color: #fff; }
+.btn-ghost   { background: var(--surface2); color: var(--txt);
+               border: 1px solid var(--border); }
+.btn-sm  { padding: 5px 14px; font-size:15px; }
+.btn-xs  { padding: 3px 10px; font-size:14px; }
+.btn-grp { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+/* ── Toggle ───────────────────────────────────────────────────────── */
+.tog-wrap { display: flex; align-items: center; gap: 9px; }
+.tog { position: relative; display: inline-block; width: 40px; height: 22px; }
+.tog input { display: none; }
+.tog-sl {
+  position: absolute; inset: 0; border-radius: 22px; cursor: pointer;
+  background: var(--border); transition: background .2s;
+}
+.tog-sl::before {
+  content: ""; position: absolute; width: 16px; height: 16px;
+  left: 3px; top: 3px; background: #fff; border-radius: 50%;
+  box-shadow: 0 1px 3px rgba(0,0,0,.2);
+  transition: transform .2s;
+}
+.tog input:checked + .tog-sl { background: var(--accent); }
+.tog input:checked + .tog-sl::before { transform: translateX(18px); }
+
+/* ── Log terminal ─────────────────────────────────────────────────── */
+#log-box {
+  background: var(--surface2); color: var(--text); font-family: var(--mono);
+  font-size:14px; line-height: 1.65;
+  border-radius: var(--radius); padding: 14px 16px;
+  border: 1px solid var(--border);
+  flex: 1; min-height: 320px; max-height: 60vh;
+  overflow-y: auto; white-space: pre-wrap; word-break: break-all;
+}
+.l-ok     { color: var(--ok); }
+.l-warn   { color: var(--warn); }
+.l-error  { color: var(--err); }
+.l-header { color: var(--txt-strong); font-weight: bold; }
+.l-info   { color: var(--muted); }
+
+/* ── Badge ────────────────────────────────────────────────────────── */
+.badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 10px; border-radius: 20px;
+  font-size:14px; font-weight: 600;
+}
+.badge::before { content:""; width:6px; height:6px; border-radius:50%; }
+.b-green  { background: var(--ok-lt);   color: var(--ok); }
+.b-green::before  { background: var(--ok); }
+.b-blue   { background: var(--accent-lt); color: var(--accent); }
+.b-blue::before   { background: var(--accent); }
+.b-orange { background: var(--warn-lt); color: var(--warn); }
+.b-orange::before { background: var(--warn); }
+.b-red    { background: var(--err-lt);  color: var(--err); }
+.b-red::before    { background: var(--err); }
+
+/* ── Run bar ──────────────────────────────────────────────────────── */
+#run-bar { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.vdiv    { width: 1px; height: 24px; background: var(--border); flex-shrink: 0; }
+
+/* ── Misc ─────────────────────────────────────────────────────────── */
+.hint  { font-size:14px; color: var(--muted); }
+.inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+/* Scrollbar */
+::-webkit-scrollbar       { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+/* ── Normalisation equation reference block ──────────────────────── */
+.norm-eq-block {
+  margin-top: 12px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  overflow: hidden;
+  font-size:14px;
+}
+.norm-eq-row {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  line-height: 1.5;
+  background: var(--surface2);
+  transition: background .18s;
+}
+.norm-eq-row:last-child { border-bottom: none; }
+.norm-eq-row.eq-active  { background: var(--accent-lt); }
+.norm-eq-row .eq-title  { font-weight: 700; color: var(--accent); }
+.norm-eq-row .eq-formula {
+  display: inline-block;
+  margin-top: 4px; margin-bottom: 3px;
+  font-family: var(--mono); font-size:14px;
+  background: rgba(0,0,0,.06); border-radius: 4px;
+  padding: 3px 9px; color: var(--txt);
+}
+.norm-eq-row .eq-desc { color: var(--muted); font-size:14px; margin-top: 2px; line-height: 1.5; }
+.norm-eq-label {
+  font-size:12px; font-weight: 700; letter-spacing: .1em;
+  text-transform: uppercase; color: var(--muted);
+  margin: 10px 0 4px; padding-left: 1px;
+}
+.norm-warn {
+  display: none;
+  margin-top: 9px;
+  padding: 8px 12px;
+  background: var(--warn-lt);
+  border: 1px solid var(--warn);
+  border-radius: 5px;
+  font-size:14px;
+  color: var(--warn);
+  font-weight: 600;
+  line-height: 1.5;
+}
+  /* Accessibility — visible keyboard focus ring (WCAG 2.4.7) */
+a:focus-visible,button:focus-visible,[role="button"]:focus-visible,
+input:focus-visible,select:focus-visible,textarea:focus-visible{
+  outline:2px solid var(--accent);outline-offset:2px;border-radius:4px;
+}
+/* ===== SWAXS theme v2 · charcoal sidebar · cardinal accent · dark mode ===== */
+:root[data-theme="dark"]{
+  --bg:#15161a;--surface:#1f2126;--surface2:#272a31;--border:#343842;--border-strong:#4c515c;
+  --txt:#e7e9ee;--txt-strong:#f5f7fa;--muted:#a4abb6;--faint:#7d848f;--disabled:#5a606b;
+  --accent:#d44a55;--accent-d:#b1040e;--accent-lt:#3a2023;--teal:#d44a55;--teal-lt:#3a2023;
+  --sidebar:#1f2126;--sidebar-h:#2a2d34;--sf:231,233,238;
+  --sidebar-active-bg:rgba(212,74,85,.22);--sidebar-active-fg:#f0a6ab;
+}
+.theme-toggle{display:inline-flex;align-items:center;justify-content:center;width:34px;height:30px;border:1px solid var(--border-strong);border-radius:7px;background:var(--surface);color:var(--txt);cursor:pointer;font-size:15px;line-height:1}
+.theme-toggle:hover{background:var(--surface2)}
+/* larger left-nav text */
+.nav-btn{font-size:18px}
+.nav-section-label{font-size:15px}
+#logo-name{font-size:22px}
+.launch-btn{font-size:17px}
+
+/* ── Shared layout spec — reduction · average · background ────────────────
+   These three apps are the same kind of page: a column of panels, each a
+   heading over a form. They had three different implementations of that.
+   reduction and average already agreed (.card/.card-hd, byte for byte);
+   background had .section/.section-title with 14px padding and a small grey
+   heading, on an 18px base, so the same page furniture rendered at a
+   different size AND a different weight.
+
+   One spec now, byte-identical in all three. Panels are a little tighter than
+   reduction's original 20px/22px: the operator asked to see a whole form
+   without scrolling, and ~14px per panel back is the cheapest way to give it
+   without shrinking any text.
+
+   tests/test_shared_layout_spec.py checks the three copies stay identical. */
+.card, .section {
+  background:var(--surface); border:1px solid var(--border);
+  border-radius:var(--radius); padding:16px 18px;
+}
+.card-hd, .section-title {
+  font-size:15px; font-weight:700; letter-spacing:.08em;
+  text-transform:uppercase; color:var(--accent);
+  margin-bottom:12px; padding-bottom:8px;
+  border-bottom:1px solid var(--border);
+}
+/* Two fields side by side. `.row` existed in background's MARKUP in four
+   places and had no rule at all, so every pair it wrapped stacked instead —
+   pure scrolling, invisible in the source. Collapses to one column when the
+   panel is too narrow to give each field a usable width. */
+.two-col, .row {
+  display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));
+  gap:12px 18px; align-items:start;
+}
+
+/* ── Content gutter — reduction · average · background ────────────────────
+   All three had `padding: 22px 22px 22px 48px` (background 18px on the right)
+   on their scrolling content pane: a 48px inset on the LEFT against 18-22px on
+   the right. Against the left nav's own border that reads as a wide, lopsided
+   channel down one side of the window and a thin one down the other.
+
+   One small, even gutter instead. It also returns ~30px of width per pane,
+   which the two-column form grids can use. */
+/* content gutter: 18px top, 22px each side, the same in every app (the reactor's) */
+.ipanel-scroll, .tab-panel, .inputs { padding:18px 22px }
+
+/* ── App mark ─────────────────────────────────────────────────────────────
+   This app's own icon beside its wordmark — the SAME artwork as its hub card
+   and its browser tab, so the three agree. Colour comes from the accent token
+   in swaxs-tokens.css; the art is drawn with stroke="currentColor", so the
+   `color` below is the only thing that paints it. Generated partial: see
+   tools/build_icon_sprite.py. */
+.app-mark { width:26px; height:26px; flex-shrink:0; color:var(--swaxs-reduction); }
+.app-lockup { display:flex; align-items:center; gap:10px; min-width:0 }
+
+</style>
+
+<style>
+/* mockup: instrument rail on the left, Setup | Run & monitor on top */
+#main .toptabbar{flex:none;padding:0 22px 0 48px}
+.inst-sub{display:block;font-size:12px;font-weight:400;opacity:.8;margin-top:1px}
+.mk-ribbon{background:#1d4ed8;color:#fff;font-size:13px;text-align:center;padding:3px 8px;flex:none}
+/* SAXSpoint panels */
+.sp-wrap{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:18px;align-items:start}
+.sp-side{position:sticky;top:0;display:flex;flex-direction:column;gap:18px;max-width:460px}
+@media (max-width:1250px){.sp-wrap{grid-template-columns:1fr}.sp-side{position:static}}
+.sp-steps{font-size:14px;color:var(--muted);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px}
+.sp-steps b{color:var(--txt)}
+.stepno{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;
+  background:var(--accent);color:#fff;font-size:12px;margin-right:6px;letter-spacing:0}
+.fromfile{font-family:var(--mono);font-size:13px;color:var(--txt);background:var(--surface2);border:1px dashed var(--border-strong);
+  border-radius:6px;padding:5px 9px}
+.tagsrc{align-self:flex-start;display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;border:1px solid var(--ok);color:var(--ok);margin:3px 0 0 6px;letter-spacing:0;text-transform:none}
+.tagsrc.todo{border-color:var(--warn);color:var(--warn)}
+.fromfile{align-self:flex-start}
+.sp-tbl{width:100%;border-collapse:collapse;font-size:14px}
+.sp-tbl th{text-align:left;font-weight:600;color:var(--muted);border-bottom:1px solid var(--border);padding:6px 6px}
+.sp-tbl td{border-bottom:1px solid var(--border);padding:6px 6px;vertical-align:top}
+.sp-tbl td.mono{font-family:var(--mono);font-size:13px}
+.sp-chk{display:flex;flex-wrap:wrap;gap:6px 18px;padding-top:6px}
+.sp-chk label{display:inline-flex;gap:6px;align-items:center;font-size:15px;color:var(--txt);font-weight:500;cursor:pointer}
+.sp-eq{font-family:var(--mono);font-size:14px;background:var(--surface2);border-radius:6px;padding:8px 10px;margin-top:8px;color:var(--txt)}
+.sp-sub{display:none;margin-top:8px}
+.sp-sub.on{display:block}
+canvas.sp-cv{width:100%;display:block;border-radius:8px;background:#000}
+.sp-legend{font-size:13px;color:var(--muted);margin-top:6px;line-height:1.7}
+.sp-legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 10px;vertical-align:-1px}
+.st-done{color:var(--ok);font-weight:700}.st-run{color:var(--warn);font-weight:700}.st-rev{color:var(--err);font-weight:700}
+details.sp-more{margin-top:6px}details.sp-more summary{cursor:pointer;font-weight:600;color:var(--txt)}
+</style>
+
+<style>
+/* v2: calculation chain, 2D / 1D tags, panorama, report */
+.chain{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border-strong);border-radius:999px;padding:3px 10px 3px 4px;
+  font-size:13px;color:var(--txt);background:var(--surface2);cursor:pointer}
+.chip .n{width:20px;height:20px;border-radius:50%;background:var(--accent);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700}
+.chip.off{opacity:.45}.chip.off .n{background:var(--muted)}
+.chip input{margin:0}
+.where{font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px;margin-left:8px;letter-spacing:0;text-transform:none;vertical-align:2px;border:1px solid}
+.w2d{color:#7c3aed;border-color:#7c3aed}.w1d{color:#0e7490;border-color:#0e7490}.wx{color:var(--muted);border-color:var(--border-strong)}
+.lit{font-size:12px;color:var(--muted);font-style:italic}
+.seg{flex:none;display:flex;gap:0;border:1px solid var(--border-strong);border-radius:8px;overflow:hidden;width:max-content}
+.seg button{border:0;background:transparent;color:var(--txt);padding:5px 12px;font:inherit;font-size:14px;cursor:pointer}
+.seg button.on{background:var(--accent);color:#fff}
+.rep{font-size:14px}.rep td{padding:4px 6px;border-bottom:1px solid var(--border);vertical-align:top}
+.rep td:first-child{white-space:nowrap;color:var(--muted)}
+</style>
+</head>
+<body class="swaxs-shell">
+<div class="mk-ribbon">Mockup v2 · Reduction with an instrument choice · SSRL BL 1-5 is the real page; SAXSpoint 700 is simulated (no file read, nothing saved)</div>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <!-- Generated by tools/build_icon_sprite.py from
+       assets/icons/swaxs-icons-svg/. Do not edit by hand: edit the
+       source icon and re-run the script. -->
+  <symbol id="swaxs-analysis" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4.8 3.4v16.4h16.4" stroke-width="1.5" opacity="0.55" />
+  <path d="M6.4 6 20.4 15.6" />
+  <circle cx="8.2" cy="7.3" r="1.35" fill="currentColor" stroke="none" />
+  <circle cx="12" cy="9.9" r="1.35" fill="currentColor" stroke="none" />
+  <circle cx="15.8" cy="12.5" r="1.35" fill="currentColor" stroke="none" />
+  <circle cx="19.6" cy="15.1" r="1.35" fill="currentColor" stroke="none" />
+  </symbol>
+  <symbol id="swaxs-autofit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M2.8 4.4L4.4 4.6L5.9 5.3L7.4 6.4L8.7 7.9L9.9 9.6L10.9 11.4L13.3 17.8L14.0 18.9L14.5 18.9L16.3 17.4L17.5 17.0L18.8 17.3L21.2 18.7" />
+  <circle cx="3.9" cy="3.5" r="1.25" fill="currentColor" stroke="none" />
+  <circle cx="6.5" cy="4.1" r="1.25" fill="currentColor" stroke="none" />
+  <circle cx="9.0" cy="8.0" r="1.25" fill="currentColor" stroke="none" />
+  <circle cx="11.6" cy="13.7" r="1.25" fill="currentColor" stroke="none" />
+  <circle cx="14.4" cy="20.4" r="1.25" fill="currentColor" stroke="none" />
+  <circle cx="17.3" cy="17.2" r="1.25" fill="currentColor" stroke="none" />
+  <circle cx="20.1" cy="17.4" r="1.25" fill="currentColor" stroke="none" />
+  </symbol>
+  <symbol id="swaxs-calibration" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="5.2" />
+  <circle cx="12" cy="12" r="9.0" stroke-width="1.5" opacity="0.55" stroke-dasharray="10 3.6" stroke-dashoffset="5" />
+  <circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" />
+  </symbol>
+  <symbol id="swaxs-guinier-ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="3.4" y="4.2" width="17.2" height="11.6" rx="2.8" />
+  <path d="M8.8 15.8 8 20.6l4.6-4.8" />
+  <path d="M6.4 7.2L7.8 7.3L9.2 7.6L10.5 8.1L11.7 8.7L12.6 9.4L13.4 10.3L14.0 11.2L14.8 12.8" stroke-width="1.5" />
+  <path d="M17.4 6.3c.28 1.5.83 2.05 2.29 2.33-1.46.28-2.01.83-2.29 2.33-.28-1.5-.83-2.05-2.29-2.33 1.46-.28 2.01-.83 2.29-2.33z" fill="currentColor" stroke-width=".9" />
+  </symbol>
+  <symbol id="swaxs-quality" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M2.6 4.2L3.3 4.3L3.9 4.5L4.5 5.0L5.1 5.5L6.0 6.9L7.0 9.4L7.3 9.8L7.6 9.8L8.3 9.1L8.8 9.0L9.3 9.2L10.5 9.7L11.2 9.8" stroke-width="1.5" />
+  <path d="M14.6 6.4 16.4 8.2l3.6-4" />
+  <path d="m2.6 17.6 1.9-2.8 1.7 3.4 1.9-3.2 1.9 2.6" stroke-width="1.5" />
+  <path d="m15.2 14.8 4.6 4.6M19.8 14.8l-4.6 4.6" />
+  </symbol>
+  <symbol id="swaxs-reduction" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M5.70 7.58A5.4 5.4 0 0 1 5.70 16.42" stroke-width="2.0" />
+  <path d="M8.89 5.01A9.4 9.4 0 0 1 8.89 18.99" stroke-width="1.5" opacity="0.55" />
+  <circle cx="2.6" cy="12" r="1" fill="currentColor" stroke="none" />
+  <path d="M13.0 4.6L13.7 4.8L14.4 5.5L15.1 6.6L15.8 8.1L16.7 11.7L17.9 18.1L18.2 19.3L18.4 19.4L18.5 19.3L19.3 17.9L19.6 17.6L19.8 17.5L20.1 17.6L20.5 17.8L21.4 18.9" />
+  </symbol>
+  <symbol id="swaxs-subtraction" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M2.8 3.4L4.3 3.6L5.8 4.2L7.2 5.1L8.5 6.5L9.5 7.9L10.4 9.5L12.5 14.8L13.0 15.5L13.4 15.5L15.0 13.9L16.0 13.5L17.3 13.8L19.8 15.4L20.4 15.6L21.2 15.5" />
+  <path d="M3 15.8c5.2.5 9.4 2.2 18 3.8" stroke-width="1.5" opacity="0.55" stroke-dasharray="2.6 2.4" />
+  <path d="M16.4 4.6h4.6" />
+  </symbol>
+  <symbol id="swaxs-synthesis" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3.2 5.4h2.8M3.2 9.6h2.8M3.2 13.8h2.8M3.2 18h2.8" stroke-width="1.5" opacity="0.55" />
+  <path d="M6 5.4v12.6" />
+  <path d="M6 11.7h13.4" stroke-width="1.5" opacity="0.55" />
+  <path d="m18.4 9.1 2.6 2.6-2.6 2.6" />
+  <circle cx="10.6" cy="11.7" r="1.5" fill="currentColor" stroke="none" />
+  <circle cx="15.4" cy="11.7" r="1.5" fill="currentColor" stroke="none" />
+  </symbol>
+  <symbol id="swaxs-ui-ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M11 3.4l1.9 5.2 5.2 1.9-5.2 1.9L11 17.6l-1.9-5.2-5.2-1.9 5.2-1.9z" />
+  <path d="M18.6 15.4v4.6M16.3 17.7h4.6" stroke-width="1.5" />
+  </symbol>
+  <symbol id="swaxs-ui-bars" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3.6 20.4h16.8" />
+  <path d="M6.2 20.4v-6M10.4 20.4V7.6M14.6 20.4v-9M18.8 20.4V4.6" />
+  </symbol>
+  <symbol id="swaxs-ui-beam" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M2.8 12h8" />
+  <path d="M12 12l8.4-5.6M12 12h8.4M12 12l8.4 5.6" stroke-width="1.5" />
+  <circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none" />
+  </symbol>
+  <symbol id="swaxs-ui-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M6 16.4V10.6a6 6 0 0 1 12 0v5.8l1.6 1.8H4.4z" />
+  <path d="M10 20.6a2.2 2.2 0 0 0 4 0" stroke-width="1.5" />
+  </symbol>
+  <symbol id="swaxs-ui-bus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3 16.4h18" />
+  <path d="M6.2 16.4v-3.8M12 16.4v-3.8M17.8 16.4v-3.8" stroke-width="1.5" />
+  <circle cx="6.2" cy="10.8" r="1.7" fill="currentColor" stroke="none" />
+  <circle cx="12" cy="10.8" r="1.7" fill="currentColor" stroke="none" />
+  <circle cx="17.8" cy="10.8" r="1.7" fill="currentColor" stroke="none" />
+  </symbol>
+  <symbol id="swaxs-ui-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3.6 3.6v16.8h16.8" />
+  <path d="m7.4 15 3.8-4.4 3 2.8 5-6" stroke-width="1.5" />
+  </symbol>
+  <symbol id="swaxs-ui-clear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="8.8" />
+  <path d="M9.2 9.2 14.8 14.8M14.8 9.2 9.2 14.8" stroke-width="1.5" />
+  </symbol>
+  <symbol id="swaxs-ui-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M6.2 6.2 17.8 17.8M17.8 6.2 6.2 17.8" />
+  </symbol>
+  <symbol id="swaxs-ui-collect" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4.6 7.6h3l1.6-2.4h5.6l1.6 2.4h3a1.8 1.8 0 0 1 1.8 1.8v8.8a1.8 1.8 0 0 1-1.8 1.8H4.6a1.8 1.8 0 0 1-1.8-1.8V9.4a1.8 1.8 0 0 1 1.8-1.8z" />
+  <circle cx="12" cy="13.4" r="3.4" stroke-width="1.5" />
+  </symbol>
+  <symbol id="swaxs-ui-document" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M14 3.4H7a1.8 1.8 0 0 0-1.8 1.8v13.6A1.8 1.8 0 0 0 7 20.6h10a1.8 1.8 0 0 0 1.8-1.8V8.2z" />
+  <path d="M14 3.4v4.8h4.8" />
+  <path d="M8.8 12.6h6.4M8.8 16.2h4.4" stroke-width="1.5" />
+  </symbol>
+  <symbol id="swaxs-ui-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 3.6v11.2" />
+  <path d="m7.4 10.4 4.6 4.6 4.6-4.6" />
+  <path d="M4 18.2v.8a1.6 1.6 0 0 0 1.6 1.6h12.8A1.6 1.6 0 0 0 20 19v-.8" stroke-width="1.5" />
+  </symbol>
+  <symbol id="swaxs-ui-drive" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="2.8" y="5.2" width="18.4" height="13.6" rx="2.4" />
+  <path d="M2.8 12.6h18.4" stroke-width="1.5" />
+  <circle cx="6.6" cy="15.8" r="1.15" fill="currentColor" stroke="none" />
+  <circle cx="10.4" cy="15.8" r="1.15" fill="currentColor" stroke="none" />
+  </symbol>
+  <symbol id="swaxs-ui-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M15.6 4.4l4 4L8.4 19.6l-4.8.8.8-4.8z" />
+  <path d="M13.4 6.6l4 4" stroke-width="1.5" />
+  </symbol>
+  <symbol id="swaxs-ui-estop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8.4 2.8h7.2l5.6 5.6v7.2l-5.6 5.6H8.4l-5.6-5.6V8.4z" />
+  <path d="M8.2 12h7.6" />
+  </symbol>
+  <symbol id="swaxs-ui-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M2.6 12S6 5.6 12 5.6 21.4 12 21.4 12 18 18.4 12 18.4 2.6 12 2.6 12z" stroke-width="1.5" />
+  <path d="M4.2 4.2l15.6 15.6" />
+  </symbol>
+  <symbol id="swaxs-ui-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M2.6 12S6 5.6 12 5.6 21.4 12 21.4 12 18 18.4 12 18.4 2.6 12 2.6 12z" />
+  <circle cx="12" cy="12" r="2.8" stroke-width="1.5" />
+  </symbol>
+  <symbol id="swaxs-ui-filter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3.4 4.6h17.2l-6.6 7.8v6.2l-4 2v-8.2z" />
+  </symbol>
+  <symbol id="swaxs-ui-flag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M5.4 21V3.6" />
+  <path d="M5.4 4.6h11.4l-2.2 4 2.2 4H5.4z" />
+  </symbol>
+  <symbol id="swaxs-ui-flask" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9.4 3.4h5.2" />
+  <path d="M10.2 3.4v6L4.8 18.6a1.4 1.4 0 0 0 1.2 2h12a1.4 1.4 0 0 0 1.2-2L13.8 9.4v-6" />
+  <path d="M7.4 14.6h9.2" stroke-width="1.5" />
+  </symbol>
+  <symbol id="swaxs-ui-flow-next" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 12h14.4" />
+  <path d="m14.4 8 4.4 4-4.4 4" />
+  </symbol>
+  <symbol id="swaxs-ui-flow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 3.4s-6.2 6.8-6.2 11a6.2 6.2 0 0 0 12.4 0c0-4.2-6.2-11-6.2-11z" />
+  <path d="M9.4 15a2.6 2.6 0 0 0 2.6 2.6" stroke-width="1.5" />
+  </symbol>
+  <symbol id="swaxs-ui-folder-change" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3.4 9.2h13.2l-3-3" />
+  <path d="M20.6 14.8H7.4l3 3" />
+  </symbol>
+  <symbol id="swaxs-ui-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3.2 18.4V6.2A1.8 1.8 0 0 1 5 4.4h4.3l2.1 2.6h7.6a1.8 1.8 0 0 1 1.8 1.8v9.6a1.8 1.8 0 0 1-1.8 1.8H5a1.8 1.8 0 0 1-1.8-1.8z" />
+  </symbol>
+  <symbol id="swaxs-ui-gauge" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3.6 16.8a8.6 8.6 0 1 1 16.8 0" />
+  <path d="m12 15.4 4-5" stroke-width="1.5" />
+  <circle cx="12" cy="15.6" r="1.4" fill="currentColor" stroke="none" />
+  </symbol>
+  <symbol id="swaxs-ui-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="3.6" y="3.6" width="16.8" height="16.8" rx="1.8" />
+  <path d="M3.6 9.2h16.8M3.6 14.8h16.8M9.2 3.6v16.8M14.8 3.6v16.8" stroke-width="1.5" />
+  </symbol>
+  <symbol id="swaxs-ui-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="8.8" />
+  <path d="M12 11v5.6" stroke-width="1.5" />
+  <circle cx="12" cy="7.8" r="1.15" fill="currentColor" stroke="none" />
+  </symbol>
+  <symbol id="swaxs-ui-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="4.6" y="10.4" width="14.8" height="10.2" rx="1.8" />
+  <path d="M8 10.4V7.6a4 4 0 0 1 8 0v2.8" />
+  <circle cx="12" cy="15.5" r="1.2" fill="currentColor" stroke="none" />
+  </symbol>
+  <symbol id="swaxs-ui-log" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3.6 7.2h16.8" />
+  <path d="M3.6 12h12.4" stroke-width="1.5" />
+  <path d="M3.6 16.8h7.6" stroke-width="1.5" />
+  <circle cx="15.6" cy="16.8" r="1.5" fill="currentColor" stroke="none" />
+  </symbol>
+  <symbol id="swaxs-ui-mark-bare" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4.2 4.8L5.5 5.0L6.8 5.7L8.0 6.8L9.2 8.3L10.1 9.9L10.9 11.7L11.7 13.9L12.9 17.9L13.4 18.9L13.7 19.0L13.9 18.9L14.9 17.7L15.4 17.2L15.9 17.0L16.4 16.9L17.3 17.2L19.3 18.6L20.2 19.0" />
+  <circle cx="4.2" cy="4.8" r="1.6" fill="currentColor" stroke="none" />
+  </symbol>
+  <symbol id="swaxs-ui-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="2.8" y="2.8" width="18.4" height="18.4" rx="4.4" />
+  <path d="M6.8 7.6L7.7 7.7L8.6 8.1L9.5 8.7L10.3 9.5L11.0 10.4L11.6 11.4L13.2 15.1L13.6 15.7L13.8 15.8L14.1 15.8L15.0 15.1L15.7 14.9L16.4 14.9L17.2 15.3" stroke-width="1.5" />
+  </symbol>
+  <symbol id="swaxs-ui-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="9" y="3.2" width="6" height="11" rx="3" />
+  <path d="M5.6 11.4a6.4 6.4 0 0 0 12.8 0" />
+  <path d="M12 17.8v3" stroke-width="1.5" />
+  </symbol>
+  <symbol id="swaxs-ui-mode-autonomous" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M20.6 12a8.6 8.6 0 0 0-8.6-8.6 8.6 8.6 0 0 0-6.4 2.8L3.4 8.4" />
+  <path d="M3.4 3.8v4.6H8" />
+  <path d="M3.4 12a8.6 8.6 0 0 0 8.6 8.6 8.6 8.6 0 0 0 6.4-2.8l2.2-2.2" />
+  <path d="M20.6 20.2v-4.6H16" />
+  </symbol>
+  <symbol id="swaxs-ui-mode-standard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M6.8 12h3.6M13.6 12h3.6" />
+  <circle cx="4.2" cy="12" r="2.2" fill="currentColor" stroke="none" />
+  <circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none" />
+  <circle cx="19.8" cy="12" r="2.2" fill="currentColor" stroke="none" />
+  </symbol>
+  <symbol id="swaxs-ui-model" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="8.4" />
+  <ellipse cx="12" cy="12" rx="8.4" ry="3.2" stroke-width="1.5" />
+  </symbol>
+  <symbol id="swaxs-ui-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M20 14.4A8.4 8.4 0 1 1 9.6 4a6.6 6.6 0 0 0 10.4 10.4z" />
+  </symbol>
+  <symbol id="swaxs-ui-next" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="m9.4 5.6 6.4 6.4-6.4 6.4" />
+  </symbol>
+  <symbol id="swaxs-ui-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M14.2 3.8h6v6" />
+  <path d="M20.2 3.8 11.4 12.6" />
+  <path d="M18 14v5a1.8 1.8 0 0 1-1.8 1.8H5.6A1.8 1.8 0 0 1 3.8 19V8.4a1.8 1.8 0 0 1 1.8-1.8h5" />
+  </symbol>
+  <symbol id="swaxs-ui-parent-dir" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M5.6 3.8h12.8" stroke-width="1.5" />
+  <path d="M12 20.6V8.2" />
+  <path d="m6.8 13.4 5.2-5.2 5.2 5.2" />
+  </symbol>
+  <symbol id="swaxs-ui-pass" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M2.8 7.2L3.8 7.3L4.7 7.7L5.7 8.3L6.6 9.1L7.2 10.0L7.9 11.0L8.5 12.3L9.6 14.6L10.1 15.3L10.3 15.4L10.5 15.4L11.5 14.7L12.1 14.5L12.6 14.5L13.2 14.6" stroke-width="1.5" />
+  <path d="m14.6 12.6 2.6 2.6 4.2-6.6" />
+  </symbol>
+  <symbol id="swaxs-ui-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8.4 5.4v13.2M15.6 5.4v13.2" />
+  </symbol>
+  <symbol id="swaxs-ui-peak" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3.4 19.4h17.2" />
+  <path d="M3.4 17.4c3 0 3.6-1.4 5-1.4 1.6 0 2-11.2 3.6-11.2S13.6 16 15.2 16s2.4 1.4 5.4 1.4" stroke-width="1.5" />
+  </symbol>
+  <symbol id="swaxs-ui-ports" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 3.4v4.2M15 3.4v4.2" stroke-width="1.5" />
+  <path d="M6.2 7.6h11.6v3.2a5.8 5.8 0 0 1-11.6 0z" />
+  <path d="M12 16.6v4" />
+  </symbol>
+  <symbol id="swaxs-ui-pr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3.4 19.4h17.2" />
+  <path d="M4.6 19.4c2.6 0 3.2-12.6 7.4-12.6s4.8 12.6 7.4 12.6" stroke-width="1.5" />
+  </symbol>
+  <symbol id="swaxs-ui-prev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="m14.6 5.6-6.4 6.4 6.4 6.4" />
+  </symbol>
+  <symbol id="swaxs-ui-ruler" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="2.8" y="7.6" width="18.4" height="8.8" rx="1.8" />
+  <path d="M6.6 7.6v3.2M10.4 7.6v4.4M14.2 7.6v3.2M18 7.6v4.4" stroke-width="1.5" />
+  </symbol>
+  <symbol id="swaxs-ui-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="10.6" cy="10.6" r="6.4" />
+  <path d="m15.4 15.4 5 5" />
+  </symbol>
+  <symbol id="swaxs-ui-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10.4 2.8h3.2l.5 2.4 1.9.8 2.1-1.3 2.2 2.2-1.3 2.1.8 1.9 2.4.5v3.2l-2.4.5-.8 1.9 1.3 2.1-2.2 2.2-2.1-1.3-1.9.8-.5 2.4h-3.2l-.5-2.4-1.9-.8-2.1 1.3-2.2-2.2 1.3-2.1-.8-1.9-2.4-.5v-3.2l2.4-.5.8-1.9-1.3-2.1 2.2-2.2 2.1 1.3 1.9-.8z" />
+  <circle cx="12" cy="12" r="3" stroke-width="1.5" />
+  </symbol>
+  <symbol id="swaxs-ui-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 6.6h16M4 12h16M4 17.4h16" stroke-width="1.5" />
+  <circle cx="8.6" cy="6.6" r="2.1" fill="currentColor" stroke="none" />
+  <circle cx="15.4" cy="12" r="2.1" fill="currentColor" stroke="none" />
+  <circle cx="10.4" cy="17.4" r="2.1" fill="currentColor" stroke="none" />
+  </symbol>
+  <symbol id="swaxs-ui-start" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8.6 5.4 19 12 8.6 18.6z" />
+  </symbol>
+  <symbol id="swaxs-ui-status-running" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none" />
+  <path d="M17.4 7.1a6.9 6.9 0 0 1 0 9.8M6.6 16.9a6.9 6.9 0 0 1 0-9.8" stroke-width="1.5" />
+  </symbol>
+  <symbol id="swaxs-ui-status-stopped" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="2.4" stroke-width="1.5" />
+  <circle cx="12" cy="12" r="7.4" stroke-width="1.5" opacity="0.55" />
+  </symbol>
+  <symbol id="swaxs-ui-stop-all" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="8.8" />
+  <rect x="8.5" y="8.5" width="7" height="7" rx="1.8" stroke-width="1.5" />
+  </symbol>
+  <symbol id="swaxs-ui-stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="6" y="6" width="12" height="12" rx="2.4" />
+  </symbol>
+  <symbol id="swaxs-ui-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="4" />
+  <path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.5 1.5M17.1 17.1l1.5 1.5M5.4 18.6l1.5-1.5M17.1 6.9l1.5-1.5" stroke-width="1.5" />
+  </symbol>
+  <symbol id="swaxs-ui-tag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3.4 12.6V4.8a1.4 1.4 0 0 1 1.4-1.4h7.8l8 8a1.6 1.6 0 0 1 0 2.2l-6.6 6.6a1.6 1.6 0 0 1-2.2 0z" />
+  <circle cx="8" cy="8" r="1.4" fill="currentColor" stroke="none" />
+  </symbol>
+  <symbol id="swaxs-ui-target" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="8.6" />
+  <circle cx="12" cy="12" r="4.6" stroke-width="1.5" />
+  <circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none" />
+  </symbol>
+  <symbol id="swaxs-ui-thermometer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M14.4 13.8V5a2.4 2.4 0 0 0-4.8 0v8.8a4.4 4.4 0 1 0 4.8 0z" />
+  <path d="M12 16.6V9" stroke-width="1.5" />
+  </symbol>
+  <symbol id="swaxs-ui-timer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="13.4" r="7.4" />
+  <path d="M12 13.4V9.6" stroke-width="1.5" />
+  <path d="M9.6 2.8h4.8M12 2.8v3.2" />
+  </symbol>
+  <symbol id="swaxs-ui-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 6.6h16" />
+  <path d="M9.2 6.6V4.4h5.6v2.2" />
+  <path d="M6.2 6.6l.9 12.4a1.8 1.8 0 0 0 1.8 1.6h6.2a1.8 1.8 0 0 0 1.8-1.6l.9-12.4" />
+  <path d="M10.2 10.6v6M13.8 10.6v6" stroke-width="1.5" />
+  </symbol>
+  <symbol id="swaxs-ui-truncate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="6.4" cy="6.6" r="2.6" />
+  <circle cx="6.4" cy="17.4" r="2.6" />
+  <path d="M8.6 8.2 20 18M8.6 15.8 20 6" stroke-width="1.5" />
+  </symbol>
+  <symbol id="swaxs-ui-vent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 3.6v9.6" />
+  <path d="m8 9.4 4 4 4-4" />
+  <path d="M4.6 17.4h14.8M7.4 20.6h9.2" stroke-width="1.5" />
+  </symbol>
+  <symbol id="swaxs-ui-warning" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M13.5 4.2a1.7 1.7 0 0 0-3 0L2.9 18.4A1.7 1.7 0 0 0 4.4 21h15.2a1.7 1.7 0 0 0 1.5-2.6z" />
+  <path d="M12 9.6v4.2" stroke-width="1.5" />
+  <circle cx="12" cy="17.4" r="1.15" fill="currentColor" stroke="none" />
+  </symbol>
+  <symbol id="swaxs-ui-wrench" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M14.8 3.6a4.8 4.8 0 0 0-4.4 6.6l-6.2 6.2a1.9 1.9 0 0 0 2.7 2.7l6.2-6.2a4.8 4.8 0 0 0 6.6-4.4l-2.8 2.8-2.9-.6-.6-2.9z" />
+  </symbol>
+  <symbol id="swaxs-visualisation" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M2.8 3.6L4.3 3.8L5.8 4.2L7.2 5.0L8.5 6.0L9.6 7.2L10.5 8.5L11.4 10.0L12.9 12.8L13.4 13.5L13.7 13.6L14.0 13.5L15.1 12.7L15.7 12.3L16.8 12.1L17.9 12.3L20.1 13.3L21.2 13.6" stroke-width="1.5" opacity="0.55" />
+  <path d="M2.8 10.0L4.3 10.2L5.8 10.6L7.2 11.4L8.5 12.4L9.6 13.6L10.5 14.9L11.4 16.4L12.9 19.2L13.4 19.9L13.7 20.0L14.0 19.9L15.1 19.1L15.7 18.7L16.8 18.5L17.9 18.7L20.1 19.7L21.2 20.0" stroke-width="1.5" opacity="0.55" />
+  <path d="M2.8 6.8L4.3 7.0L5.8 7.4L7.2 8.2L8.5 9.2L10.5 11.7L12.9 16.0L13.4 16.7L14.0 16.7L15.7 15.5L16.8 15.3L17.9 15.5L20.1 16.5L21.2 16.8" />
+  </symbol>
+  <symbol id="swaxs-watch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 4a8 8 0 1 1-5.66 2.34" />
+  <path d="M9.8 2.3 12 4l-1.7 2.3" />
+  <path d="M6.8 12.2h2.6l1.8-3.6 2.3 6 1.6-2.4h2.1" stroke-width="1.5" />
+  </symbol>
+</svg>
+
+
+<script>
+(function(){
+  var P='/Users/akmaurya/Desktop/Data_local/Auto_Run';
+  var ans={'/api/project':{project_root:P},'/api/monitor/status':{monitoring:false}};
+  window.fetch=function(u){var k=String(u).split('?')[0];
+    var b=ans[k]||{ok:true,message:'mockup: nothing is saved or run'};
+    return Promise.resolve({ok:true,status:200,json:function(){return Promise.resolve(b);},
+                            text:function(){return Promise.resolve(JSON.stringify(b));}});};
+  window.EventSource=function(){this.close=function(){};};
+})();
+</script>
+<script>
+/* Platform icon helpers (generated by tools/build_icon_sprite.py — do not edit). */
+function icoSvg(n){return '<svg class="ico" aria-hidden="true"><use href="#swaxs-ui-'+n+'"/></svg>';}
+function setIco(el,n,text){if(!el)return;el.innerHTML=icoSvg(n)+' ';el.appendChild(document.createTextNode(text==null?'':String(text)));}
+/* Keep every open SWAXS tab on one theme: a toggle in any app is saved under the
+   shared key, and the others follow through the storage event. */
+window.addEventListener('storage',function(e){if(e.key!=='swaxs-theme'||!e.newValue)return;
+  if(document.documentElement.getAttribute('data-theme')!==e.newValue&&typeof window.toggleTheme==='function')window.toggleTheme();});
+/* Charts follow the theme too. swaxsPlotTheme() = current palette for a chart;
+   swaxsRethemePlots() re-colours every Plotly chart on the page, and runs on its
+   own whenever data-theme changes, so no app has to remember to redraw. */
+function swaxsPlotTheme(){var c=getComputedStyle(document.documentElement),
+  g=function(n,d){return (c.getPropertyValue(n)||'').trim()||d;};
+  return {bg:g('--surface','#fff'),fg:g('--txt','#1f2937'),muted:g('--muted','#4b5563'),
+    grid:g('--border','#e5e7eb'),line:g('--border-strong','#c3c9d1'),legend:g('--surface','#fff'),
+    err:g('--err-text','#b91c1c'),accent:g('--accent','#B1040E')};}
+function swaxsRethemePlots(){if(!window.Plotly)return;var T=swaxsPlotTheme();
+  var clear=function(v){return !v||v==='transparent'||/rgba\([^)]*,\s*0\)/.test(String(v));};
+  document.querySelectorAll('.js-plotly-plot').forEach(function(el){try{
+    var L=el.layout||{},u={'font.color':T.fg,'title.font.color':T.fg,'legend.bgcolor':T.legend,'legend.bordercolor':T.grid};
+    if(!clear(L.plot_bgcolor))u.plot_bgcolor=T.bg; if(!clear(L.paper_bgcolor))u.paper_bgcolor=T.bg;
+    Object.keys(L).forEach(function(k){if(/^[xy]axis\d*$/.test(k)){u[k+'.gridcolor']=T.grid;u[k+'.linecolor']=T.line;u[k+'.color']=T.muted;}});
+    window.Plotly.relayout(el,u);}catch(e){}});}
+/* Carry the theme along on every link to another SWAXS app (hub Open buttons,
+   ← Hub links): add ?theme=<current> just before the browser follows it. */
+document.addEventListener('click',function(e){var a=e.target&&e.target.closest&&e.target.closest('a[href]');if(!a)return;
+  try{var u=new URL(a.href,location.href);if(!/^(localhost|127\.0\.0\.1)$/.test(u.hostname)||u.port===location.port)return;
+    u.searchParams.set('theme',document.documentElement.getAttribute('data-theme')||'light');a.href=u.toString();}catch(_){}},true);
+/* Uniform top bar: apps without their own live status / project display carry
+   the standard placeholders (#barStatus, #barProject); fill them from the app's
+   own /api/health and /api/project so every bar shows the same information. */
+(function(){
+  function stat(){var el=document.getElementById('barStatus');if(!el)return;var t=el.querySelector('.bar-status-txt');
+    fetch('/api/health',{cache:'no-store'}).then(function(r){el.classList.toggle('ok',r.ok);el.classList.toggle('down',!r.ok);
+      if(t)t.textContent=r.ok?'Connected':'Offline';}).catch(function(){el.classList.remove('ok');el.classList.add('down');if(t)t.textContent='Offline';});}
+  function proj(){var el=document.getElementById('barProject');if(!el)return;
+    fetch('/api/project',{cache:'no-store'}).then(function(r){return r.ok?r.json():{};}).then(function(d){
+      var p=(d&&(d.project_root||d.root||d.project))||'';el.textContent=p||'no project selected';
+      el.title=p?('Project folder: '+p):'No project selected in the hub';}).catch(function(){});}
+  function go(){stat();proj();setInterval(stat,5000);setInterval(proj,30000);}
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',go);else go();
+})();
+/* Shared folder picker for every Browse… button: swaxsBrowse('inputId', after).
+   Lists folders through the app's own GET /api/browse ({current,parent,dirs}),
+   starts at the folder already typed (relative paths open inside the project),
+   writes the chosen path into the input, fires its change event, then calls
+   after() if given (e.g. the app's Set). Names go in as TEXT, never as HTML. */
+function swaxsBrowse(id,after){var inp=document.getElementById(id);if(!inp)return;
+  var bd=document.createElement('div');bd.className='swx-pick-bd';
+  var m=document.createElement('div');m.className='swx-pick';m.setAttribute('role','dialog');m.setAttribute('aria-label','Choose a folder');
+  m.innerHTML='<div class="swx-pick-hd"><b>Choose a folder</b><button type="button" class="swx-pick-x" aria-label="Close">'+icoSvg('close')+'</button></div>'
+   +'<div class="swx-pick-path"><button type="button" class="btn btn-ghost btn-sm swx-up">↑ Up</button><input type="text" class="swx-cur" spellcheck="false"></div>'
+   +'<div class="swx-pick-list"></div>'
+   +'<div class="swx-pick-ft"><button type="button" class="btn btn-ghost btn-sm swx-can">Cancel</button><button type="button" class="btn btn-primary btn-sm swx-ok">Select this folder</button></div>';
+  bd.appendChild(m);document.body.appendChild(bd);
+  var cur=m.querySelector('.swx-cur'),list=m.querySelector('.swx-pick-list'),up=m.querySelector('.swx-up'),par=null;
+  function close(){document.removeEventListener('keydown',key,true);bd.remove();}
+  function key(e){if(e.key==='Escape'){e.stopPropagation();close();}}
+  function load(path){list.textContent='Loading…';
+    fetch('/api/browse?path='+encodeURIComponent(path||''),{cache:'no-store'}).then(function(r){return r.json();}).then(function(d){
+      cur.value=d.current||'';par=d.parent;up.disabled=!par;list.textContent='';
+      (d.dirs||[]).forEach(function(n){var b=document.createElement('button');b.type='button';b.className='swx-dir';
+        b.innerHTML=icoSvg('folder')+' ';b.appendChild(document.createTextNode(n));
+        b.onclick=function(){load((d.current||'').replace(/[\\/]+$/,'')+'/'+n);};
+        list.appendChild(b);});
+      if(!(d.dirs||[]).length){var e=document.createElement('div');e.className='swx-empty';e.textContent='No sub-folders here.';list.appendChild(e);}
+    }).catch(function(){list.textContent='Could not list this folder.';});}
+  m.querySelector('.swx-pick-x').onclick=close;m.querySelector('.swx-can').onclick=close;
+  bd.addEventListener('mousedown',function(e){if(e.target===bd)close();});
+  up.onclick=function(){if(par)load(par);};
+  cur.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();load(cur.value);}});
+  m.querySelector('.swx-ok').onclick=function(){inp.value=cur.value;close();
+    inp.dispatchEvent(new Event('input',{bubbles:true}));inp.dispatchEvent(new Event('change',{bubbles:true}));
+    if(typeof after==='function')after();};
+  document.addEventListener('keydown',key,true);load(inp.value);}
+if(window.MutationObserver)new MutationObserver(function(){swaxsRethemePlots();})
+  .observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+</script>
+
+<header class="topbar">
+  <div class="app-lockup">
+    <!-- reduction: its own mark, the same artwork as its hub card and
+     tab icon. Generated by tools/build_icon_sprite.py from
+     assets/icons/swaxs-icons-svg/swaxs-reduction.svg — do not edit. -->
+<svg class="app-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.70 7.58A5.4 5.4 0 0 1 5.70 16.42" stroke-width="2.0"/>
+  <path d="M8.89 5.01A9.4 9.4 0 0 1 8.89 18.99" stroke-width="1.5" opacity="0.55"/>
+  <circle cx="2.6" cy="12" r="1" fill="currentColor" stroke="none"/>
+  <path d="M13.0 4.6L13.7 4.8L14.4 5.5L15.1 6.6L15.8 8.1L16.7 11.7L17.9 18.1L18.2 19.3L18.4 19.4L18.5 19.3L19.3 17.9L19.6 17.6L19.8 17.5L20.1 17.6L20.5 17.8L21.4 18.9"/></svg>
+
+    <h1>Reduction <span>&amp; Correction</span></h1>
+  </div>
+  <span class="conn-pill" id="sse-row"><span id="sse-dot"></span><span id="sse-txt">Connecting…</span></span>
+  <span id="topbar-path"></span>
+  <button id="themeToggle" class="theme-toggle" onclick="toggleTheme()" title="Toggle light / dark"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-moon"/></svg></button>
+  <span class="topbar-sub">Port 5102 · <a href="http://localhost:5100">← Hub</a></span>
+</header>
+<div id="app">
+
+<!-- ── Sidebar ──────────────────────────────────────────────────────────── -->
+
+<nav id="sidebar">
+  <div class="nav-section-label">Instrument</div>
+  <button class="nav-btn active" data-inst="bl" onclick="pickInst('bl')"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-beam"/></svg></span>
+    <span>SSRL BL 1-5<span class="inst-sub">SPEC · .raw + CSV/PDI</span></span></button>
+  <button class="nav-btn" data-inst="sp" onclick="pickInst('sp')"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-flask"/></svg></span>
+    <span>SAXSpoint 700<span class="inst-sub">SAXSdrive · .h5z (NeXus)</span></span></button>
+  <div style="padding:14px 16px;font-size:13px;line-height:1.5;color:rgba(var(--sf),.75)">
+    Follows the reactor's instrument (Instruments tab). Both write the same 1D .dat to
+    <code>1D/SAXS/Reduction</code>, so Average, Background, Quality and Analysis work the same.</div>
+</nav>
+
+
+<!-- ── Main ─────────────────────────────────────────────────────────────── -->
+<div id="main">
+  <div class="toptabbar">
+    <button class="toptab active" data-t="setup" onclick="pickTab('setup')">Setup</button>
+    <button class="toptab" data-t="run" onclick="pickTab('run')">Run &amp; monitor</button>
+    <span id="instNote" style="margin-left:auto;align-self:center;font-size:13px;color:var(--muted)">SSRL BL 1-5</span>
+  </div>
+
+  
+
+
+  <!-- ══════════════════════════════
+       TAB: SETUP
+  ══════════════════════════════ -->
+  <div id="tab-setup" class="tab-panel active">
+
+    <!-- Directories -->
+    <div class="card">
+      <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-folder"/></svg> Directories</div>
+      <div class="fg">
+        <label>Data directory (2D)</label>
+        <div class="cell">
+          <div class="ir">
+            <input type="text" id="cfg-data-dir" placeholder="/path/to/experiment/2D" />
+            <button class="btn btn-ghost btn-sm" onclick="openBrowser('cfg-data-dir','dir')">Browse…</button>
+          </div>
+          <span class="fnote">Folder with SAXS/ and WAXS/ subfolders of .raw files.</span>
+        </div>
+
+        <label>Output directory (1D)</label>
+        <div class="cell">
+          <div class="ir">
+            <input type="text" id="cfg-output-dir" placeholder="Blank = 1D/ folder beside 2D/" />
+            <button class="btn btn-ghost btn-sm" onclick="openBrowser('cfg-output-dir','dir')">Browse…</button>
+          </div>
+          <span class="fnote">Where .dat files are saved. Leave blank to use a 1D/ folder beside the 2D folder.</span>
+        </div>
+
+        <label>PONI directory</label>
+        <div class="cell">
+          <div class="ir">
+            <input type="text" id="cfg-poni-dir" placeholder="/path/to/poni" />
+            <button class="btn btn-ghost btn-sm" onclick="openBrowser('cfg-poni-dir','dir')">Browse…</button>
+          </div>
+          <span class="fnote">Folder with the .poni calibration and .edf mask files.</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Calibration files -->
+    <div class="card">
+      <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-calibration"/></svg> Calibration &amp; mask files</div>
+      <div class="fg">
+        <label>SAXS PONI filename</label>
+        <div class="cell">
+          <div class="ir">
+            <input type="text" id="cfg-saxs-poni" placeholder="atT_SAXS.poni" />
+          </div>
+          <span class="fnote">Filename only. The file must be in the PONI directory.</span>
+        </div>
+
+        <label>WAXS PONI filename</label>
+        <div class="cell">
+          <div class="ir">
+            <input type="text" id="cfg-waxs-poni" placeholder="atT_WAXS.poni" />
+          </div>
+        </div>
+
+        <label>SAXS mask filename</label>
+        <div class="cell">
+          <div class="ir">
+            <input type="text" id="cfg-saxs-mask" placeholder="RT_SAXS_mask_03.edf (blank = no mask)" />
+          </div>
+        </div>
+
+        <label>WAXS mask filename</label>
+        <div class="cell">
+          <div class="ir">
+            <input type="text" id="cfg-waxs-mask" placeholder="blank = no mask" />
+          </div>
+        </div>
+
+        <label>SAXS dark frame filename</label>
+        <div class="cell">
+          <div class="ir">
+            <input type="text" id="cfg-saxs-dark" placeholder="blank = no 2D dark subtraction" />
+          </div>
+          <span class="fnote">2D dark frame subtracted pixel by pixel before integration. Separate from the scalar I₀ and Bstop offsets.</span>
+        </div>
+
+        <label>WAXS dark frame filename</label>
+        <div class="cell">
+          <div class="ir">
+            <input type="text" id="cfg-waxs-dark" placeholder="blank = no 2D dark subtraction" />
+          </div>
+        </div>
+
+        <label>SAXS flat-field filename</label>
+        <div class="cell">
+          <div class="ir">
+            <input type="text" id="cfg-saxs-flat" placeholder="blank = no flat-field correction" />
+          </div>
+          <span class="fnote">2D pixel-sensitivity map. Data are divided by it to correct detector non-uniformity.</span>
+        </div>
+
+        <label>WAXS flat-field filename</label>
+        <div class="cell">
+          <div class="ir">
+            <input type="text" id="cfg-waxs-flat" placeholder="blank = no flat-field correction" />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Detector + Sample -->
+    <div class="two-col">
+      <div class="card">
+        <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-ruler"/></svg> Detector size (pixels)</div>
+        <div class="fg">
+          <label>SAXS rows</label>
+          <div class="cell"><div class="ir">
+            <input type="number" id="cfg-saxs-rows" value="1043" min="1" />
+          </div></div>
+
+          <label>SAXS columns</label>
+          <div class="cell"><div class="ir">
+            <input type="number" id="cfg-saxs-cols" value="981" min="1" />
+          </div></div>
+
+          <label>WAXS rows</label>
+          <div class="cell"><div class="ir">
+            <input type="number" id="cfg-waxs-rows" value="195" min="1" />
+          </div></div>
+
+          <label>WAXS columns</label>
+          <div class="cell"><div class="ir">
+            <input type="number" id="cfg-waxs-cols" value="487" min="1" />
+          </div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-flask"/></svg> Sample &amp; beam</div>
+        <div class="fg">
+          <label>Compound formula</label>
+          <div class="cell">
+            <div class="ir"><input type="text" id="cfg-compound" value="C2H4" placeholder="H2O, SiO2…" /></div>
+          </div>
+
+          <label>X-ray energy (keV)</label>
+          <div class="cell">
+            <div class="ir"><input type="number" id="cfg-energy" value="12" step="0.1" min="1" /></div>
+          </div>
+
+          <label>Density (g/cm³)</label>
+          <div class="cell">
+            <div class="ir"><input type="number" id="cfg-density" value="0.92" step="0.01" min="0.001" /></div>
+          </div>
+
+          <label>Thickness (m)</label>
+          <div class="cell">
+            <div class="ir"><input type="text" id="cfg-thickness" placeholder="Blank = from transmission" /></div>
+            <span class="fnote">In metres (0.001 = 1 mm). Leave blank to calculate from transmission (Beer-Lambert).</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Processing options -->
+    <div class="card">
+      <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-settings"/></svg> Processing options</div>
+      <div class="fg">
+        <label>Mode</label>
+        <div class="cell"><div class="ir">
+          <select id="cfg-mode">
+            <option value="SWAXS" selected>SWAXS (both detectors)</option>
+            <option value="SAXS">SAXS only</option>
+            <option value="WAXS">WAXS only</option>
+          </select>
+        </div></div>
+
+        <label>Metadata format</label>
+        <div class="cell"><div class="ir">
+          <select id="cfg-meta">
+            <option value="csv" selected>CSV (most SSRL beamlines)</option>
+            <option value="pdi">PDI</option>
+          </select>
+        </div></div>
+
+        <label>Radial bins (npt)</label>
+        <div class="cell">
+          <div class="ir"><input type="number" id="cfg-npt" value="1000" min="10" max="10000" /></div>
+          <span class="fnote">Number of q bins in the output profile. 1000 is a good default.</span>
+        </div>
+
+        <label>Error model</label>
+        <div class="cell"><div class="ir">
+          <select id="cfg-error-model">
+            <option value="poisson" selected>Poisson (photon counting)</option>
+            <option value="azimuthal">Azimuthal</option>
+          </select>
+        </div></div>
+
+        <label>Normalise 1D by</label>
+        <div class="cell">
+          <!-- Pill toggle row -->
+          <div class="norm-pills" id="norm-pills">
+            <button type="button" class="norm-pill none-pill" data-norm=""
+                    title="No normalisation: raw integrated counts">
+              None
+            </button>
+            <button type="button" class="norm-pill active" data-norm="bstop"
+                    title="Divide by Bstop (transmitted-beam monitor). Standard at SSRL.">
+              Bstop
+            </button>
+            <button type="button" class="norm-pill" data-norm="i0"
+                    title="Divide by I₀ (incident-beam monitor)">
+              I₀
+            </button>
+            <button type="button" class="norm-pill" data-norm="absolute"
+                    title="Divide by Bstop × d (cm) → intensity in cm⁻¹">
+              Absolute
+            </button>
+          </div>
+
+          <!-- Absolute calibration constant panel — visible only when Absolute is active -->
+          <div id="abs-calib-panel" style="display:none; margin-top:10px;
+               background:var(--accent-lt); border:1px solid rgba(140,21,21,.20);
+               border-radius:7px; padding:12px 14px;">
+            <div style="font-size:13px; font-weight:700; color:var(--accent); margin-bottom:8px;">
+              <svg class="ico" aria-hidden="true"><use href="#swaxs-ui-target"/></svg> Absolute calibration constant K
+            </div>
+            <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+              <input type="number" id="cfg-abs-calib" value="1.0"
+                     step="any" min="0" placeholder="1.0"
+                     style="width:160px;"
+                     title="Calibration constant from a water or glassy-carbon standard" />
+              <span style="font-size:13px; color:var(--muted); font-family:var(--mono);">cm · (monitor units)⁻¹</span>
+            </div>
+            <div style="font-size:13px; color:var(--muted); margin-top:8px; line-height:1.6;">
+              Applied as:
+              <code style="font-size:12px; background:rgba(0,0,0,.07); padding:2px 8px; border-radius:4px;">
+                dΣ/dΩ (cm⁻¹) = K × counts / (B<sub>stop</sub> × d<sub>cm</sub>)
+              </code><br>
+              <strong>Finding K:</strong> measure a primary standard under the same conditions, then
+              K = I<sub>ref</sub>(q) / [counts(q) / (B<sub>stop</sub> × d<sub>cm</sub>)]
+              over a q range where the reference value is known.<br>
+              &nbsp;• <strong>Water</strong>: use the flat high-q plateau
+              (~1.65 × 10⁻² cm⁻¹ at 25 °C).<br>
+              &nbsp;• <strong>Glassy carbon</strong>: use the beamline's absolute
+              dΣ/dΩ curve (NIST SRM 3600 recommended).<br>
+              Keep K = <code>1.0</code> for <em>semi-absolute</em> output
+              (proportional to dΣ/dΩ, not calibrated).
+            </div>
+          </div>
+
+          <!-- Non-physical combination warning -->
+          <div id="norm-warn" class="norm-warn">
+            <svg class="ico" aria-hidden="true"><use href="#swaxs-ui-warning"/></svg> I₀ and Bstop together is non-physical:
+            B<sub>stop</sub> ∝ Φ₀·T already contains the incident flux,
+            so both double-count it. Use one.
+          </div>
+
+          <!-- Equation reference — one row per mode, highlights active selection -->
+          <div class="norm-eq-label">What each mode computes</div>
+          <div class="norm-eq-block">
+
+            <div class="norm-eq-row eq-active" id="eq-none">
+              <span class="eq-title">None</span>: raw integrated counts, no correction<br>
+              <code class="eq-formula">I(q) = counts(q)</code>
+              <div class="eq-desc">
+                Output in detector counts. For diagnostics, or when you apply
+                all corrections elsewhere.
+              </div>
+            </div>
+
+            <div class="norm-eq-row" id="eq-bstop">
+              <span class="eq-title">Bstop</span>: divide by the transmitted-beam monitor<br>
+              <code class="eq-formula">I(q) = counts(q) / B<sub>stop</sub></code>
+              <div class="eq-desc">
+                B<sub>stop</sub> ∝ Φ₀·T (incident flux × transmission), so this corrects
+                beam intensity <em>and</em> sample absorption in one step.
+                <strong>Recommended default at SSRL.</strong>
+                I(q) ∝ dΣ/dΩ × constant.
+              </div>
+            </div>
+
+            <div class="norm-eq-row" id="eq-i0">
+              <span class="eq-title">I₀</span>: divide by the incident-beam monitor<br>
+              <code class="eq-formula">I(q) = counts(q) / I₀</code>
+              <div class="eq-desc">
+                Corrects incident flux Φ₀ only; the result still carries the
+                transmission T. Use when Bstop is missing or unreliable.
+                Do <strong>not</strong> combine with Bstop or Absolute:
+                both already contain Φ₀ (B<sub>stop</sub> ∝ Φ₀·T).
+              </div>
+            </div>
+
+            <div class="norm-eq-row" id="eq-absolute">
+              <span class="eq-title">Absolute</span>: intensity in cm⁻¹<br>
+              <code class="eq-formula">I(q) = counts(q) / (B<sub>stop</sub> · d<sub>cm</sub>) ∝ dΣ/dΩ [cm⁻¹]</code>
+              <div class="eq-desc">
+                Since B<sub>stop</sub> ∝ Φ₀·T, dividing by B<sub>stop</sub>·d gives
+                intensity proportional to the differential cross-section dΣ/dΩ (cm⁻¹).
+                True absolute units need K from a primary standard (water or glassy carbon):
+                <br>
+                <code class="eq-formula">dΣ/dΩ (cm⁻¹) = K · counts(q) / (B<sub>stop</sub> · d<sub>cm</sub>)</code>
+                <br>
+                Already includes Bstop and I₀, so selecting Absolute deselects both.
+              </div>
+            </div>
+
+          </div><!-- /norm-eq-block -->
+
+          <span class="fnote" style="margin-top:8px;">
+            Click to toggle. Active terms are multiplied into pyFAI's
+            <code>normalization_factor</code>, which divides every pixel before integration.
+            Choose one mode.
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <!-- PyFAI Integration Parameters -->
+    <div class="card">
+      <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-ruler"/></svg> pyFAI integration</div>
+      <div class="fg">
+
+        <label>Output unit</label>
+        <div class="cell">
+          <div class="ir">
+            <select id="cfg-unit">
+              <option value="q_nm^-1" selected>q (nm⁻¹)</option>
+              <option value="q_A^-1">q (Å⁻¹)</option>
+              <option value="2th_deg">2θ (degrees)</option>
+              <option value="2th_rad">2θ (radians)</option>
+            </select>
+          </div>
+          <span class="fnote">Radial unit written to the .dat file and shown in the 1D viewer. Other apps default to nm⁻¹.</span>
+        </div>
+
+        <label>Solid angle correction</label>
+        <div class="cell" style="padding-top:8px;">
+          <div class="tog-wrap">
+            <label class="tog">
+              <input type="checkbox" id="cfg-solid-angle" checked>
+              <span class="tog-sl"></span>
+            </label>
+            <span style="font-size:14px; color:var(--muted);">Corrects the cos³θ pixel solid-angle variation. Leave on.</span>
+          </div>
+        </div>
+
+        <label>Polarization factor <i>p</i></label>
+        <div class="cell">
+          <div class="ir">
+            <input type="number" id="cfg-polarization" value="0.99"
+                   step="0.01" min="-1" max="1" placeholder="0.99" />
+            <button class="btn btn-ghost btn-xs" onclick="document.getElementById('cfg-polarization').value=''">
+              Clear (off)
+            </button>
+          </div>
+          <span class="fnote">
+            <strong>p = +1</strong> horizontal,
+            <strong>p = −1</strong> vertical,
+            <strong>p = 0</strong> unpolarised,
+            <strong>~0.99</strong> typical at SSRL.
+            Clear to skip the correction.
+          </span>
+        </div>
+
+        <label>q range (min / max)</label>
+        <div class="cell">
+          <div class="ir">
+            <input type="number" id="cfg-q-min" placeholder="auto" step="any" min="0"
+                   style="width:110px;" title="Minimum q (or 2θ). Blank = full range" />
+            <span style="color:var(--muted); font-size:13px; padding:0 4px;">to</span>
+            <input type="number" id="cfg-q-max" placeholder="auto" step="any" min="0"
+                   style="width:110px;" title="Maximum q (or 2θ)" />
+          </div>
+          <span class="fnote">
+            Limits integration to this range, in the output unit.
+            Fill both fields to apply; blank = full detector range.
+          </span>
+        </div>
+
+        <label>Azimuthal range χ (min / max)</label>
+        <div class="cell">
+          <div class="ir">
+            <input type="number" id="cfg-chi-min" placeholder="auto" step="1" min="-180" max="360"
+                   style="width:110px;" title="χ minimum in degrees" />
+            <span style="color:var(--muted); font-size:13px; padding:0 4px;">to</span>
+            <input type="number" id="cfg-chi-max" placeholder="auto" step="1" min="-180" max="360"
+                   style="width:110px;" title="χ maximum in degrees" />
+            <span style="font-size:13px; color:var(--muted); margin-left:4px;">°</span>
+          </div>
+          <span class="fnote">
+            Limits integration to a sector (e.g. −90° to +90° for a half circle).
+            Fill both fields to apply; blank = full 360°.
+          </span>
+        </div>
+
+        <label>Dummy value</label>
+        <div class="cell">
+          <div class="ir">
+            <input type="number" id="cfg-dummy" placeholder="Blank = none" step="any"
+                   style="width:130px;" title="Pixel values equal to dummy are treated as masked" />
+            <span style="font-size:13px; color:var(--muted); margin-left:4px;">±</span>
+            <input type="number" id="cfg-delta-dummy" placeholder="Tolerance" step="any" min="0"
+                   style="width:120px;" title="Pixels within ± this tolerance of the dummy value are masked" />
+          </div>
+          <span class="fnote">
+            Pixels with |data − dummy| ≤ Δdummy are masked.
+            Use when the detector flags dead pixels with a set value.
+          </span>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Advanced -->
+    <div class="card">
+      <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-wrench"/></svg> Advanced (keep defaults if unsure)</div>
+      <div class="fg">
+        <label>I₀ dark-current offset</label>
+        <div class="cell"><div class="ir">
+          <input type="number" id="cfg-i0-offset" value="0.0" step="0.001" />
+        </div></div>
+
+        <label>Bstop dark-current offset</label>
+        <div class="cell"><div class="ir">
+          <input type="number" id="cfg-bstop-offset" value="0.0" step="0.001" />
+        </div></div>
+
+        <label>I₀ air measurement</label>
+        <div class="cell">
+          <div class="ir">
+            <input type="number" id="cfg-i0-air" value="0.0" step="0.001" />
+          </div>
+          <span class="fnote">Mean I₀ with no sample. Gives T = (Bstop/I₀)<sub>sample</sub> / (Bstop/I₀)<sub>air</sub>. 0 = skip.</span>
+        </div>
+
+        <label>Bstop air measurement</label>
+        <div class="cell">
+          <div class="ir">
+            <input type="number" id="cfg-bstop-air" value="0.0" step="0.001" />
+          </div>
+          <span class="fnote">Mean Bstop with no sample. Air correction applies only when both air values are non-zero.</span>
+        </div>
+
+        <label>SAXS prefix to strip</label>
+        <div class="cell">
+          <div class="ir"><input type="text" id="cfg-saxs-prefix" placeholder="e.g. sone_ (blank if none)" /></div>
+        </div>
+
+        <label>WAXS prefix to strip</label>
+        <div class="cell">
+          <div class="ir"><input type="text" id="cfg-waxs-prefix" placeholder="e.g. b_tassone_ (blank if none)" /></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Save / Load -->
+    <div class="card">
+      <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-drive"/></svg> Save or load config (YAML)</div>
+      <div class="fg">
+        <label>Config file path</label>
+        <div class="cell">
+          <div class="ir">
+            <input type="text" id="cfg-yaml-path" placeholder="/path/to/config.yml" />
+            <button class="btn btn-ghost btn-sm" onclick="openBrowser('cfg-yaml-path','file')">Browse…</button>
+          </div>
+          <span class="fnote">Browse to a .yml file to load, or type a new path to save.</span>
+        </div>
+      </div>
+      <div style="margin-top:14px;" class="btn-grp">
+        <button class="btn btn-primary" onclick="saveConfig()">Save as YAML</button>
+        <button class="btn btn-ghost"   onclick="loadConfig()">Load from YAML</button>
+      </div>
+    </div>
+
+  </div><!-- /tab-setup -->
+
+
+  <!-- ══════════════════════════════
+       TAB: RUN & MONITOR
+  ══════════════════════════════ -->
+  <div id="tab-run" class="tab-panel">
+
+    <div class="card">
+      <div class="card-hd">Controls</div>
+      <div id="run-bar">
+        <button class="btn btn-primary" id="btn-run" onclick="startRun()"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-start"/></svg> Run now</button>
+        <button class="btn btn-err"     id="btn-stop" onclick="stopRun()"
+                style="display:none;"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-stop"/></svg> Stop</button>
+        <span id="run-badge" class="badge b-green">Ready</span>
+        <div class="vdiv"></div>
+        <div class="tog-wrap">
+          <label class="tog">
+            <input type="checkbox" id="mon-tog" onchange="toggleMonitor()">
+            <span class="tog-sl"></span>
+          </label>
+          <span style="font-weight:600;">Watch for new files</span>
+        </div>
+        <div class="inline">
+          <span class="hint">every</span>
+          <input type="number" id="mon-interval" value="10" min="1" style="width:60px; padding:5px 8px;" />
+          <span class="hint">seconds</span>
+        </div>
+        <div class="vdiv"></div>
+        <label class="inline" style="gap:6px; cursor:pointer;"
+               title="Off (default): only new frames are reduced.&#10;On: every frame in the folder is reduced again, oldest first, before new ones.">
+          <input type="checkbox" id="mon-reprocess" />
+          <span class="hint">Reprocess existing frames</span>
+        </label>
+        <div style="margin-left:auto;" class="btn-grp">
+          <button class="btn btn-ghost btn-sm" onclick="clearLog()">Clear log</button>
+          <button class="btn btn-ghost btn-sm" id="btn-retry" onclick="retryFailed()"
+                  title="Retry frames skipped after 3 failures.&#10;Does not redo frames that worked (use Reprocess existing frames).">↻ Retry failed</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="flex:1; display:flex; flex-direction:column;">
+      <div class="card-hd" style="margin-bottom:10px;">Live log</div>
+      <div id="log-box">Waiting for run…</div>
+    </div>
+
+  </div><!-- /tab-run -->
+
+
+
+
+  <div id="tab-sp-setup" class="tab-panel">
+   <div class="sp-steps"><b>SAXSpoint 700 reduction</b>: the correction order of Pauw et al. (J. Appl. Cryst. 50, 1800, 2017),
+     with the tools of SAXSanalysis. Pixel-dependent corrections run <b>on the 2D image</b>; combining and scaling run <b>on 1D</b>.
+     <span class="tagsrc">from the file</span> read from each SAXSdrive file · <span class="tagsrc todo">to confirm</span> its place in the file is still to be checked.
+     Click a step to jump to it; untick to skip it (a skipped step is written in the report).
+     <div class="chain" id="chain"></div></div>
+   <div class="sp-wrap"><div style="display:flex;flex-direction:column;gap:18px">
+
+    <div class="card" id="st1"><div class="card-hd"><span class="stepno">1</span>Read the files<span class="where w2d">on 2D, per pixel</span></div>
+      <div class="fg">
+        <label>Data folder</label><div class="cell"><div class="ir"><input value="/Users/akmaurya/Desktop/Data_local/Auto_Run/2D/SAXS"><button class="btn btn-ghost btn-sm">Browse…</button></div>
+          <span class="fnote">Autonomous: where the reactor copies the SAXSdrive files. Manual: any experiment folder (Run &amp; monitor → Manual).</span></div>
+        <label>Files</label><div class="cell"><div class="ir"><input value="*.h5z, *.h5, *.nxs"></div>
+          <span class="fnote">.h5z is a zip container around the HDF5 file (SAXSanalysis p. 6): unpacked to a temporary copy, the original is never changed.</span></div>
+        <label>Experiment protocol</label><div class="cell"><div class="ir"><input value="(found in the experiment folder)"></div>
+          <span class="fnote">Sample names and stage values SAXSdrive keeps outside the file name.</span></div>
+        <label>Detector</label><div class="cell"><span class="fromfile">EIGER2 R 1M · 1028 × 1062 px · 75 µm</span><span class="tagsrc todo">to confirm</span></div>
+        <label>Acquisition</label><div class="cell"><span class="fromfile">Frame mode · 10 frames × 30 s · beamstop 2 mm</span><span class="tagsrc">from the file</span></div>
+      </div><div class="lit">Pauw 2017 "DS": undo storage quirks before any correction.</div></div>
+
+    <div class="card" id="st2"><div class="card-hd"><span class="stepno">2</span>Masks<span class="where w2d">on 2D, per pixel</span></div>
+      <div class="fg">
+        <label>Applied</label><div class="cell"><div class="sp-chk">
+          <label><input type="checkbox" checked data-ov="gaps"> Detector module gaps</label>
+          <label><input type="checkbox" checked> Dead and hot pixels (detector pixel mask from the file)</label>
+          <label><input type="checkbox" checked data-ov="bs"> Beamstop shadow</label>
+          <label><input type="checkbox"> Region mask file</label>
+          <label><input type="checkbox"> Threshold</label></div></div>
+        <label>Beamstop radius</label><div class="cell"><div class="ir"><input type="number" value="1.2" step="0.1" style="width:90px"><span class="hint">mm on the detector (the file gives the beamstop: 1, 2 or 3 mm); enlarge to hide its edge</span></div></div>
+        <label>Region mask file</label><div class="cell"><div class="ir"><input value="poni/SP700_mask.edf"><button class="btn btn-ghost btn-sm">Browse…</button></div>
+          <span class="fnote">Boxes, pies, polygons (SAXSanalysis 6.2.5.1); draw it once in the Calibration app, or on the stitched panorama.</span></div>
+        <label>Threshold</label><div class="cell"><div class="ir"><span class="hint">keep</span><input type="number" value="0" style="width:90px"><span class="hint">&lt; I &lt;</span><input type="number" value="1e7" style="width:110px"><span class="hint">counts (6.2.5.2)</span></div></div>
+      </div><div class="lit">Pauw 2017 "MK": masked pixels take part in no later step.</div></div>
+
+    <div class="card" id="st3"><div class="card-hd"><span class="stepno">3</span>Uncertainty and frames<span class="where w2d">on 2D, per pixel</span></div>
+      <div class="fg">
+        <label>Counting error</label><div class="cell"><span class="fromfile">σ² = counts, per pixel, from the raw counts</span>
+          <span class="fnote">Computed first and carried through every step (Pauw 2017 "PU": before dead time, dark or flat field change the counts).</span></div>
+        <label>Combine frames</label><div class="cell"><div class="norm-pills sp-pills" data-name="frames"><button type="button" class="norm-pill active" data-v="mean" title="SAXSanalysis frame averager">Average all</button><button type="button" class="norm-pill" data-v="sel" title="Only some frames, e.g. when the sample changed">Average selected</button><button type="button" class="norm-pill" data-v="median" title="Average, then a median over N frames (rejects spikes)">Average + median</button></div>
+          <div class="sp-sub" data-for="frames" data-v="sel"><div class="ir"><span class="hint">frames</span><input value="1-8" style="width:120px"><span class="hint">(1 = first)</span></div></div>
+          <div class="sp-sub" data-for="frames" data-v="median"><div class="ir"><span class="hint">median over</span><input type="number" value="3" style="width:80px"><span class="hint">frames</span></div></div></div>
+        <label>Reject outlier frames</label><div class="cell"><div class="ir"><input type="checkbox" checked style="flex:none"><span class="hint">total counts more than</span><input type="number" value="5" style="width:70px"><span class="hint">× MAD from the median (bubbles, beam drops)</span></div></div>
+        <label>Final error bar</label><div class="cell"><div class="ir"><select><option>The larger of Poisson and frame spread</option><option>Poisson only</option><option>Frame spread only</option></select></div>
+          <span class="fnote">The larger of the two estimates, as Pauw advises; the frame spread needs 5 or more frames (the manual's advice).</span></div>
+        <label>Per frame</label><div class="cell"><label style="display:inline-flex;gap:6px;font-weight:500;color:var(--txt)"><input type="checkbox"> Also write each frame as its own .dat (time series)</label></div>
+      </div></div>
+
+    <div class="card" id="st4"><div class="card-hd"><span class="stepno">4</span>Detector corrections<span class="where w2d">on 2D, per pixel</span></div>
+      <div class="fg">
+        <label>Dead time (count rate)</label><div class="cell"><span class="fromfile">done by the detector</span><span class="tagsrc todo">to confirm</span>
+          <div style="margin-top:6px"><label style="display:inline-flex;gap:6px;font-weight:500;color:var(--txt)"><input type="checkbox"> Apply here only if the file says it was not done</label></div>
+          <span class="fnote">EIGER detectors correct their count rate themselves; it must never be applied twice.</span></div>
+        <label>Dark current</label><div class="cell"><label style="display:inline-flex;gap:6px;font-weight:500;color:var(--txt)"><input type="checkbox"> Subtract a dark image</label><span class="fnote">Almost zero for a photon-counting detector.</span></div>
+        <label>Flat field</label><div class="cell"><label style="display:inline-flex;gap:6px;font-weight:500;color:var(--txt)"><input type="checkbox"> Divide by a flat-field image</label><span class="fnote">The detector applies its own; off unless the file asks.</span></div>
+      </div><div class="lit">Pauw 2017 "DT", "DC", "FL".</div></div>
+
+    <div class="card" id="st5"><div class="card-hd"><span class="stepno">5</span>Geometry, beam centre and q calibration<span class="where w2d">on 2D, per pixel</span></div>
+      <div class="fg">
+        <label>X-ray source</label><div class="cell"><span class="fromfile">Cu Kα · λ = 0.15418 nm (8.04 keV)</span><span class="tagsrc">from the file</span>
+          <span class="fnote">Cu or Mo (dual source): the wavelength is taken per file.</span></div>
+        <label>Geometry from</label><div class="cell"><div class="norm-pills sp-pills" data-name="geom"><button type="button" class="norm-pill active" data-v="file" title="Distance, beam centre and detector position from the NeXus transformations">The file (SAXSdrive)</button><button type="button" class="norm-pill" data-v="poni" title="A pyFAI calibration from a standard at each distance">Calibration per distance (.poni)</button><button type="button" class="norm-pill" data-v="fit" title="SAXSanalysis 6.2.7: fit the setup from the rings of a standard">Beamline parameter fit</button></div>
+          <div class="sp-sub" data-for="geom" data-v="poni"><table class="sp-tbl"><tr><th>Distance</th><th>Calibration</th><th>Mask</th></tr>
+            <tr><td>SAXS (max)</td><td class="mono">poni/SP700_SAXS_1100mm.poni</td><td class="mono">poni/SP700_mask.edf</td></tr>
+            <tr><td>MAXS</td><td class="mono">poni/SP700_MAXS_560mm.poni</td><td class="mono">poni/SP700_mask.edf</td></tr>
+            <tr><td>WAXS (min)</td><td class="mono">poni/SP700_WAXS_117mm.poni</td><td class="mono">poni/SP700_mask.edf</td></tr></table>
+            <div style="margin-top:8px"><label style="display:inline-flex;gap:6px;font-weight:500;color:var(--txt)"><input type="checkbox" checked> Interpolate between calibrated distances (SAXSanalysis 6.2.7)</label></div></div>
+          <div class="sp-sub" data-for="geom" data-v="fit"><div class="ir"><span class="hint">standard</span><select style="width:200px"><option>Silver behenate (AgBeh)</option><option>Corundum (Al₂O₃)</option><option>Silicon (Si)</option></select>
+            <span class="hint">points n₀</span><input type="number" value="20" style="width:70px"><span class="hint">opening angle</span><input type="number" value="360" style="width:70px"><span class="hint">°</span></div>
+            <div class="ir" style="margin-top:6px"><span class="hint">fit</span><label style="display:inline-flex;gap:6px;font-weight:500;color:var(--txt)"><input type="checkbox" checked> distance</label><label style="display:inline-flex;gap:6px;font-weight:500;color:var(--txt)"><input type="checkbox"> meridional angle</label><button class="btn btn-ghost btn-sm">Open in Calibration app</button></div>
+            <span class="fnote">n = q·n₀ points per ring; fit at the sample distance, or at two distances and interpolate.</span></div></div>
+        <label>Distance (SDD)</label><div class="cell"><span class="fromfile">1100.0 mm · detector height 0 · sideways 0</span><span class="tagsrc">from the file</span></div>
+        <label>Beam centre</label><div class="cell"><div class="norm-pills sp-pills" data-name="zero"><button type="button" class="norm-pill active" data-v="file" title="SAXSdrive measures the primary-beam position every shot">From the file</button><button type="button" class="norm-pill" data-v="moments" title="SAXSanalysis 6.2.4.2: x0 = sum(x I) / sum(I) in a box">By moments</button><button type="button" class="norm-pill" data-v="manual" title="SAXSanalysis 6.2.4.1">Manual</button></div>
+          <div class="sp-sub on" data-for="zero" data-v="file"><span class="fromfile">x 512.4 px · y 530.8 px</span><span class="tagsrc">from the file</span></div>
+          <div class="sp-sub" data-for="zero" data-v="moments"><div class="ir"><span class="hint">box ±</span><input type="number" value="12" style="width:80px"><span class="hint">px, first frame of each file</span></div></div>
+          <div class="sp-sub" data-for="zero" data-v="manual"><div class="ir"><span class="hint">x</span><input type="number" value="512.4" style="width:100px"><span class="hint">y</span><input type="number" value="530.8" style="width:100px"><span class="hint">px</span></div></div></div>
+        <label>Tilt and rotation</label><div class="cell"><span class="fromfile">polar 0° · azimuthal 0°</span><span class="tagsrc todo">to confirm</span>
+          <div style="margin-top:6px"><label style="display:inline-flex;gap:6px;font-weight:500;color:var(--txt)"><input type="checkbox"> Fit the image rotation (line-shaped beam, SAXSanalysis 6.2.1)</label></div></div>
+        <label>q check</label><div class="cell"><span class="fnote">ISO 17867 needs a calibrated q scale: the AgBeh ring positions are checked against the geometry used, and the result goes in the report.</span></div>
+      </div></div>
+
+    <div class="card" id="st6"><div class="card-hd"><span class="stepno">6</span>Normalisation<span class="where w2d">on 2D, per pixel</span></div>
+      <div class="fg">
+        <label>Divide by</label><div class="cell"><div class="sp-chk">
+          <label><input type="checkbox" checked> Exposure time t</label>
+          <label><input type="checkbox" checked> I₀ primary beam <span class="tagsrc">from the file</span></label>
+          <label><input type="checkbox" checked> Transmission T <span class="tagsrc">from the file</span></label>
+          <label><input type="checkbox" checked> Solid angle ΔΩ (per pixel)</label></div>
+          <div class="sp-eq">I<sub>norm</sub> = I / (t · I₀ · T · ΔΩ) &nbsp; (SAXSanalysis 8.1, partial absolute units)</div></div>
+        <label>If the file has no value</label><div class="cell"><div class="ir"><span class="hint">Φ</span><input placeholder="photons/s" style="width:120px"><span class="hint">T</span><input placeholder="0 to 1" style="width:90px"></div>
+          <span class="fnote">Used only when the file has none (SAXSanalysis 6.2.9), and flagged in the report.</span></div>
+        <label>Self-absorption</label><div class="cell"><div class="ir"><input type="checkbox" checked style="flex:none"><span class="hint">above 2θ =</span><input type="number" value="5" style="width:70px"><span class="hint">°</span>
+          <select style="width:170px"><option>flat sample</option><option>capillary (as flat)</option></select></div>
+          <span class="fnote">Rays leaving at large angle cross more sample (Pauw "SA", after T). Negligible in SAXS, a few % in WAXS.</span></div>
+        <label>Polarisation</label><div class="cell"><div class="ir"><select><option>None (lab Cu source with mirror)</option><option>Factor…</option></select></div></div>
+      </div><div class="lit">Pauw 2017 "TI", "FF", "TR", "SA", "SP"; all before integration.</div></div>
+
+    <div class="card" id="st7"><div class="card-hd"><span class="stepno">7</span>Integration<span class="where w2d">2D → 1D</span></div>
+      <div class="fg">
+        <label>Rebin the image first</label><div class="cell"><div class="ir"><select style="width:220px"><option>No</option><option>2 × 2</option><option>4 × 4</option></select><span class="hint">SAXSanalysis Binning 2D; for display or very weak data</span></div></div>
+        <label>Mode</label><div class="cell"><div class="norm-pills sp-pills" data-name="red"><button type="button" class="norm-pill active" data-v="radial" title="Full azimuthal average (the default)">Radial I(q)</button><button type="button" class="norm-pill" data-v="sect" title="Parallel and perpendicular to flow or stretch">Sectors I(q)</button><button type="button" class="norm-pill" data-v="azim" title="Intensity against angle">Azimuthal I(χ)</button><button type="button" class="norm-pill" data-v="vert" title="GISAXS / line cut">Vertical cut</button><button type="button" class="norm-pill" data-v="horz" title="GISAXS / line cut">Horizontal cut</button></div>
+          <span class="fnote">SAXSanalysis 6.2.6. Only Radial feeds the closed loop.</span></div>
+        <label>q unit and bins</label><div class="cell"><div class="ir"><select style="width:140px"><option>q (nm⁻¹)</option><option>q (Å⁻¹)</option><option>2θ (°)</option></select>
+          <input type="number" value="1000" style="width:100px"><span class="hint">bins</span><select style="width:150px"><option>linear</option><option>logarithmic</option></select></div>
+          <span class="fnote">nm⁻¹ matches the beamline .dat files.</span></div>
+        <label>q and azimuth range</label><div class="cell"><div class="ir"><span class="hint">q</span><input placeholder="auto" style="width:90px"><span class="hint">to</span><input placeholder="auto" style="width:90px"><span class="hint">nm⁻¹ · χ</span><input placeholder="all" style="width:80px"><span class="hint">to</span><input placeholder="all" style="width:80px"><span class="hint">°</span></div></div>
+        <label>Rebin after</label><div class="cell"><div class="ir"><select><option>No</option><option>Binning 1D (fewer points)</option><option>Resampling 1D (new grid, display only)</option></select></div>
+          <span class="fnote">Resampling invents points: never used for fitting.</span></div>
+      </div></div>
+
+    <div class="card" id="st8"><div class="card-hd"><span class="stepno">8</span>Combine<span class="where w2d">2D → 1D</span></div>
+      <div class="fg">
+        <label>Gapless pairs</label><div class="cell"><label style="display:inline-flex;gap:6px;font-weight:500;color:var(--txt)"><input type="checkbox" checked> Integrate the two shifted shots together (fills the module gaps)</label></div>
+        <label>Panorama → 1D</label><div class="cell"><label style="display:inline-flex;gap:6px;font-weight:500;color:var(--txt)"><input type="checkbox" checked> One I(q) from all positions, each with its own geometry (pyFAI MultiGeometry)</label>
+          <span class="fnote">The 1D always comes from the original tiles, never from the stitched image (no double interpolation).</span></div>
+        <label>Panorama → 2D</label><div class="cell"><label style="display:inline-flex;gap:6px;font-weight:500;color:var(--txt)"><input type="checkbox" checked id="stitchOn" onchange="panoDraw()"> Stitch the tiles into one image</label>
+          <div class="sp-chk" style="padding-top:4px"><label><input type="checkbox" checked> stitched image + σ + coverage map</label><label><input type="checkbox" checked> 2D q-map (qx, qy, I, σ)</label><label><input type="checkbox"> cake I(q, χ)</label></div>
+          <span class="fnote">Each tile corrected on its own first (steps 2 to 6), placed by its detector position (<span class="tagsrc todo">to confirm</span>), overlaps averaged with 1/σ² weights. A tile's module gaps are filled only where another tile overlaps; combine with Gapless to fill them all.</span>
+          <div class="ir" style="margin-top:6px"><span class="hint">seam check: flag when overlaps differ by more than</span><input type="number" value="3" style="width:60px"><span class="hint">σ</span></div></div>
+        <label>Several distances</label><div class="cell"><div class="norm-pills sp-pills" data-name="merge"><button type="button" class="norm-pill" data-v="merged" title="One .dat from all distances">Merged only</button><button type="button" class="norm-pill active" data-v="both" title="Also keep each distance">Merged + each distance</button><button type="button" class="norm-pill" data-v="each" title="No merge">Each distance only</button></div>
+          <div class="ir" style="margin-top:8px"><span class="hint">weights</span><select style="width:330px"><option>By counts, 1/σ² (SAXSanalysis 8.4)</option></select></div>
+          <div class="ir" style="margin-top:6px"><span class="hint">overlap check: scale differs by more than</span><input type="number" value="10" style="width:70px"><span class="hint">% → Needs review, never rescaled silently</span></div></div>
+        <label>Cu and Mo</label><div class="cell"><div class="ir"><select><option>Keep separate (one .dat per source)</option><option>Merge on q</option></select></div></div>
+        <label>WAXS module</label><div class="cell"><label style="display:inline-flex;gap:6px;font-weight:500;color:var(--txt)"><input type="checkbox"> Merge a simultaneous WAXS-module image with the SAXS detector (SAXSanalysis 6.1.18)</label></div>
+      </div></div>
+
+    <div class="card" id="st9"><div class="card-hd"><span class="stepno">9</span>Absolute scale and standards<span class="where w1d">on 1D</span></div>
+      <div class="fg">
+        <label>Scale</label><div class="cell"><div class="norm-pills sp-pills" data-name="abs"><button type="button" class="norm-pill" data-v="none" title="Stop after step 6">Relative</button><button type="button" class="norm-pill active" data-v="vol" title="÷ thickness: dΣ/dΩ per illuminated volume">Volume (cm⁻¹)</button><button type="button" class="norm-pill" data-v="mass" title="÷ effective thickness from T and µ, and density">Mass (cm²/g)</button></div>
+          <div class="sp-sub on" data-for="abs" data-v="vol"><div class="ir"><span class="hint">thickness t<sub>s</sub></span><input type="number" value="1.0" style="width:90px"><span class="hint">mm (capillary or flow-cell path; per sample in Manual)</span></div></div>
+          <div class="sp-sub" data-for="abs" data-v="mass"><div class="ir"><span class="hint">compound</span><input value="C2H4" style="width:110px"><span class="hint">density</span><input type="number" value="0.92" style="width:80px"><span class="hint">g/cm³ · t<sub>eff</sub> = −ln T / µ, µ from xraydb</span></div></div>
+          <div class="sp-eq">I<sub>abs</sub> = I<sub>norm</sub> / t<sub>s</sub> &nbsp; (no calibrant needed: I₀ and T are measured every shot)</div></div>
+        <label>Check with a standard</label><div class="cell"><div class="ir"><select style="width:260px"><option>Water, 20 °C (≈ 0.0163 cm⁻¹)</option><option>Glassy carbon (certified curve)</option></select>
+          <input placeholder="file of the standard" style="flex:1"><button class="btn btn-ghost btn-sm">Check</button></div>
+          <span class="fnote">Measured now and then; the ratio to the expected value goes in the report and warns above 5 %.</span></div>
+      </div><div class="lit">Pauw 2017 "TH"; done after the merge so every .dat is in cm⁻¹.</div></div>
+
+    <div class="card" id="st10"><div class="card-hd"><span class="stepno">10</span>Output and report<span class="where w1d">on 1D</span></div>
+      <div class="fg">
+        <label>1D files</label><div class="cell"><span class="fromfile">/Users/akmaurya/Desktop/Data_local/Auto_Run/1D/SAXS/Reduction/</span>
+          <span class="fnote">The same .dat as the beamline: q, I, σ + metadata footer; names keep <code>&lt;recipe_id&gt;_&lt;keyword&gt;</code>.</span></div>
+        <label>Example name</label><div class="cell"><span class="fromfile">Run6_r021_sample_SAXS_merged.dat · Run6_r021_sample_SAXS_1100mm.dat</span><span class="tagsrc todo">to confirm</span></div>
+        <label>Record</label><div class="cell"><span class="fnote">Every value used (I₀, T, t, thickness, distance, λ, beam centre, frames kept and rejected, steps skipped) to the manifest and a reduction report, as ISO 17867 asks the method and settings to be reported.</span></div>
+        <label>Also export</label><div class="cell"><div class="sp-chk">
+          <label><input type="checkbox"> PDH (SAXSquant, GIFT)</label><label><input type="checkbox"> ATSAS</label><label><input type="checkbox"> NeXus (.h5)</label><label><input type="checkbox"> 2D ASCII (4 columns)</label></div></div>
+        <label>Background</label><div class="cell"><span class="fnote">Subtracted next, in the Background app, on 1D: both are already ÷ their own T, so no extra scaling. For dispersions above about 1 vol %, the solvent is scaled by its volume share (Pauw 2017, dispersions).</span></div>
+      </div></div>
+
+    <div class="card"><div class="card-hd">Check against SAXSanalysis</div>
+      <div class="ir"><input placeholder="SAXSanalysis ASCII export of the same shot (.dat / .csv)" style="flex:1"><button class="btn btn-ghost btn-sm">Browse…</button><button class="btn btn-ghost btn-sm" onclick="cmpDraw()">Compare</button></div>
+      <canvas id="spCmp" class="sp-cv" width="600" height="160" style="background:var(--surface);margin-top:8px"></canvas>
+      <div class="fnote" id="cmpNote">Ours ÷ SAXSanalysis against q. Within ±2 % over the trusted q range = the reduction agrees.</div></div>
+
+    <div class="card"><div class="card-hd">Where the other SAXSanalysis tools live</div>
+      <table class="sp-tbl">
+        <tr><th>SAXSanalysis</th><th>On this platform</th></tr>
+        <tr><td>Frame averager, masking, zero point, align, Q transformation, data reduction, beamline parameter fit, absolute intensities, binning 1D/2D, clip, resampling, SAXS WAXS merge, Binning 2D combiner (panorama), exports</td><td><b>Here</b>, steps 1 to 10</td></tr>
+        <tr><td>Background assignment and subtraction, Multi sub</td><td>Background app (5104)</td></tr>
+        <tr><td>Guinier, Porod, Porod volume, invariant, molecular weight, specific surface, size distribution, concentration</td><td>Analysis app (5106), Analyser (5107)</td></tr>
+        <tr><td>Formula 1D / 2D, range parameters, parameter table</td><td>Analysis app; the Assistant</td></tr>
+        <tr><td>Desmear, length / width profile (line collimation, USAXS)</td><td>Later</td></tr>
+        <tr><td>Export Born Again (GISAXS)</td><td>Later</td></tr>
+      </table></div>
+
+    <div class="card"><div class="card-hd">Save or load these settings</div>
+      <div class="btn-grp"><button class="btn btn-primary">Save to config.yml (saxspoint: section)</button><button class="btn btn-ghost">Load from YAML</button>
+        <button class="btn btn-ghost">Test on one file</button></div></div>
+
+   </div><div class="sp-side">
+    <div class="card"><div class="card-hd">Preview · one file</div>
+      <div class="ir" style="margin-bottom:8px"><select id="spFile" onchange="spDraw()" style="flex:1">
+        <option value="0">Run6_r021_sample · SAXS 1100 mm</option><option value="1">Run6_r021_sample · MAXS 560 mm</option>
+        <option value="2">Run6_r021_sample · WAXS 117 mm</option><option value="3">Run6_r021_bkg · SAXS 1100 mm</option></select></div>
+      <div class="fnote" id="stageNote" style="margin-bottom:6px">After step 2 (masks)</div>
+      <canvas id="spImg" class="sp-cv" width="400" height="412"></canvas>
+      <div class="sp-legend"><i style="background:#888"></i>masked<i style="background:#e11d48"></i>beam centre<i style="background:#38bdf8"></i>q rings (nm⁻¹)</div></div>
+    <div class="card"><div class="card-hd">Panorama · 3 × 3 stitched</div>
+      <div class="seg" id="panoSeg"><button class="on" data-m="img" onclick="panoMode('img')">Image</button><button data-m="cov" onclick="panoMode('cov')">Coverage</button><button data-m="seam" onclick="panoMode('seam')">Seams</button></div>
+      <canvas id="spPano" class="sp-cv" width="400" height="400" style="margin-top:8px"></canvas>
+      <div class="fnote" id="panoNote" style="margin-top:6px">9 positions, about 12 % overlap. Seam check: largest difference 1.1 σ (ok).</div></div>
+    <div class="card"><div class="card-hd">1D preview</div>
+      <canvas id="sp1d" class="sp-cv" width="400" height="260" style="background:var(--surface)"></canvas>
+      <div class="sp-legend"><i style="background:#2563eb"></i>SAXS<i style="background:#16a34a"></i>MAXS<i style="background:#d97706"></i>WAXS<i style="background:#e11d48"></i>merged (×0.3 for clarity)</div></div>
+   </div></div>
+  </div>
+
+  <div id="tab-sp-run" class="tab-panel">
+    <div class="card"><div class="card-hd">Controls</div>
+      <div class="ir" style="margin-bottom:12px;flex-wrap:wrap"><span class="hint" style="font-weight:600">Mode</span>
+        <div class="seg" id="runSeg"><button class="on" data-m="auto" onclick="runMode('auto')">Autonomous</button><button data-m="man" onclick="runMode('man')">Manual</button></div>
+        <span class="hint" id="runHint">Files arrive from the reactor; sample and background are paired by recipe id.</span></div>
+      <div id="run-bar"><button class="btn btn-primary" onclick="spRun()"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-start"/></svg> Run now</button>
+        <span id="spBadge" class="badge b-green">Ready</span><div class="vdiv"></div>
+        <span class="auto-only" style="display:inline-flex;gap:10px;align-items:center"><div class="tog-wrap"><label class="tog"><input type="checkbox" id="spMon" onchange="spMonitor()"><span class="tog-sl"></span></label>
+          <span style="font-weight:600;">Watch for new files</span></div>
+        <div class="inline"><span class="hint">every</span><input type="number" value="10" style="width:60px;padding:5px 8px"><span class="hint">seconds</span></div></span>
+        <div class="vdiv"></div><label class="inline" style="gap:6px"><input type="checkbox"><span class="hint">Reprocess existing files</span></label>
+        <label class="inline" style="gap:6px"><input type="checkbox" checked><span class="hint">Wait for all distances / tiles of a measurement</span></label>
+        <button class="btn btn-ghost btn-sm" style="margin-left:auto" onclick="showReport()">Reduction report</button></div></div>
+
+    <div class="card man-only" style="display:none"><div class="card-hd">Manual: files, background, thickness</div>
+      <table class="sp-tbl"><tr><th>Use</th><th>File</th><th>Sample</th><th>Background</th><th>Thickness (mm)</th></tr>
+        <tr><td><input type="checkbox" checked></td><td class="mono">AgBeh_0001.h5z</td><td>AgBeh (q check)</td><td><select><option>none</option></select></td><td><input value="1.0" style="width:70px"></td></tr>
+        <tr><td><input type="checkbox" checked></td><td class="mono">Water_20C_0002.h5z</td><td>water (absolute check)</td><td><select><option>EmptyCap_0003</option></select></td><td><input value="1.0" style="width:70px"></td></tr>
+        <tr><td><input type="checkbox" checked></td><td class="mono">PdNP_batch7_0004.h5z</td><td>Pd NPs in ODE</td><td><select><option>ODE_cap_0005</option><option>EmptyCap_0003</option></select></td><td><input value="1.0" style="width:70px"></td></tr>
+        <tr><td><input type="checkbox" checked></td><td class="mono">Film_A_0006.h5z</td><td>polymer film</td><td><select><option>Empty camera</option><option>Tape ×2</option></select></td><td><input value="0.25" style="width:70px"></td></tr></table>
+      <span class="fnote" style="display:block;margin-top:6px">Background types as in SAXSanalysis 7.3.3: solvent-filled capillary, empty cell, tape (same number of layers), or empty camera. Names and thickness can also come from the protocol file.</span></div>
+
+    <div class="sp-wrap"><div style="display:flex;flex-direction:column;gap:18px">
+      <div class="card"><div class="card-hd">Files</div>
+        <table class="sp-tbl" id="spFiles"><tr><th>File</th><th>Recipe · role</th><th>Distance</th><th>Frames</th><th>I₀</th><th>T</th><th>Status</th></tr></table></div>
+      <div class="card" id="repCard" style="display:none"><div class="card-hd">Reduction report · Run6_r021_sample</div><table class="rep" id="repTbl"></table>
+        <div class="btn-grp" style="margin-top:8px"><button class="btn btn-ghost btn-sm">Save as PDF</button><button class="btn btn-ghost btn-sm">Save as text</button></div></div>
+      <div class="card" style="flex:1;display:flex;flex-direction:column"><div class="card-hd" style="margin-bottom:10px">Live log</div>
+        <div id="spLog" style="font-family:var(--mono);font-size:13px;line-height:1.6;max-height:260px;overflow:auto">Waiting for run…</div></div>
+    </div><div class="sp-side">
+      <div class="card"><div class="card-hd">Last reduced</div><canvas id="spLast" class="sp-cv" width="400" height="260" style="background:var(--surface)"></canvas>
+        <div class="fnote" id="spLastNote" style="margin-top:6px">—</div></div>
+      <div class="card"><div class="card-hd">Corrections used</div><table class="sp-tbl" id="spCorr"><tr><td>—</td></tr></table></div>
+    </div></div>
+  </div>
+</div><!-- /main -->
+</div><!-- /app -->
+
+
+<!-- ── File-browser modal ────────────────────────────────────────────────── -->
+<div id="modal-overlay" onclick="maybeClose(event)"
+     style="display:none; position:fixed; inset:0; background:rgba(0,0,0,.45);
+            z-index:100; align-items:center; justify-content:center;">
+  <div style="background:var(--surface); border:1px solid var(--border); border-radius:10px;
+              width:540px; max-height:78vh; display:flex; flex-direction:column;
+              box-shadow:0 16px 48px rgba(0,0,0,.2); overflow:hidden;">
+    <div style="padding:14px 18px; background:var(--accent); display:flex;
+                align-items:center; justify-content:space-between;">
+      <span style="font-size:15px; font-weight:600; color:#fff;">Browse</span>
+      <button class="btn btn-sm" onclick="closeBrow()"
+              style="background:rgba(255,255,255,.15); color:#fff; border:none;"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-close"/></svg></button>
+    </div>
+    <div id="brow-path"
+         style="padding:9px 16px; background:var(--surface2); border-bottom:1px solid var(--border);
+                font-family:var(--mono); font-size:13px; color:var(--accent); word-break:break-all;"></div>
+    <div id="brow-body" style="flex:1; overflow-y:auto;"></div>
+    <div style="padding:11px 16px; border-top:1px solid var(--border); display:flex;
+                justify-content:space-between; align-items:center; gap:10px; background:var(--surface2);">
+      <span id="brow-sel" style="font-size:13px; color:var(--muted); flex:1; word-break:break-all;">—</span>
+      <button class="btn btn-primary btn-sm" onclick="selectDir()"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-pass"/></svg> Use this</button>
+    </div>
+  </div>
+</div>
+
+
+<script>
+"use strict";
+
+const S = {
+  sse: null, monitoring: false,
+  browTarget: null, browMode: 'dir', browPath: '',
+};
+
+// ── Tabs ───────────────────────────────────────────────────────────────────
+function switchTab(name) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  document.querySelector(`[data-tab="${name}"]`).classList.add('active');
+  if (name === 'run' && !S.sse) connectSSE();
+}
+
+// ── Config ─────────────────────────────────────────────────────────────────
+function getConfig() {
+  const g  = id => document.getElementById(id).value.trim();
+  const n  = id => parseFloat(document.getElementById(id).value) || 0;
+  const nv = id => { const v = document.getElementById(id).value.trim(); return v ? parseFloat(v) : null; };
+  const thk = g('cfg-thickness');
+
+  // q-range: only set if both min AND max are filled
+  const qMin = nv('cfg-q-min'), qMax = nv('cfg-q-max');
+  // Azimuthal range: only set if both filled
+  const chiMin = nv('cfg-chi-min'), chiMax = nv('cfg-chi-max');
+  // Polarization: empty field → null (skip correction)
+  const polRaw = g('cfg-polarization');
+  const polVal = polRaw !== '' ? parseFloat(polRaw) : null;
+
+  return {
+    data_directory:       g('cfg-data-dir'),
+    output_directory:     g('cfg-output-dir') || null,
+    poni_directory:       g('cfg-poni-dir'),
+    poni_files:           { saxs: g('cfg-saxs-poni'), waxs: g('cfg-waxs-poni') },
+    mask_files:           { saxs: g('cfg-saxs-mask') || null, waxs: g('cfg-waxs-mask') || null },
+    dark_files:           { saxs: g('cfg-saxs-dark') || null, waxs: g('cfg-waxs-dark') || null },
+    flat_files:           { saxs: g('cfg-saxs-flat') || null, waxs: g('cfg-waxs-flat') || null },
+    detector_shapes:      { saxs: [+g('cfg-saxs-rows'), +g('cfg-saxs-cols')],
+                            waxs: [+g('cfg-waxs-rows'), +g('cfg-waxs-cols')] },
+    compound:             g('cfg-compound'),
+    energy_keV:           n('cfg-energy'),
+    density_g_cm3:        n('cfg-density'),
+    thickness:            thk ? parseFloat(thk) : null,
+    mode:                 document.getElementById('cfg-mode').value,
+    metadata_format:      document.getElementById('cfg-meta').value,
+    npt_radial:           parseInt(g('cfg-npt')),
+    error_model:          document.getElementById('cfg-error-model').value,
+    // PyFAI integration parameters
+    unit:                 document.getElementById('cfg-unit').value,
+    correct_solid_angle:  document.getElementById('cfg-solid-angle').checked,
+    polarization_factor:  polVal,
+    // Persist each bound exactly as typed; the pipeline only APPLIES the range
+    // when both min and max are present (see core.py), so partial entries are
+    // saved (and round-trip) instead of being silently dropped.
+    radial_range_min:     qMin,
+    radial_range_max:     qMax,
+    azimuth_range_min:    chiMin,
+    azimuth_range_max:    chiMax,
+    dummy:                nv('cfg-dummy'),
+    delta_dummy:          nv('cfg-delta-dummy'),
+    // Offsets, air measurements and naming
+    i0_offset:            n('cfg-i0-offset'),
+    bstop_offset:         n('cfg-bstop-offset'),
+    i0_air:               n('cfg-i0-air'),
+    bstop_air:            n('cfg-bstop-air'),
+    saxs_filename_prefix: g('cfg-saxs-prefix'),
+    waxs_filename_prefix: g('cfg-waxs-prefix'),
+    normalization:               getNormalization(),
+    absolute_calibration_factor: parseFloat(document.getElementById('cfg-abs-calib').value) || 1.0,
+    // Operator + monitoring poll interval (every UI input is persisted)
+    monitor_interval:     parseInt(document.getElementById('mon-interval').value) || 10,
+    beamline:                    { type: '1-5', data_format: 'raw' },
+  };
+}
+
+function setConfig(c) {
+  const s = (id, v) => { const el = document.getElementById(id); if (el && v != null) el.value = v; };
+  s('cfg-data-dir',    c.data_directory  || '');
+  s('cfg-output-dir',  c.output_directory || '');
+  s('cfg-poni-dir',    c.poni_directory  || '');
+  s('cfg-saxs-poni',   (c.poni_files||{}).saxs || '');
+  s('cfg-waxs-poni',   (c.poni_files||{}).waxs || '');
+  s('cfg-saxs-mask',   (c.mask_files||{}).saxs || '');
+  s('cfg-waxs-mask',   (c.mask_files||{}).waxs || '');
+  const sh = c.detector_shapes || {};
+  s('cfg-saxs-rows',   (sh.saxs||[1043])[0]);
+  s('cfg-saxs-cols',   (sh.saxs||[0,981])[1]);
+  s('cfg-waxs-rows',   (sh.waxs||[195])[0]);
+  s('cfg-waxs-cols',   (sh.waxs||[0,487])[1]);
+  s('cfg-compound',    c.compound      || 'C2H4');
+  s('cfg-energy',      c.energy_keV    || 12);
+  s('cfg-density',     c.density_g_cm3 || 0.92);
+  s('cfg-thickness',   c.thickness     || '');
+  s('cfg-npt',         c.npt_radial    || 1000);
+  s('cfg-i0-offset',   c.i0_offset     || 0);
+  s('cfg-bstop-offset',c.bstop_offset  || 0);
+  s('cfg-i0-air',      c.i0_air        || 0);
+  s('cfg-bstop-air',   c.bstop_air     || 0);
+  s('cfg-saxs-prefix', c.saxs_filename_prefix || '');
+  s('cfg-waxs-prefix', c.waxs_filename_prefix || '');
+  if (c.mode)            document.getElementById('cfg-mode').value        = c.mode;
+  if (c.metadata_format) document.getElementById('cfg-meta').value        = c.metadata_format;
+  if (c.error_model)     document.getElementById('cfg-error-model').value = c.error_model;
+  if (c.unit)            document.getElementById('cfg-unit').value        = c.unit;
+  if (c.data_directory)  document.getElementById('topbar-path').textContent = c.data_directory;
+
+  // Dark / flat files
+  s('cfg-saxs-dark', (c.dark_files||{}).saxs || '');
+  s('cfg-waxs-dark', (c.dark_files||{}).waxs || '');
+  s('cfg-saxs-flat', (c.flat_files||{}).saxs || '');
+  s('cfg-waxs-flat', (c.flat_files||{}).waxs || '');
+
+  // PyFAI integration parameters
+  if (c.correct_solid_angle !== undefined)
+    document.getElementById('cfg-solid-angle').checked = !!c.correct_solid_angle;
+  s('cfg-polarization', c.polarization_factor != null ? c.polarization_factor : '');
+  s('cfg-q-min',    c.radial_range_min  != null ? c.radial_range_min  : '');
+  s('cfg-q-max',    c.radial_range_max  != null ? c.radial_range_max  : '');
+  s('cfg-chi-min',  c.azimuth_range_min != null ? c.azimuth_range_min : '');
+  s('cfg-chi-max',  c.azimuth_range_max != null ? c.azimuth_range_max : '');
+  s('cfg-dummy',       c.dummy       != null ? c.dummy       : '');
+  s('cfg-delta-dummy', c.delta_dummy != null ? c.delta_dummy : '');
+
+  if (Array.isArray(c.normalization)) setNormalization(c.normalization);
+  s('cfg-abs-calib', c.absolute_calibration_factor ?? 1.0);
+
+  // Operator + monitoring interval
+  if (c.monitor_interval != null) s('mon-interval', c.monitor_interval);
+}
+
+async function saveConfig() {
+  const path = document.getElementById('cfg-yaml-path').value.trim();
+  if (!path) { alert('Enter or browse to a file path first.'); return; }
+  const r = await fetch('/api/save-config', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ config: getConfig(), path }),
+  });
+  const d = await r.json();
+  d.ok ? alert('✓ Saved to:\n' + d.path) : alert('Error: ' + d.error);
+}
+
+async function loadConfig() {
+  const path = document.getElementById('cfg-yaml-path').value.trim();
+  if (!path) { alert('Enter or browse to a YAML file first.'); return; }
+  const r = await fetch('/api/load-config', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ path }),
+  });
+  const d = await r.json();
+  if (d.ok) { setConfig(d.config); alert('✓ Config loaded.'); }
+  else       alert('Error: ' + d.error);
+}
+
+// ── SSE ────────────────────────────────────────────────────────────────────
+const TAG_CLS = { ok:'l-ok', warn:'l-warn', error:'l-error', header:'l-header', info:'l-info' };
+const MAX_LOG_LINES = 400;   // max <span> elements kept in the DOM
+
+// Batched log rendering — accumulate messages, flush once per animation frame.
+// This prevents dozens of individual DOM mutations (each causing a reflow)
+// from stalling the browser JS thread during heavy file processing.
+let _logQueue   = [];
+let _logRafId   = null;
+
+function flushLog() {
+  _logRafId = null;
+  if (!_logQueue.length) return;
+  const box  = document.getElementById('log-box');
+  const frag = document.createDocumentFragment();
+  for (const {msg, tag} of _logQueue) {
+    const sp = document.createElement('span');
+    sp.className   = TAG_CLS[tag] || 'l-info';
+    sp.textContent = msg + '\n';
+    frag.appendChild(sp);
+  }
+  _logQueue = [];
+  box.appendChild(frag);        // single DOM mutation for all queued lines
+
+  // Trim oldest lines so the DOM never grows unbounded
+  while (box.childElementCount > MAX_LOG_LINES) {
+    box.removeChild(box.firstChild);
+  }
+  box.scrollTop = box.scrollHeight;  // scroll once, after the batch
+}
+
+function setSse(live) {
+  document.getElementById('sse-dot').className = live ? 'live' : '';
+  document.getElementById('sse-txt').textContent = live ? 'Connected' : 'Disconnected';
+}
+
+function connectSSE() {
+  if (S.sse) return;
+  S.sse = new EventSource('/api/stream');
+  S.sse.onopen    = () => setSse(true);
+  S.sse.onmessage = e => {
+    const d = JSON.parse(e.data);
+    if (d.tag === 'ping') return;
+    if (d.tag === 'sentinel') {
+      setBadge('Done ✓','green');
+      document.getElementById('btn-run').disabled = false;
+      document.getElementById('btn-run').style.display  = '';
+      const stopBtn = document.getElementById('btn-stop');
+      stopBtn.style.display = 'none';
+      stopBtn.disabled = false;
+      setIco(stopBtn,'stop','Stop');
+      return;
+    }
+    appendLog(d.msg, d.tag || 'info');
+  };
+  S.sse.onerror = () => {
+    setSse(false); S.sse.close(); S.sse = null;
+    setTimeout(connectSSE, 3000);
+  };
+}
+
+function appendLog(msg, tag) {
+  _logQueue.push({msg, tag});
+  // Schedule a flush on the next animation frame (de-duplicated)
+  if (_logRafId === null) {
+    _logRafId = requestAnimationFrame(flushLog);
+  }
+}
+
+function clearLog() {
+  _logQueue = [];
+  if (_logRafId !== null) { cancelAnimationFrame(_logRafId); _logRafId = null; }
+  document.getElementById('log-box').innerHTML = '';
+}
+
+// ── Run ────────────────────────────────────────────────────────────────────
+async function startRun() {
+  const cfg = getConfig();
+  if (!cfg.data_directory) { alert('Set the data directory on the Setup tab first.'); switchTab('setup'); return; }
+  document.getElementById('btn-run').disabled = true;
+  document.getElementById('btn-run').style.display  = 'none';
+  document.getElementById('btn-stop').style.display = '';
+  setBadge('Processing…', 'blue');
+  document.getElementById('topbar-path').textContent = cfg.data_directory;
+  connectSSE();
+  const operator = '';   // set once in the hub; the backend reads it (src/operator_id.py)
+  const r = await fetch('/api/run', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ ...cfg, operator }),
+  });
+  const d = await r.json();
+  if (!d.ok) {
+    appendLog('Failed to start: ' + (d.error || 'unknown error'), 'error');
+    document.getElementById('btn-run').disabled = false;
+    document.getElementById('btn-run').style.display  = '';
+    document.getElementById('btn-stop').style.display = 'none';
+    setBadge('Error','red');
+  }
+}
+
+async function stopRun() {
+  document.getElementById('btn-stop').disabled = true;
+  setIco(document.getElementById('btn-stop'),'stop','Stopping…');
+  await fetch('/api/run/stop', { method: 'POST' });
+  // UI resets back to normal when the sentinel message arrives via SSE
+}
+
+async function toggleMonitor() {
+  const on  = document.getElementById('mon-tog').checked;
+  const ivl = document.getElementById('mon-interval').value;
+  connectSSE();
+  if (on) {
+    const cfg = getConfig();
+    if (!cfg.data_directory) {
+      alert('Set the data directory on the Setup tab first.');
+      document.getElementById('mon-tog').checked = false; return;
+    }
+    const operator = '';   // set once in the hub; the backend reads it (src/operator_id.py)
+    // Opt-in only. Default off: Start means "new run", not "redo the folder".
+    const reprocess = !!document.getElementById('mon-reprocess')?.checked;
+    if (reprocess && !confirm(
+          'Reprocess existing frames?\n\n' +
+          'Every frame in this folder is reduced again, oldest first, and its ' +
+          '.dat overwritten. New frames wait behind this backlog.\n\n' +
+          'Leave this off for a normal run.')) {
+      document.getElementById('mon-reprocess').checked = false;
+      document.getElementById('mon-tog').checked = false;
+      return;
+    }
+    const r = await fetch('/api/monitor/start', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ config: cfg, interval: +ivl, operator,
+                             reprocess_existing: reprocess }),
+    });
+    const d = await r.json();
+    if (d.ok) { S.monitoring = true; setBadge('Monitoring…','orange'); }
+    else { alert('Could not start: ' + d.error); document.getElementById('mon-tog').checked = false; }
+  } else {
+    await fetch('/api/monitor/stop', { method:'POST' });
+    S.monitoring = false; setBadge('Ready','green');
+  }
+}
+
+// No confirm: this only lifts the give-up flag on frames that FAILED, so the
+// worst case is three more failures in the log. The old "Reset files" needed a
+// confirm because it could trigger a full re-reduction; that is now the
+// "Reprocess existing frames" checkbox, which asks.
+async function retryFailed() {
+  const b = document.getElementById('btn-retry');
+  b.disabled = true;
+  try { await fetch('/api/retry-failed', { method:'POST' }); }
+  finally { b.disabled = false; }
+}
+
+function setBadge(text, colour) {
+  const b = document.getElementById('run-badge');
+  b.textContent = text; b.className = 'badge b-' + colour;
+}
+
+// ── Browser modal ──────────────────────────────────────────────────────────
+function openBrowser(targetId, mode) {
+  S.browTarget = targetId; S.browMode = mode || 'dir';
+  const start = document.getElementById(targetId).value.trim() || '~';
+  document.getElementById('modal-overlay').style.display = 'flex';
+  loadBrowDir(start);
+}
+
+async function loadBrowDir(path) {
+  const r = await fetch('/api/browse?path=' + encodeURIComponent(path));
+  const d = await r.json();
+  if (d.error) { alert(d.error); return; }
+  S.browPath = d.path;
+  document.getElementById('brow-path').textContent = d.path;
+  document.getElementById('brow-sel').textContent  = d.path;
+  const body = document.getElementById('brow-body');
+  body.innerHTML = '';
+  if (d.parent) body.appendChild(mkBrowItem(icoSvg('parent-dir'), '.. (go up)', () => loadBrowDir(d.parent)));
+  d.dirs.forEach(name => {
+    const full = d.path.replace(/[\\/]$/, '') + '/' + name;
+    body.appendChild(mkBrowItem(icoSvg('folder'), name, () => loadBrowDir(full)));
+  });
+  if (S.browMode === 'file') {
+    d.files.forEach(name => {
+      const full = d.path.replace(/[\\/]$/, '') + '/' + name;
+      body.appendChild(mkBrowItem(icoSvg('document'), name, () => {
+        document.getElementById(S.browTarget).value = full;
+        closeBrow();
+      }));
+    });
+  }
+}
+
+function mkBrowItem(icon, label, cb) {
+  const div = document.createElement('div');
+  div.style.cssText = 'display:flex;align-items:center;gap:9px;padding:9px 16px;cursor:pointer;font-size:14px;border-bottom:1px solid var(--border);color:var(--txt);transition:background .1s;';
+  div.innerHTML = `<span style="width:18px;text-align:center;">${icon}</span><span>${label}</span>`;
+  div.onmouseenter = () => div.style.background = 'var(--surface2)';
+  div.onmouseleave = () => div.style.background = '';
+  div.addEventListener('click', cb);
+  return div;
+}
+
+function selectDir() {
+  if (S.browTarget) document.getElementById(S.browTarget).value = S.browPath;
+  closeBrow();
+}
+function closeBrow() { document.getElementById('modal-overlay').style.display = 'none'; }
+function maybeClose(e) { if (e.target.id === 'modal-overlay') closeBrow(); }
+
+// ── Normalisation pill logic ───────────────────────────────────────────────
+
+function getNormalization() {
+  return [...document.querySelectorAll('#norm-pills .norm-pill.active')]
+    .map(p => p.dataset.norm)
+    .filter(n => n !== '');   // exclude the "None" pill's empty string
+}
+
+/** Highlight equation rows that match the currently active pills,
+ *  and show/hide the Absolute calibration panel and warning banner. */
+function syncNormEqHighlight() {
+  const active = getNormalization();
+  const noneActive = active.length === 0;
+  const absActive  = active.includes('absolute');
+
+  // Equation row highlights
+  document.getElementById('eq-none').classList.toggle('eq-active', noneActive);
+  ['bstop', 'i0', 'absolute'].forEach(k => {
+    const el = document.getElementById('eq-' + k);
+    if (el) el.classList.toggle('eq-active', active.includes(k));
+  });
+
+  // Show/hide the calibration-constant input panel
+  const calibPanel = document.getElementById('abs-calib-panel');
+  if (calibPanel) calibPanel.style.display = absActive ? 'block' : 'none';
+
+  // Show warning when I₀ and Bstop are both active (non-physical combination)
+  const warnEl = document.getElementById('norm-warn');
+  if (warnEl) {
+    warnEl.style.display = (active.includes('i0') && active.includes('bstop'))
+      ? 'block' : 'none';
+  }
+}
+
+function setNormalization(list) {
+  document.querySelectorAll('#norm-pills .norm-pill').forEach(p => {
+    if (p.dataset.norm === '') {
+      // "None" pill is active only when nothing else is
+      p.classList.toggle('active', list.length === 0);
+    } else {
+      p.classList.toggle('active', list.includes(p.dataset.norm));
+    }
+  });
+  syncNormEqHighlight();
+}
+
+// Called when any pill is clicked
+function toggleNormPill(btn) {
+  const norm = btn.dataset.norm;
+  const isNone = norm === '';
+  if (isNone) {
+    // "None" clears all other selections
+    document.querySelectorAll('#norm-pills .norm-pill').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+  } else {
+    btn.classList.toggle('active');
+    const nowActive = btn.classList.contains('active');
+
+    // "Absolute" is mutually exclusive with both "Bstop" and "I₀":
+    //   Absolute = B_stop × d_cm, and B_stop ∝ Φ₀·T (incident flux × transmission).
+    //   So Absolute already subsumes Bstop (T-correction) and I₀ (flux correction).
+    //   Combining either with Absolute would double-count those factors.
+    if (nowActive) {
+      if (norm === 'absolute') {
+        document.querySelector('[data-norm="bstop"]').classList.remove('active');
+        document.querySelector('[data-norm="i0"]').classList.remove('active');
+      } else if (norm === 'bstop' || norm === 'i0') {
+        document.querySelector('[data-norm="absolute"]').classList.remove('active');
+      }
+    }
+
+    // If no specific norm is active → auto-activate "None"
+    const anyActive = [...document.querySelectorAll('#norm-pills .norm-pill')]
+      .some(p => p.dataset.norm !== '' && p.classList.contains('active'));
+    document.querySelector('#norm-pills .none-pill')
+      .classList.toggle('active', !anyActive);
+  }
+  syncNormEqHighlight();
+}
+
+// Attach click handlers once DOM is ready (done in DOMContentLoaded below)
+
+// ── Visualisation & Average helpers ────────────────────────────────────────
+
+/** Compute the effective 1D output path (mirrors pipeline_core logic). */
+function effectiveOutDir() {
+  const explicit = document.getElementById('cfg-output-dir').value.trim();
+  if (explicit) return explicit;
+  const overrideBox = (document.getElementById('viewer-out-dir')?.value || '').trim();   // optional box; absent → default folder
+  if (overrideBox) return overrideBox;
+  const dataDir = document.getElementById('cfg-data-dir').value.trim();
+  if (!dataDir) return '';
+  // Mimic Python: data_directory.parent / "1D" (handle both / and \ separators)
+  const parent = dataDir.replace(/[\\/][^\\/]+[\\/]?$/, '');
+  return parent ? parent + '/1D' : '1D';
+}
+
+// ── Init ───────────────────────────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', () => {
+  connectSSE();
+  fetch('/api/monitor/status').then(r=>r.json()).then(d => {
+    document.getElementById('mon-tog').checked = d.monitoring;
+    if (d.monitoring) setBadge('Monitoring…','orange');
+  }).catch(()=>{});
+
+  // Wire normalisation pill click handlers
+  document.querySelectorAll('#norm-pills .norm-pill').forEach(p => {
+    p.addEventListener('click', () => toggleNormPill(p));
+  });
+  syncNormEqHighlight();  // set initial eq-row highlight state
+});
+</script>
+<script>
+/* Auto-fill folder paths from the hub project root (resets on project change). */
+(function(){
+  let last=null;
+  const strip=s=>s.replace(/[\\/]+$/,'');
+  const set=(id,v)=>{const e=document.getElementById(id); if(e) e.value=v;};
+  function apply(root){
+    root=strip(root);
+    set('cfg-data-dir',   root+'/2D');
+    set('cfg-poni-dir',   root+'/poni');
+    set('cfg-output-dir', root+'/1D');
+    set('cfg-yaml-path',  root+'/config.yml');
+    const tp=document.getElementById('topbar-path'); if(tp) tp.textContent=root;
+  }
+  async function poll(){
+    try{const d=await (await fetch('/api/project')).json();
+      const r=(d.project_root||'').trim();
+      if(r && r!==last){last=r; apply(r);}
+    }catch(e){}
+  }
+  poll(); setInterval(poll,3000);
+})();
+</script>
+<script>
+(function(){var K='swaxs-theme',s=localStorage.getItem(K),
+ d=document.documentElement.getAttribute('data-theme')==='dark';
+ function ap(x){document.documentElement.setAttribute('data-theme',x?'dark':'light');
+  var b=document.getElementById('themeToggle');if(b)b.innerHTML='<svg class="ico" aria-hidden="true"><use href="#swaxs-ui-'+(x?'sun':'moon')+'"/></svg>';}
+ ap(d);window.toggleTheme=function(){d=!d;localStorage.setItem(K,d?'dark':'light');ap(d);};})();
+</script>
+
+<script>
+/* mockup only: instrument + tab switching, simulated SAXSpoint image, 1D and run */
+var INST='bl', TAB='setup';
+function pickInst(i){INST=i; document.querySelectorAll('#sidebar .nav-btn').forEach(function(b){b.classList.toggle('active',b.dataset.inst===i);});
+  document.getElementById('instNote').textContent = i==='bl'?'SSRL BL 1-5':'SAXSpoint 700'; show();}
+function pickTab(t){TAB=t; document.querySelectorAll('.toptab').forEach(function(b){b.classList.toggle('active',b.dataset.t===t);}); show();}
+function show(){var id=INST==='bl'?('tab-'+TAB):('tab-sp-'+TAB);
+  document.querySelectorAll('.tab-panel').forEach(function(p){p.classList.toggle('active',p.id===id);});
+  if(INST==='sp'){spDraw();}}
+window.switchTab=function(n){pickTab(n);};
+document.querySelectorAll('.sp-pills').forEach(function(g){g.querySelectorAll('.norm-pill').forEach(function(b){b.onclick=function(){
+  g.querySelectorAll('.norm-pill').forEach(function(x){x.classList.toggle('active',x===b);});
+  document.querySelectorAll('.sp-sub[data-for="'+g.dataset.name+'"]').forEach(function(s){s.classList.toggle('on',s.dataset.v===b.dataset.v);});};});
+  var a=g.querySelector('.active'); if(a) a.onclick();});
+document.querySelectorAll('[data-ov]').forEach(function(c){c.onchange=spDraw;});
+
+/* sphere form factor, polydisperse-ish, plus a small structure peak and background */
+function Iq(q,bkg){var R=4.0, s=0; for(var k=-2;k<=2;k++){var r=R*(1+0.06*k), x=q*r, f=x<1e-4?1:3*(Math.sin(x)-x*Math.cos(x))/(x*x*x); s+=Math.exp(-k*k/2)*f*f*Math.pow(r/R,6);}
+  return (bkg?0:2000*s/2.5) + 0.4 + 0.02/Math.pow(q,2);}
+var SDD=[{n:'SAXS',L:1100,c:'#2563eb'},{n:'MAXS',L:560,c:'#16a34a'},{n:'WAXS',L:117,c:'#d97706'}], LAM=0.15418, PX=0.075;
+function qAt(rpx,L){var th=Math.atan(rpx*PX/L)/2; return 4*Math.PI*Math.sin(th)/LAM;}
+function spDraw(){var cv=document.getElementById('spImg'); if(!cv) return; var g=cv.getContext('2d'), W=cv.width, H=cv.height;
+  var sel=+document.getElementById('spFile').value, L=SDD[Math.min(sel,2)].L, bkg=sel===3, sc=1028/W;
+  var img=g.createImageData(W,H), cx=W*0.498, cy=H*0.5;
+  var gaps=document.querySelector('[data-ov="gaps"]').checked, bs=document.querySelector('[data-ov="bs"]').checked;
+  var V=new Float32Array(W*H), lo=1e9, hi=-1e9;
+  for(var y=0;y<H;y++)for(var x=0;x<W;x++){var r=Math.hypot(x-cx,y-cy)*sc, q=qAt(Math.max(r,0.5),L), v=Iq(q,bkg)*(0.92+0.16*Math.random());
+    if(r<14) v=v*0.002;                       /* semi-transparent beamstop: attenuated direct beam */
+    var lv=Math.log10(Math.max(v,1e-3)); V[y*W+x]=lv; if(r>=14){ if(lv<lo)lo=lv; if(lv>hi)hi=lv; }}
+  for(var y=0;y<H;y++)for(var x=0;x<W;x++){var r=Math.hypot(x-cx,y-cy)*sc;
+    var gap=(Math.abs(y-H/2)<4)||(x%Math.round(W/2)<2&&x>5);   /* module and chip gaps */
+    var t=Math.max(0,Math.min(1,(V[y*W+x]-lo)/(hi-lo||1))), i=(y*W+x)*4;
+    if(r<14&&bs){img.data[i]=40;img.data[i+1]=40;img.data[i+2]=60;img.data[i+3]=255;continue;}
+    if(gap&&gaps){img.data[i]=img.data[i+1]=img.data[i+2]=230;img.data[i+3]=120;continue;}
+    img.data[i]=255*Math.min(1,t*1.6); img.data[i+1]=255*Math.max(0,t*1.4-0.4); img.data[i+2]=255*Math.max(0,t*2-1.5)+40*(1-t); img.data[i+3]=255;}
+  g.putImageData(img,0,0);
+  g.strokeStyle='#38bdf8'; g.fillStyle='#38bdf8'; g.font='12px system-ui'; g.lineWidth=1;
+  [0.5,1,2,5,10,20].forEach(function(qq){var th=2*Math.asin(qq*LAM/(4*Math.PI)), rp=L*Math.tan(th)/PX/sc; if(rp<W*0.7&&rp>12){g.beginPath();g.arc(cx,cy,rp,0,2*Math.PI);g.stroke();g.fillText(qq,cx+rp*0.71+2,cy-rp*0.71);}});
+  g.strokeStyle='#e11d48'; g.lineWidth=2; g.beginPath(); g.moveTo(cx-7,cy); g.lineTo(cx+7,cy); g.moveTo(cx,cy-7); g.lineTo(cx,cy+7); g.stroke();
+  plot1d('sp1d', true);}
+function curve(L){var out=[], rmax=Math.hypot(514,531); for(var r=14;r<rmax;r*=1.03){var q=qAt(r,L); out.push([q,Iq(q)*(1+0.03*(Math.random()-0.5))]);} return out;}
+function plot1d(id, all, only){var cv=document.getElementById(id); if(!cv) return; var g=cv.getContext('2d'), W=cv.width, H=cv.height, m={l:44,r:10,t:10,b:28};
+  g.clearRect(0,0,W,H); var X=function(q){return m.l+(Math.log10(q)+1.7)/(1.7+1.6)*(W-m.l-m.r);}, Y=function(v){return m.t+(1-(Math.log10(v)+0.6)/(3.9+0.6))*(H-m.t-m.b);};
+  var mut=getComputedStyle(document.body).getPropertyValue('--muted')||'#888'; g.strokeStyle=mut; g.fillStyle=mut; g.font='11px system-ui'; g.globalAlpha=.35;
+  [0.02,0.1,1,10,30].forEach(function(q){g.beginPath();g.moveTo(X(q),m.t);g.lineTo(X(q),H-m.b);g.stroke();}); g.globalAlpha=1;
+  [0.1,1,10].forEach(function(q){g.fillText(q,X(q)-6,H-12);}); [1,10,100,1000].forEach(function(v){g.fillText(v,6+ (v<10?12:v<100?6:v<1000?0:-4),Y(v)+4);}); g.fillText('q (nm⁻¹)',W-60,H-12); g.save(); g.translate(12,H/2+20); g.rotate(-Math.PI/2); g.fillText('I (cm⁻¹)',0,0); g.restore();
+  var line=function(pts,c,w){g.strokeStyle=c; g.lineWidth=w; g.beginPath(); pts.forEach(function(p,i){var x=X(p[0]),y=Y(p[1]); i?g.lineTo(x,y):g.moveTo(x,y);}); g.stroke();};
+  var cs=SDD.map(function(s){return curve(s.L);});
+  if(all){for(var k=cs.length-1;k>=0;k--) line(cs[k],SDD[k].c,1.4);}   /* short distance first, so each range shows */
+  var merged=[].concat.apply([],cs).sort(function(a,b){return a[0]-b[0];});
+  var f=all?0.3:1;   /* in the preview the merged curve is shown ×0.3, below the per-distance ones */
+  line(merged.filter(function(p,i){return i%3===0;}).map(function(p){return [p[0],p[1]*f];}),'#e11d48',only?2:1.6);}
+/* run & monitor simulation */
+var FILES=[['SP_Auto_0001_Run6_r021_bkg','Run6_r021 · background','1100 mm'],['SP_Auto_0002_Run6_r021_bkg','Run6_r021 · background','117 mm'],
+  ['SP_Auto_0003_Run6_r021_sample','Run6_r021 · sample','1100 mm'],['SP_Auto_0004_Run6_r021_sample','Run6_r021 · sample','560 mm'],['SP_Auto_0005_Run6_r021_sample','Run6_r021 · sample','117 mm']];
+var spT=null, spI=0;
+function spLog(s){var b=document.getElementById('spLog'); if(b.textContent==='Waiting for run…') b.textContent=''; var d=new Date().toTimeString().slice(0,8); b.innerHTML+='['+d+'] '+s+'<br>'; b.scrollTop=1e9;}
+function spRow(i,st){var t=document.getElementById('spFiles'), f=FILES[i], id='spr'+i, r=document.getElementById(id);
+  if(!r){r=t.insertRow(-1); r.id=id;}
+  r.innerHTML='<td class="mono">'+f[0]+'.h5z</td><td>'+f[1]+'</td><td>'+f[2]+'</td><td>10 / 10</td><td>1.21e7</td><td>'+(f[0].indexOf('bkg')>0?'0.712':'0.648')+'</td><td>'+st+'</td>';}
+function spStep(){if(spI>=FILES.length){clearInterval(spT); spT=null; document.getElementById('spBadge').textContent='Ready'; document.getElementById('spBadge').className='badge b-green';
+    spLog('✓ Run6_r021_sample: 3 distances merged → Run6_r021_sample_SAXS_merged.dat (overlap scale 1.03, within 10 %)'); return;}
+  var f=FILES[spI]; spRow(spI,'<span class="st-run">reducing</span>'); spLog('📥 '+f[0]+'.h5z: unpacked, 10 frames, '+f[2]+', Cu Kα');
+  var i=spI; setTimeout(function(){spRow(i,'<span class="st-done">✓ done</span>'); spLog('   frames 10/10 kept · I₀ 1.21e7 · T '+(f[0].indexOf('bkg')>0?'0.712':'0.648')+' · → 1D/SAXS/Reduction/'+f[0].split('_').slice(3).join('_')+'_SAXS_'+f[2].replace(' ','')+'.dat');
+    plot1d('spLast',false,true); document.getElementById('spLastNote').textContent=f[0]+' · '+f[2];
+    document.getElementById('spCorr').innerHTML='<tr><td>I₀ (primary beam)</td><td class="mono">1.21e7 cps</td></tr><tr><td>Transmission</td><td class="mono">'+(f[0].indexOf('bkg')>0?'0.712':'0.648')+'</td></tr><tr><td>Exposure</td><td class="mono">10 × 30 s</td></tr><tr><td>Thickness</td><td class="mono">1.0 mm</td></tr><tr><td>Distance</td><td class="mono">'+f[2]+'</td></tr><tr><td>Beam centre</td><td class="mono">512.4, 530.8 px (file)</td></tr>';},700);
+  spI++;}
+function spRun(){if(spT) return; spI=0; document.getElementById('spBadge').textContent='Running…'; document.getElementById('spBadge').className='badge b-orange'; spT=setInterval(spStep,1400); spStep();}
+function spMonitor(){if(document.getElementById('spMon').checked){spLog('👁 watching 2D/SAXS for new SAXSdrive files every 10 s'); spRun();} else spLog('watching stopped');}
+</script>
+
+<script>
+/* v2: chain strip, stage note, panorama stitching, comparison, manual mode, report */
+var STEPS=[['Read','2D'],['Masks','2D'],['Uncertainty, frames','2D'],['Detector','2D'],['Geometry, q','2D'],['Normalise','2D'],
+  ['Integrate','2D→1D'],['Combine','2D→1D'],['Absolute','1D'],['Output','1D']], STAGE=2;
+(function(){var c=document.getElementById('chain'); STEPS.forEach(function(s,i){var e=document.createElement('span'); e.className='chip';
+  e.innerHTML='<span class="n">'+(i+1)+'</span><input type="checkbox" checked '+(i===0||i===6||i===9?'disabled':'')+'> '+s[0]+' · <b>'+s[1]+'</b>';
+  e.querySelector('input').onclick=function(ev){ev.stopPropagation(); e.classList.toggle('off',!this.checked);};
+  e.onclick=function(){STAGE=i+1; document.getElementById('st'+(i+1)).scrollIntoView({behavior:'smooth',block:'start'}); spDraw();};
+  c.appendChild(e);});})();
+var _spDraw1=spDraw;
+spDraw=function(){_spDraw1(); var n=document.getElementById('stageNote'); if(n) n.textContent='After step '+STAGE+' ('+STEPS[STAGE-1][0]+')'+(STAGE>=7?': the 1D below is the result':''); panoDraw(); cmpDraw();};
+var PANO='img';
+function panoMode(m){PANO=m; document.querySelectorAll('#panoSeg button').forEach(function(b){b.classList.toggle('on',b.dataset.m===m);}); panoDraw();}
+function panoDraw(){var cv=document.getElementById('spPano'); if(!cv) return; var g=cv.getContext('2d'), W=cv.width, H=cv.height;
+  var on=document.getElementById('stitchOn'); if(on&&!on.checked){g.clearRect(0,0,W,H); g.fillStyle='#888'; g.fillText('Stitching off',W/2-30,H/2); return;}
+  var tw=W/2.6, th=H/2.6, step=tw*0.88, x0=(W-(tw+2*step))/2, tiles=[];
+  for(var j=0;j<3;j++)for(var i=0;i<3;i++) tiles.push([x0+i*step, x0+j*step]);
+  var img=g.createImageData(W,H), cx=W/2, cy=H/2, L=1100, sc=(1028*3*0.88)/W;
+  for(var y=0;y<H;y++)for(var x=0;x<W;x++){var cov=0; tiles.forEach(function(t){var lx=x-t[0], ly=y-t[1];
+      if(lx>=0&&ly>=0&&lx<tw&&ly<th){var gap=Math.abs(ly-th/2)<2||Math.abs(lx-tw/2)<1; if(!gap) cov++;}});
+    var k=(y*W+x)*4; if(!cov){img.data[k]=img.data[k+1]=img.data[k+2]=25;img.data[k+3]=255;continue;}
+    if(PANO==='cov'){var v=40+cov*50; img.data[k]=v;img.data[k+1]=v;img.data[k+2]=v+20;img.data[k+3]=255;continue;}
+    var r=Math.hypot(x-cx,y-cy)*sc, q=qAt(Math.max(r,1),L), lv=Math.log10(Iq(q)*(1+(Math.random()-0.5)*0.3/Math.sqrt(cov))), t=Math.max(0,Math.min(1,(lv+0.4)/3.8));
+    if(r<14){img.data[k]=40;img.data[k+1]=40;img.data[k+2]=60;img.data[k+3]=255;continue;}
+    img.data[k]=255*Math.min(1,t*1.6); img.data[k+1]=255*Math.max(0,t*1.4-0.4); img.data[k+2]=255*Math.max(0,t*2-1.5)+40*(1-t); img.data[k+3]=255;}
+  g.putImageData(img,0,0);
+  if(PANO==='seam'){g.setLineDash([4,3]); g.strokeStyle='#38bdf8'; g.lineWidth=1; tiles.forEach(function(t,n){g.strokeRect(t[0]+.5,t[1]+.5,tw,th); g.fillStyle='#38bdf8'; g.fillText(n+1,t[0]+4,t[1]+12);}); g.setLineDash([]);}
+  var note=document.getElementById('panoNote'); if(note) note.textContent = PANO==='cov'?'Coverage: brighter = more tiles over that pixel; dark lines = module gaps no other tile covers (use Gapless to fill them).'
+     : PANO==='seam'?'Tile outlines. Seam check: overlaps agree within 1.1 σ (flag above 3 σ).':'9 positions, about 12 % overlap, each corrected on its own, averaged with 1/σ² weights.';}
+function cmpDraw(){var cv=document.getElementById('spCmp'); if(!cv) return; var g=cv.getContext('2d'), W=cv.width, H=cv.height, m=40;
+  g.clearRect(0,0,W,H); var mut=getComputedStyle(document.body).getPropertyValue('--muted')||'#888';
+  var X=function(q){return m+(Math.log10(q)+1.7)/3.3*(W-m-10);}, Y=function(r){return H/2-(r-1)/0.06*(H/2-14);};
+  g.strokeStyle=mut; g.fillStyle=mut; g.font='11px system-ui'; [0.98,1,1.02].forEach(function(r){g.globalAlpha=r===1?.6:.3; g.beginPath(); g.moveTo(m,Y(r)); g.lineTo(W-10,Y(r)); g.stroke(); g.globalAlpha=1; g.fillText(r.toFixed(2),4,Y(r)+4);});
+  [0.1,1,10].forEach(function(q){g.fillText(q,X(q)-6,H-4);});
+  g.strokeStyle='#e11d48'; g.lineWidth=1.3; g.beginPath(); for(var q=0.03,i=0;q<25;q*=1.03,i++){var r=1+0.006*Math.sin(q*3)+(Math.random()-0.5)*(q<0.06||q>15?0.04:0.01); i?g.lineTo(X(q),Y(r)):g.moveTo(X(q),Y(r));} g.stroke();}
+function runMode(m){document.querySelectorAll('#runSeg button').forEach(function(b){b.classList.toggle('on',b.dataset.m===m);});
+  document.querySelectorAll('.man-only').forEach(function(e){e.style.display=m==='man'?'':'none';});
+  document.querySelectorAll('.auto-only').forEach(function(e){e.style.display=m==='man'?'none':'inline-flex';});
+  document.getElementById('runHint').textContent = m==='man'?'Choose files, their background and thickness; nothing waits for the reactor.':'Files arrive from the reactor; sample and background are paired by recipe id.';}
+function showReport(){var c=document.getElementById('repCard'); c.style.display=c.style.display==='none'?'':'none';
+  var R=[['Instrument','SAXSpoint 700 · EIGER2 R 1M · Cu Kα λ 0.15418 nm'],['Files','SP_Auto_0003/4/5_Run6_r021_sample.h5z (3 distances)'],
+   ['Masks','module gaps · pixel mask (file) · beamstop 1.2 mm · threshold off'],['Frames','10 / 10 kept (outlier test 5 × MAD) · error = max(Poisson, frame spread)'],
+   ['Detector','dead time by the detector (file) · dark off · flat field off'],['Geometry','from the file · SDD 1100.0 / 560.0 / 117.0 mm · beam centre 512.4, 530.8 px · AgBeh check 0.2 %'],
+   ['Normalisation','÷ t (300 s) · ÷ I₀ (1.21e7 cps) · ÷ T (0.648) · ÷ ΔΩ · self-absorption above 5° (flat) · polarisation none'],
+   ['Integration','radial · 1000 bins · nm⁻¹ · pyFAI'],['Combine','3 distances merged, 1/σ² weights · overlap scale 1.03 (within 10 %)'],
+   ['Absolute','÷ 1.0 mm → cm⁻¹ · last water check 0.0161 cm⁻¹ (−1.2 %)'],['Skipped','none'],['Output','1D/SAXS/Reduction/Run6_r021_sample_SAXS_merged.dat + each distance'],
+   ['Software','platform reduction (pyFAI) · settings saved in config.yml']];
+  document.getElementById('repTbl').innerHTML=R.map(function(r){return '<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>';}).join('');}
+setTimeout(function(){panoDraw(); cmpDraw();},50);
+</script>
+</body>
+</html>
