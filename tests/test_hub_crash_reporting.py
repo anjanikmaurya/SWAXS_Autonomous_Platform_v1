@@ -141,9 +141,11 @@ def test_a_real_crash_is_reported_with_a_reason_and_a_log_tail(hub):
 
 
 @pytest.mark.slow
-def test_an_app_that_dies_at_startup_reports_its_traceback(hub, tmp_path):
+def test_an_app_that_dies_at_startup_reports_its_traceback(hub, tmp_path, monkeypatch):
     """The case that matters: a missing .poni, a bad config. The reason must be
     the exit code and the tail must contain the actual error line."""
+    # Logs go to tmp_path/logs, not the real logs/ folder (left boom.log behind).
+    monkeypatch.setattr(hub, "_ROOT", tmp_path)
     entry = tmp_path / "boom_app.py"
     entry.write_text("import sys\n"
                      "print('loading config', flush=True)\n"

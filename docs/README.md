@@ -52,7 +52,6 @@ first run: [../QUICKSTART.md](../QUICKSTART.md). What the platform is:
 - [design/DESIGN_HARNESS_PLAN.md](design/DESIGN_HARNESS_PLAN.md): AI next-recipe agent harness (built, not yet measured with the real AI).
 - [design/LLM_FITTER_PLAN.md](design/LLM_FITTER_PLAN.md): LLM-assisted structure fitting (phases 1 to 4 built).
 - [design/AUTOPILOT_PIPELINE_DESIGN.md](design/AUTOPILOT_PIPELINE_DESIGN.md): autopilot orchestrator (never built).
-- `Beamtime_Report_SLAC.pptx`: beamtime report slides.
 
 ## Audits
 
@@ -75,4 +74,5 @@ first run: [../QUICKSTART.md](../QUICKSTART.md). What the platform is:
 ## Archive
 
 - [archive/README.md](archive/README.md): history only, nothing here describes the platform today.
+- [archive/mockups/](archive/mockups/): superseded mockups (platform v1 to v5, instrument v1 to v6).
 - [archive/AUTOFIT_METHODS_REFACTOR.md](archive/AUTOFIT_METHODS_REFACTOR.md): the Analyser methods refactor plan, replaced by AUTOFIT_REDESIGN.

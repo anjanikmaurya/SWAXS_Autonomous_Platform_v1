@@ -163,7 +163,7 @@ html:root:not([data-theme="dark"]) {
   color-scheme: light;
   --bg:#f5f7fa; --surface:#ffffff; --surface2:#f0f2f5;
   --border:#e5e7eb; --border-strong:#c3c9d1;
-  --txt:#1f2937; --txt-strong:#111827; --muted:#4b5563; --faint:#6b7280; --disabled:#9ca3af;
+  --txt:#111827; --txt-strong:#030712; --muted:#111827; --faint:#1f2937; --disabled:#9ca3af;
   --text:var(--txt); --text-strong:var(--txt-strong);
   --accent:#B1040E; --accent-d:#8C1515; --accent-lt:#fee2e2; --accent-l:#fbe9ea; --accent-text:#B1040E;
   --teal:#B83A4B; --teal-lt:#fee2e2;
@@ -175,7 +175,7 @@ html:root:not([data-theme="dark"]) {
   --blue:#1d4ed8; --green:#16a34a; --red:#dc2626; --yellow:#b45309;
   --hint-info:#eff6ff; --hint-warn:#fffbeb; --hint-err:#fef2f2;
   --panel2:var(--surface2);
-  --sidebar:#eef1f5; --sidebar-h:#e3e7ed; --sf:31,41,55;
+  --sidebar:#eef1f5; --sidebar-h:#e3e7ed; --sf:17,24,39;
   --sidebar-active-bg:rgba(177,4,14,.10); --sidebar-active-fg:#8C1515;
   --ai-bg:#f9fafb; --ai-border:#e5e7eb; --user-bg:#eff6ff; --user-border:#bfdbfe;
   --shadow:0 4px 18px rgba(15,23,42,.10);
@@ -184,7 +184,7 @@ html:root[data-theme="dark"] {
   color-scheme: dark;
   --bg:#15161a; --surface:#1f2126; --surface2:#272a31;
   --border:#343842; --border-strong:#4c515c;
-  --txt:#e7e9ee; --txt-strong:#f5f7fa; --muted:#a4abb6; --faint:#8a919c; --disabled:#5a606b;
+  --txt:#e7e9ee; --txt-strong:#f5f7fa; --muted:#e7e9ee; --faint:#d7dbe2; --disabled:#5a606b;
   --text:var(--txt); --text-strong:var(--txt-strong);
   /* --accent is a FILL (white text on it 4.66:1); text in the accent colour uses
      --accent-text, which a dark surface needs lighter (6.5:1). */
@@ -257,24 +257,24 @@ html body #sidebar { width:236px; flex-shrink:0; display:flex; flex-direction:co
   background:var(--sidebar); border-right:1px solid var(--border); }
 html body #logo { padding:18px 16px 14px; border-bottom:1px solid rgba(var(--sf),.10); }
 html body #logo-badge { font-size:12px; font-weight:700; letter-spacing:.14em; text-transform:uppercase;
-  color:rgba(var(--sf),.6); margin-bottom:6px; }
+  color:rgb(var(--sf)); margin-bottom:6px; }
 html body #logo .app-lockup { display:flex; align-items:center; gap:10px; }
 html body #logo .app-mark { width:28px; height:28px; flex-shrink:0; }
-html body #logo-name { font-size:20px; font-weight:700; line-height:1.15; color:rgba(var(--sf),.95); }
-html body #logo-sub { font-size:14px; margin-top:4px; color:rgba(var(--sf),.6); }
+html body #logo-name { font-size:20px; font-weight:700; line-height:1.15; color:rgb(var(--sf)); }
+html body #logo-sub { font-size:14px; margin-top:4px; color:rgb(var(--sf)); }
 html body #sidebar .nav-section-label { padding:14px 16px 5px; font-size:13px; font-weight:700;
-  letter-spacing:.12em; text-transform:uppercase; color:rgba(var(--sf),.5); }
+  letter-spacing:.12em; text-transform:uppercase; color:rgb(var(--sf)); }
 html body #sidebar .nav-btn { display:flex; align-items:center; gap:10px; width:100%; margin:0;
   padding:11px 16px; border:none; border-left:3px solid transparent; border-radius:0; background:transparent;
-  color:rgba(var(--sf),.80); font-size:16px; font-weight:500; text-align:left; cursor:pointer;
+  color:rgb(var(--sf)); font-size:16px; font-weight:500; text-align:left; cursor:pointer;
   transition:background .15s,color .15s; }
 html body #sidebar .nav-btn:hover { background:var(--sidebar-h); color:var(--sidebar-active-fg); }
 html body #sidebar .nav-btn.active { background:var(--sidebar-active-bg); color:var(--sidebar-active-fg);
   border-left-color:var(--accent); font-weight:700; }
 html body #sidebar .nav-icon { width:22px; display:inline-flex; justify-content:center; flex-shrink:0; }
-html body #sidebar .nav-hint { padding:8px 16px 4px; font-size:13px; line-height:1.5; color:rgba(var(--sf),.7); }
+html body #sidebar .nav-hint { padding:8px 16px 4px; font-size:13px; line-height:1.5; color:rgb(var(--sf)); }
 html body #sidebar-foot { margin-top:auto; padding:12px 16px; font-size:13px; line-height:1.6;
-  color:rgba(var(--sf),.65); border-top:1px solid rgba(var(--sf),.10); }
+  color:rgb(var(--sf)); border-top:1px solid rgba(var(--sf),.10); }
 html body #sidebar-foot a { color:inherit; text-decoration:underline; }
 html body #sse-row { display:flex; align-items:center; gap:7px; margin-bottom:4px; }
 html body #sse-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; background:rgba(var(--sf),.3);
@@ -358,26 +358,44 @@ html body .topbar .bar-extras > .state-pill {
 }
 /* Label beside input forms (.fg in reduction, calibration) stack the label
  * above the input on a narrow window, so inputs are never squeezed. */
-/* Folder and file pickers put the label on the SAME line as the path and its
- * Browse… button, as in reduction: label | path | Browse…. Average and
- * background stack their other labels above the input, so this is scoped to
- * the rows (background .field) or forms (average .fg) that hold a picker. */
-html body .fg:has(button[onclick*="Browser("]),
+/* ── Label beside its box, in every app (operator, October 2026) ──────────────
+ * One line per setting: label on the left, the box on the right, as in
+ * reduction. Covers the three form patterns the apps use:
+ *   .fg            label / .cell pairs (reduction, calibration, average)
+ *   .field         a label followed by ONE box (background, quality)
+ *   .grid2/.grid3  cells holding a label and ONE box (analyzer, reactor)
+ * Checkboxes, radios and sliders keep their own inline layout. Narrow windows
+ * stack the label above the box again so nothing is squeezed. */
+html body .fg {
+  display:grid; grid-template-columns:minmax(150px,max-content) minmax(0,1fr);
+  gap:8px 16px; align-items:center; }
+html body .fg > label { text-align:right; margin:0; padding-top:0; line-height:1.3; }
+html body .fg > .cell { min-width:0; }
+html body .field:has(> label + input:not([type=checkbox]):not([type=radio]):not([type=range])),
+html body .field:has(> label + select),
 html body .field:has(> .browse-row) {
-  display:grid; grid-template-columns:190px minmax(0,1fr);
-  gap:8px 16px; align-items:start; }
-html body .fg:has(button[onclick*="Browser("]) > label,
-html body .field:has(> .browse-row) > label {
-  text-align:right; padding-top:8px; margin-top:0; line-height:1.3; }
-html body .field:has(> .browse-row) > :not(label) { grid-column:2; }
+  display:grid; grid-template-columns:minmax(110px,max-content) minmax(0,1fr);
+  gap:4px 12px; align-items:center; }
+html body .field:has(> label + input:not([type=checkbox]):not([type=radio]):not([type=range])) > label,
+html body .field:has(> label + select) > label,
+html body .field:has(> .browse-row) > label { text-align:right; margin:0; padding-top:0; line-height:1.3; }
+html body .field:has(> .browse-row) > :not(label),
+html body .field:has(> label + input:not([type=checkbox]):not([type=radio]):not([type=range])) > :not(label):not(input),
+html body .field:has(> label + select) > :not(label):not(select) { grid-column:2; }
+html body :is(.grid2, .grid3) > div:has(> label + input:not([type=checkbox]):not([type=radio]):not([type=range])),
+html body :is(.grid2, .grid3) > div:has(> label + select) {
+  display:grid; grid-template-columns:170px minmax(0,1fr);
+  gap:4px 10px; align-items:center; }
+/* a fixed label column, so the boxes in a two- or three-per-line form line up */
+html body .grid3 > div:has(> label + input, > label + select) { grid-template-columns:110px minmax(0,1fr); }
+html body :is(.grid2, .grid3) > div:has(> label + input:not([type=checkbox]):not([type=radio]):not([type=range])) > label,
+html body :is(.grid2, .grid3) > div:has(> label + select) > label { text-align:right; margin:0; line-height:1.3; }
+html body :is(.grid2, .grid3) > div:has(> label + input, > label + select) > :not(label):not(input):not(select) { grid-column:2; }
 @media (max-width: 1100px) {
-  html body .fg, html body .fg:has(button[onclick*="Browser("]),
-  html body .field:has(> .browse-row) { grid-template-columns: 1fr; gap: 4px 0; }
-  html body .fg:has(button[onclick*="Browser("]) > label,
-  html body .field:has(> .browse-row) > label { text-align:left; padding-top:0; }
-  html body .field:has(> .browse-row) > :not(label) { grid-column:1; }
+  html body .fg, html body .field, html body :is(.grid2, .grid3) > div { grid-template-columns:1fr !important; }
+  html body .fg > label, html body .field > label, html body :is(.grid2, .grid3) > div > label { text-align:left !important; }
+  html body .field > *, html body :is(.grid2, .grid3) > div > * { grid-column:1 !important; }
 }
-
 /* ── Shared folder picker (swaxsBrowse in _icon_helpers.html) ─────────────── */
 html body .swx-pick-bd { position:fixed; inset:0; z-index:10000; background:rgba(0,0,0,.45);
   display:flex; align-items:center; justify-content:center; }
@@ -429,6 +447,10 @@ html body .swx-pick .btn-ghost:hover { background:var(--surface2); }
 html body .swx-pick .btn-ghost:disabled { opacity:.45; cursor:default; }
 html body .swx-pick .btn-primary { background:var(--accent); border:1px solid var(--accent); color:#fff; }
 html body .path-row .btn { white-space:nowrap; flex:none; }
+/* No grey text anywhere (Nov 2026): secondary text uses the main text colour
+ * (--muted / --faint above), and nothing is faded with opacity. Disabled
+ * controls keep --disabled so they still read as disabled. */
+html body #sidebar .nav-btn.soon { opacity:1; }
 </style>
 <script>
 /* Platform theme boot (generated by tools/build_icon_sprite.py — do not edit). */
@@ -477,6 +499,51 @@ body{margin:0;font-family:var(--font);background:var(--bg);color:var(--text);fon
 .wrap{padding:16px 32px;display:grid;grid-template-columns:500px 1fr;gap:20px;align-items:start}
 .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;margin-bottom:14px}
 .card-hd{font-size:var(--fs-sm);font-weight:700;margin-bottom:10px}
+/* instruments (Nov 2026) */
+.pill-now{margin-left:8px;font-size:12px;font-weight:700;padding:1px 9px;border-radius:999px;border:1px solid var(--accent);color:var(--accent)}
+.pick2{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
+.pick3{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}
+.ipick,.hpick,.tpick{display:flex;flex-direction:column;gap:2px;text-align:left;padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface2);color:var(--text);cursor:pointer;font:inherit}
+.ipick span,.hpick span,.tpick span{font-size:12px;color:var(--muted)}
+.ipick.on,.hpick.on,.tpick.on{border-color:var(--accent);outline:2px solid var(--accent);outline-offset:-1px}
+.hpick:disabled,.ipick:disabled{opacity:.5;cursor:not-allowed}
+.mode-note{margin-top:8px;font-size:var(--fs-xs);padding:6px 10px;border-radius:8px;border-left:3px solid var(--info);background:var(--surface2)}
+.mode-note.real{border-left-color:var(--err)}
+.instr-msg{margin-top:6px;font-size:var(--fs-xs)}.instr-msg:empty{display:none}
+.sp-steps{padding:7px 12px;border:1px dashed var(--border);border-radius:10px;margin-bottom:8px;font-size:var(--fs-xs)}
+.sp-steps ol{margin:4px 0 2px 18px;padding:0;line-height:1.55}
+.sp-conn{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--border);display:inline-block}
+.dot.ok{background:var(--ok)}.dot.bad{background:var(--err)}.dot.busy{background:var(--info)}
+.two-lists{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px;font-size:var(--fs-xs)}
+@media (max-width:900px){.two-lists{grid-template-columns:1fr}}
+.two-lists ul{margin:3px 0 0 18px;padding:0;line-height:1.55}.ok-h{color:var(--ok)}.no-h{color:var(--err)}
+.run-summary{border-color:var(--accent)}.rs-row{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:var(--fs-sm)}
+.rs-k{color:var(--muted);font-size:var(--fs-xs)}.rs-msg{margin-top:6px;font-size:var(--fs-xs)}.rs-msg:empty{display:none}
+.rs-ok{color:var(--ok)}.rs-todo{color:var(--warn)}
+.instr-badge{font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;border:1px solid var(--accent);color:var(--accent);white-space:nowrap;margin-left:6px}
+.instr-badge:empty{display:none}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);max-width:min(720px,92vw);padding:10px 16px;border-radius:10px;
+  background:var(--surface);border:1px solid var(--border-strong);box-shadow:var(--shadow);font-size:var(--fs-sm);z-index:80;display:none}
+.toast.show{display:block}.toast.bad{border-color:var(--err);color:var(--err-text)}
+.chk-mode{margin-left:8px;font-size:12px;font-weight:800;padding:2px 10px;border-radius:999px;letter-spacing:.02em}
+.chk-mode.sim{background:var(--info-lt);color:var(--info-text)}.chk-mode.real{background:var(--err-lt);color:var(--err-text)}
+.chk-modebar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:-2px 0 8px;font-size:var(--fs-xs)}
+.chk-toggle button:disabled{opacity:.5;cursor:not-allowed}
+.chk-toggle button{font-size:14px;padding:4px 14px}
+.card-hd .unit,.sub-hd .unit{text-transform:none;letter-spacing:0}
+.step-chip{margin-left:auto;font-size:12px;font-weight:800;padding:2px 10px;border-radius:999px;letter-spacing:.02em;text-transform:none}
+.step-chip:empty{display:none}.step-chip.ok{background:var(--ok-lt);color:var(--ok-text)}
+.step-chip.todo{background:var(--warn-lt);color:var(--warn-text)}.step-chip.na{background:var(--surface2);color:var(--muted)}
+.step-chip.bad{background:var(--err-lt);color:var(--err-text)}
+#page-test .card-hd{display:flex;align-items:center;gap:6px}
+.setup-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.setup-k{font-size:var(--fs-xs);font-weight:700;margin-bottom:6px}
+.sub-hd{font-size:var(--fs-sm);font-weight:700;margin:2px 0 6px}
+.fold{margin-top:8px;font-size:var(--fs-xs)}.fold summary{cursor:pointer;font-weight:700}
+.fold ol{margin:6px 0 4px 18px;padding:0;line-height:1.55}
+.sp-stop{margin-left:auto}
+.go-step{margin-left:8px;font-weight:700;color:var(--accent-text);cursor:pointer;text-decoration:underline;background:none;border:0;font:inherit}
 label{font-size:var(--fs-xs);color:var(--muted);font-weight:600;display:block;margin-bottom:3px}
 input{width:100%;background:var(--surface2);border:1px solid var(--border-strong);border-radius:6px;color:var(--text);padding:6px 9px;font-size:var(--fs-sm)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -584,7 +651,7 @@ html body .topbar .bar-extras ~ .proj{margin-left:12px;flex:0 1 320px;min-width:
 .t-src.bad{background:var(--err-lt);color:var(--err)}
 
 /* ── Layout (October 2026): left column = synthesis route + pump controls; tabs
-   Hardware test · Autonomous setup · Live plots; Activity log docked below. ── */
+   Instruments · Autonomous setup · Live plots; Activity log docked below. ── */
 /* One type scale with the other apps (background, reduction, average):
    the reactor page carried an older, larger scale. Same token names, platform values. */
 :root{--fs-xs:.75rem;--fs-sm:.8125rem;--fs-md:.875rem;--fs-lg:1.125rem;--fs-form:.9375rem}
@@ -1257,7 +1324,7 @@ if(window.MutationObserver)new MutationObserver(function(){swaxsRethemePlots();}
   </div>
   <span class="live-pill" id="livePill" title="Connection to the reactor app">live</span>
   <div class="bar-extras">
-    <span class="state-pill" id="state">idle</span>
+    <span class="state-pill" id="state">idle</span><span class="instr-badge" id="instrBadge" title="Measurement instrument and heater (Instruments tab)"></span>
     <span class="live-pill sup-bad" id="supPill" style="display:none"
         title="The control loop supervises temperature, pressure, delivered volume and flow. If it is not running, nothing is watching the rig."><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-warning"/></svg> NOT SUPERVISING</span>
     <span class="bk-toggle" id="bkToggle" title="Simulation runs a simulated rig (pumps, temperature, synthetic 2D data). Hardware drives the real pumps and connects to SPEC.">
@@ -1266,15 +1333,15 @@ if(window.MutationObserver)new MutationObserver(function(){swaxsRethemePlots();}
     </span>
   </div>
   <span class="proj" id="proj"></span>
-  <button class="theme-toggle" id="themeBtn" onclick="toggleTheme()" title="Light or dark theme"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-moon"/></svg></button>
+  <button class="theme-toggle" id="themeBtn" onclick="toggleTheme()" title="Light or dark theme" aria-label="Light or dark theme"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-moon"/></svg></button>
   <span class="topbar-sub">Port 5108 · <a href="http://localhost:5100">← Hub</a></span>
 </div>
 <div class="restart-banner" id="restartBanner">
-  <span class="rb-x" onclick="this.parentElement.classList.remove('show')"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-close"/></svg></span>
+  <span class="rb-x" role="button" tabindex="0" aria-label="Close" onclick="this.parentElement.classList.remove('show')" onkeydown="if(event.key==='Enter'||event.key===' ')this.click()"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-close"/></svg></span>
   <span id="restartBannerMsg"></span>
 </div>
 <div class="fault-banner" id="faultBanner">
-  <span class="rb-x" onclick="dismissFault()"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-close"/></svg></span>
+  <span class="rb-x" role="button" tabindex="0" aria-label="Dismiss the fault banner" onclick="dismissFault()" onkeydown="if(event.key==='Enter'||event.key===' ')this.click()"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-close"/></svg></span>
   <span id="faultBannerMsg"></span>
 </div>
 <div id="app">
@@ -1305,68 +1372,140 @@ if(window.MutationObserver)new MutationObserver(function(){swaxsRethemePlots();}
   <div id="main">
     <div id="route-flow" class="route">
       <div class="toptabbar">
-        <button class="toptab active" data-tab="test">Hardware test</button>
+        <button class="toptab active" data-tab="test" title="Choose and check what is connected: pumps, X-ray instrument, heater">Instruments</button>
         <button class="toptab" data-tab="auto">Autonomous setup</button>
         <button class="toptab" data-tab="live">Live plots</button>
       </div>
       <div class="pages">
         <section class="page active" id="page-test">
-          <div class="steps-hint">Run all checks first, then: <b>1.</b> Tare pumps &nbsp;·&nbsp; <b>2.</b> Pump limits &nbsp;·&nbsp; <b>3.</b> Beamline test shot &nbsp;·&nbsp; <b>4.</b> Temperature reading</div>
+          <div class="steps-hint"><b>1.</b> Setup &nbsp;·&nbsp; <b>2.</b> Pumps &nbsp;·&nbsp; <b>3.</b> X-ray instrument &nbsp;·&nbsp;
+            <b>4.</b> Heater and temperature &nbsp;·&nbsp; <b>5.</b> Readiness checks (go / no-go). Each card shows ✓ when its step is done.</div>
+
+          <div class="card" id="step1Card">
+            <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-settings"/></svg> 1 · Setup <span class="step-chip" id="st1"></span></div>
+            <div class="setup-row"><span class="setup-k">Mode</span>
+              <span class="bk-toggle chk-toggle">
+                <button type="button" id="chk-mock" onclick="setBackend('mock')">Simulation</button>
+                <button type="button" id="chk-real" onclick="setBackend('real')">Hardware</button></span>
+              <span class="chk-mode" id="chkMode"></span>
+              <span class="muted" id="chkModeNote"></span></div>
+            <div class="setup-k" style="margin-top:10px">X-ray instrument</div>
+            <div class="pick2" role="radiogroup" aria-label="choice">
+              <button type="button" class="ipick" data-i="beamline" onclick="pickInstr('beamline')"><b>Beamline 1-5</b><span>SSRL · SPEC bServer · SAXS/WAXS</span></button>
+              <button type="button" class="ipick" data-i="saxspoint" onclick="pickInstr('saxspoint')"><b>SAXSpoint 700</b><span>lab · Anton Paar SAXSdrive, trigger only</span></button>
+            </div>
+            <div class="mode-note" id="modeNote"></div>
+            <div class="setup-k" style="margin-top:10px">Heater</div>
+            <div class="pick3" role="radiogroup" aria-label="choice">
+              <button type="button" class="hpick" data-h="instrument" onclick="pickHeater('instrument')"><b>Through the beamline (SPEC)</b><span id="hInstrSub">SPEC sets and reads it</span></button>
+              <button type="button" class="hpick" data-h="separate" onclick="pickHeater('separate')"><b>Separate controller</b><span id="hSepSub">the reactor app talks to the heater itself</span></button>
+              <button type="button" class="hpick" data-h="none" onclick="pickHeater('none')"><b>None</b><span>room temperature only: heated recipes are refused</span></button>
+            </div>
+            <div class="instr-msg" id="instrMsg"></div>
+            <div class="muted" style="margin-top:6px">Change any of these only when the reactor is idle, the queue is empty and
+              autonomous mode is off. A change clears the checks below. Every run record keeps the mode, instrument and heater.</div>
+          </div>
+
+          <div class="card" id="step2Card">
+            <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-sliders"/></svg> 2 · Pumps <span class="step-chip" id="st2"></span></div>
+            <div class="sub-hd">Tare <span class="muted" id="tareWhen"></span></div>
+            <div id="tareRows"></div>
+            <div id="tareMsg" style="font-size:var(--fs-xs);margin-top:5px"></div>
+            <div class="muted" style="margin-top:4px">Pressure: zero the pressure reading (disconnect the air first). Flow: zero the
+              flow sensor (no flow through it). Idle only.</div>
+            <div class="sub-hd" style="margin-top:12px">Limits and calibration <span class="unit">(µL/min)</span></div>
+            <div class="lim-row muted"><span>Pump</span><span>Min</span><span>Max</span><span>Cal ×</span></div>
+            <div id="limits"></div>
+            <div class="btn-row">
+              <button class="btn btn-accent" onclick="applyLimits()">Apply limits</button>
+            </div>
+            <div class="muted" style="margin-top:5px">Hard limits: a recipe with any pump flow above max, or nonzero but below min, is
+              rejected. <b>Cal ×</b> is the water→fluid factor (1.0 = none; for ODE, true flow ÷ water reading). Saved to the project.</div>
+            <div id="lim-msg" style="font-size:var(--fs-xs);margin-top:5px"></div>
+          </div>
+
+          <div class="card" id="step3Card">
+            <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-beam"/></svg> 3 · X-ray instrument: <span id="x3Name">Beamline 1-5</span> <span class="step-chip" id="st3"></span></div>
+            <div class="bl-only">
+              <div class="temp-sub" id="t-bstop" style="margin-bottom:8px"></div>
+              <div class="btn-row" style="align-items:center">
+                <button class="btn btn-ghost" id="collectNowBtn" onclick="collectNow()"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-collect"/></svg> Collect now</button>
+                <label class="toggle" style="margin:0">as
+                  <select id="collect_role" style="width:auto;padding:5px 8px">
+                    <option value="sample">sample</option><option value="background">background</option>
+                  </select></label>
+                <span class="sub" id="collectNowMsg"></span>
+              </div>
+              <div class="muted" style="margin-top:5px">“Collect now” takes one test acquisition (idle only). Files are named <code>&lt;recipe_id&gt;_&lt;sample&gt;</code> in the run and <code>&lt;recipe_id&gt;_&lt;background&gt;</code> in the flush. Use a background keyword subtraction recognizes (e.g. <code>bkg</code>, <code>buffer</code>).</div>
+            </div>
+            <div class="sp-only" id="spCard" style="display:none">
+              <div class="sp-conn"><span class="dot" id="spDot"></span> <b id="spState">—</b> <span class="muted" id="spSub"></span></div>
+              <div class="btn-row" style="align-items:center">
+                <button class="btn btn-accent" onclick="spPing()">Ping (read only)</button>
+                <button class="btn btn-ghost" onclick="spTest()"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-collect"/></svg> Test trigger (idle only)</button>
+                <span class="sub" id="spMsg"></span>
+                <button class="btn btn-warn btn-sm sp-stop" onclick="spStop()" title="Ends the operator's Automatic Experiment">Send stop</button></div>
+              <div class="muted" id="spLast" style="margin-top:6px"></div>
+              <details class="fold"><summary>The operator's steps in SAXSdrive (before Ping)</summary>
+                <ol><li>New automatic experiment, the <b>Trigger sequence first</b></li>
+                  <li>Trigger settings: IP of the SAXSpoint PC (<code>192.168.100.1</code>), port <code>12345</code>, a timeout, a delay</li>
+                  <li>The measurement sequences: exposure, frames, sample position, temperature</li>
+                  <li>Final sequence: "Leave the temperature controller in current state" if needed</li>
+                  <li>Press <b>Start</b>: SAXSdrive waits for a trigger</li></ol>
+                <div class="muted">SAXSdrive Command Interface manual, p. 4 to 5.</div></details>
+              <details class="fold"><summary>What the platform sends, and what it never does</summary>
+                <div class="two-lists">
+                  <div><div class="sec-h ok-h">Sends only</div><ul>
+                    <li><code>ping</code>: connection test (SAXSdrive answers <code>pong</code>)</li>
+                    <li><code>start</code> with the file postfix <code>&lt;recipe_id&gt;_&lt;keyword&gt;</code>: runs the operator's sequences once</li>
+                    <li><code>stop</code>: only when you press Send stop</li></ul></div>
+                  <div><div class="sec-h no-h">Never</div><ul>
+                    <li>moves the detector, sample, beam stop, absorber or slits</li>
+                    <li>sets exposure, frames, positions or a temperature</li>
+                    <li>touches the X-ray source, vacuum or interlocks</li>
+                    <li>sends stop by itself (timeout, error, closing the app)</li></ul></div>
+                </div>
+                <div class="muted" style="margin-top:6px">If a measurement fails, is canceled or its file does not arrive, autonomous
+                  mode pauses and nothing else starts until the operator restarts the experiment and Ping answers.</div></details>
+            </div>
+          </div>
+
+          <div class="card" id="heaterCard">
+            <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-thermometer"/></svg> 4 · Heater and temperature <span class="step-chip" id="st4"></span></div>
+      <!-- The badge is not decoration. `current` can be a live counter reading,
+           a simulated ramp, or an ambient placeholder that never changes — and
+           they used to render identically, to two decimal places (audit R6).
+           The over-temperature interlock is only as good as this number. -->
+            <div class="temp-big"><span id="t-cur">—</span> <span class="temp-sub">/ target <span id="t-tgt">—</span> °C</span><span class="t-src" id="t-src"></span></div>
+            <div class="temp-sub" id="t-stable"></div>
+            <table class="chk-table" style="margin-top:8px"><tbody id="heaterChecks"></tbody></table>
+            <div class="btn-row" style="align-items:center">
+              <button class="btn btn-accent" id="testHeaterBtn" onclick="testHeater()">Test the heater (read only)</button>
+              <span class="sub" id="heaterMsg"></span></div>
+            <div class="muted" style="margin-top:6px" id="tempNote"></div>
+            <div class="muted" style="margin-top:4px">Whichever line heats: T_max stops the run, a reading that stops arriving is a
+              fault, and each background is measured at its sample's temperature. Set the controller's own high-limit alarm on
+              the device too: it works even if the PC does not.</div>
+          </div>
+
           <div class="card" id="hwCheckCard">
-            <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-pass"/></svg> Hardware checks</div>
+            <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-pass"/></svg> 5 · Readiness checks (go / no-go) <span class="step-chip" id="st5"></span></div>
             <table class="chk-table" id="hwChecks"><tbody><tr><td class="muted">Not run yet.</td></tr></tbody></table>
             <div class="btn-row" style="align-items:center">
               <button class="btn btn-accent" id="runChecksBtn" onclick="runChecks()">Run all checks</button>
               <span class="muted" id="hwChecksAt"></span>
             </div>
-            <div class="muted" style="margin-top:6px">Read only: looks at the latest pump, pressure, temperature and beamline readings. Sends nothing to the pumps or SPEC.</div>
-          </div>
-          <div class="card">
-      <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-wrench"/></svg> 1 · Tare pumps</div>
-      <div id="tareRows"></div>
-      <div id="tareMsg" style="font-size:var(--fs-xs);margin-top:5px"></div>
-      <div class="muted" style="margin-top:4px">Pressure: zero the pressure reading (disconnect air first). Flow: zero the flow sensor (no flow through it). Idle only.</div>
-    </div>
-          <div class="card">
-      <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-sliders"/></svg> 2 · Pump limits (µL/min) and calibration</div>
-      <div class="lim-row muted"><span>Pump</span><span>Min</span><span>Max</span><span>Cal ×</span></div>
-      <div id="limits"></div>
-      <div class="btn-row">
-        <button class="btn btn-accent" onclick="applyLimits()">Apply limits</button>
-      </div>
-      <div class="muted" style="margin-top:5px">Hard limits: a recipe with any pump flow above max, or nonzero but below min, is rejected. <b>Cal ×</b> is the water→fluid factor (1.0 = none; for ODE, true flow ÷ water reading). Saved to the project.</div>
-      <div id="lim-msg" style="font-size:var(--fs-xs);margin-top:5px"></div>
-    </div>
-          <div class="card">
-            <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-beam"/></svg> 3 · Probe: SAXS/WAXS beamline (SPEC)</div>
-            <div class="temp-sub" id="t-bstop" style="margin-bottom:8px"></div>
-            <div class="btn-row" style="align-items:center">
-        <button class="btn btn-ghost" id="collectNowBtn" onclick="collectNow()"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-collect"/></svg> Collect now</button>
-        <label class="toggle" style="margin:0">as
-          <select id="collect_role" style="width:auto;padding:5px 8px">
-            <option value="sample">sample</option><option value="background">background</option>
-          </select></label>
-        <span class="sub" id="collectNowMsg"></span>
-      </div>
-            <div class="muted" style="margin-top:5px">“Collect now” takes one test acquisition (idle only). Files are named <code>&lt;recipe_id&gt;_&lt;sample&gt;</code> in the run and <code>&lt;recipe_id&gt;_&lt;background&gt;</code> in the flush. Use a background keyword subtraction recognizes (e.g. <code>bkg</code>, <code>buffer</code>).</div>
-          </div>
-          <div class="card">
-      <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-thermometer"/></svg> 4 · Reactor temperature</div>
-      <!-- The badge is not decoration. `current` can be a live counter reading,
-           a simulated ramp, or an ambient placeholder that never changes — and
-           they used to render identically, to two decimal places (audit R6).
-           The over-temperature interlock is only as good as this number. -->
-      <div class="temp-big"><span id="t-cur">—</span> <span class="temp-sub">/ target <span id="t-tgt">—</span> °C</span><span class="t-src" id="t-src"></span></div>
-      <div class="temp-sub" id="t-stable"></div>
-      
-      <div class="muted" style="margin-top:4px">Ramps to the recipe temperature (via SPEC) and holds the pumps until it is reached.</div>
-    </div>
-          <div class="card placeholder-card">
-            <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-chart"/></svg> Probe: UV Vis flow cell (later)</div>
-            <div class="muted">Placeholder: a future probe. It will show its own checks and a "Take spectrum" test here.</div>
+            <div class="muted" style="margin-top:6px" id="chkReadOnly">Read only: looks at the latest pump, pressure, temperature
+              and instrument readings and sends nothing. Run it last, after steps 1 to 4; a failed line links to its step.</div>
           </div>
         </section>
         <section class="page" id="page-auto">
+          <div class="card run-summary" id="runSummary">
+            <div class="rs-row"><span class="rs-k">Measuring with</span><b id="rsInstr">—</b>
+              <span class="rs-k">Heater</span><b id="rsHeater">—</b>
+              <span class="rs-k">Checks</span><b id="rsChecks">—</b>
+              <button class="btn btn-ghost btn-sm" style="margin-left:auto" onclick="goInstruments()">Change in Instruments</button></div>
+            <div class="rs-msg" id="rsMsg"></div></div>
           <div class="steps-hint"><b>1.</b> Recipe source &nbsp;·&nbsp; <b>2.</b> Timing &nbsp;·&nbsp; <b>3.</b> Data collection &nbsp;·&nbsp; <b>4.</b> Run</div>
           <div class="card">
       <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-folder"/></svg> 1 · Recipe source: conditions folder</div>
@@ -1406,29 +1545,61 @@ if(window.MutationObserver)new MutationObserver(function(){swaxsRethemePlots();}
       <div class="field-row">
         <label>Flush pump</label>
         <select id="flush_pump" onchange="pushRunSettings()" style="width:100%">
-          <option value="ode_dilution" selected>ode_dilution (same ODE; ≤50 µL/min, rate capped)</option>
-          <option value="ode_flush">ode_flush (dedicated, ≤1000 µL/min)</option>
+          <option value="ode_dilution" selected>ode_dilution (same ODE; rate capped at its max flow)</option>
+          <option value="ode_flush">ode_flush (dedicated flush pump)</option>
         </select>
       </div></div>
       <div class="muted" style="margin-top:5px">Durations are in <b>seconds</b>, flush rate in <b>µL/min</b>. These apply to queued recipes and to the Flush&nbsp;now button.</div>
     </div>
           <div class="card">
-            <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-beam"/></svg> 3 · Data collection (probe: SAXS/WAXS, SPEC)</div>
+            <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-beam"/></svg> 3 · Data collection (<span id="dcWhat">Beamline 1-5, SPEC</span>)</div>
             <div class="form2"><div class="grid2">
         <!-- min is 0.1, not 0: an exposure of zero multiplies the detector
              frame to nothing and collects blank .raw files that look perfectly
              valid until the average app drops them two stages later. -->
-        <div><label>Exposure (s per frame)</label><input type="number" id="spec_exposure" step="0.1" min="0.1" onchange="pushSpec()"></div>
-        <div><label>Number of frames</label><input type="number" id="spec_frames" step="1" min="1" onchange="pushSpec()"></div>
+        <div class="bl-only"><label>Exposure (s per frame)</label><input type="number" id="spec_exposure" step="0.1" min="0.1" onchange="pushSpec()"></div>
+        <div class="bl-only"><label>Number of frames</label><input type="number" id="spec_frames" step="1" min="1" onchange="pushSpec()"></div>
         <div><label>Sample keyword</label><input type="text" id="spec_sample_tag" onchange="pushSpec()"></div>
         <div><label>Background keyword</label><input type="text" id="spec_bkg_tag" onchange="pushSpec()"></div>
         <div><label>Trigger before end (s)</label><input type="number" id="spec_lead" step="1" min="0" onchange="pushSpec()"></div>
       </div>
-      <div class="field-row span2">
+      <div class="field-row span2 bl-only">
         <label title="SPEC data_dir: the parent of 2D/SAXS, where SPEC writes the detector images">Save folder (SPEC)</label>
         <input type="text" id="spec_data_dir" style="width:100%" onchange="pushSpec()"
                placeholder="Default: hub project folder. Set to where SPEC writes (e.g. /msd_data/...)">
       </div>
+      </div>
+      <div class="sp-only" id="spData" style="display:none">
+        <div class="muted" style="margin:8px 0">Exposure, frames and the sample position are set by the operator in the SAXSdrive
+          Automatic Experiment. The platform says <b>when</b> (start) and <b>what to call it</b> (the postfix
+          <code>&lt;recipe_id&gt;_&lt;keyword&gt;</code>). "Trigger before end" must be at least the measurement time.</div>
+        <div class="grid2">
+          <div><label for="sp_host">SAXSdrive address (the SAXSpoint PC)</label><input type="text" id="sp_host" placeholder="192.168.100.1"></div>
+          <div><label for="sp_port">Port</label><input type="number" id="sp_port" placeholder="12345" min="1" max="65535"></div>
+          <div><label for="sp_expected">Measurement time of the experiment (s)</label><input type="number" id="sp_expected" min="1" step="10"></div>
+          <div><label for="sp_margin">Our timeout margin (s)</label><input type="number" id="sp_margin" min="10" step="10"></div>
+        </div>
+        <div class="sec-h" style="margin-top:10px">How the data files reach the project (<code>2D/SAXS</code>)</div>
+        <div class="pick2" role="radiogroup" aria-label="choice">
+          <button type="button" class="tpick" data-t="local" onclick="pickTransfer('local')"><b>Local folder</b><span>the platform runs on the SAXSpoint PC</span></button>
+          <button type="button" class="tpick" data-t="sftp" onclick="pickTransfer('sftp')"><b>SFTP</b><span>the platform runs on another PC (the calibration app's connection)</span></button>
+        </div>
+        <div class="grid2" style="margin-top:8px">
+          <div class="span2"><label id="spSrcLbl" for="sp_src">SAXSdrive data folder</label><input type="text" id="sp_src" style="width:100%" placeholder="e.g. D:\SAXSdrive\Data\Auto_Run"></div>
+          <div class="tr-sftp"><label for="sp_sftp_host">SFTP host</label><input type="text" id="sp_sftp_host" placeholder="192.168.100.1"></div>
+          <div class="tr-sftp"><label for="sp_sftp_port">Port</label><input type="number" id="sp_sftp_port" value="22"></div>
+          <div class="tr-sftp"><label for="sp_sftp_user">Username</label><input type="text" id="sp_sftp_user"></div>
+          <div class="tr-sftp"><label for="sp_sftp_key">Key file (or a password below)</label><input type="text" id="sp_sftp_key"></div>
+          <div class="tr-sftp"><label for="sp_sftp_pw">Password (this session only, never saved)</label><input type="password" id="sp_sftp_pw" autocomplete="off"></div>
+          <div><label for="sp_arrive">Wait for the file after "finished" (s)</label><input type="number" id="sp_arrive" min="10" step="10"></div>
+        </div>
+        <div class="btn-row" style="align-items:center">
+          <button class="btn btn-accent" onclick="saveSp()">Save SAXSpoint settings</button>
+          <button class="btn btn-ghost" onclick="spTransferTest()">Test the data source (read only)</button>
+          <span class="sub" id="spDataMsg"></span></div>
+        <div class="muted" style="margin-top:6px">Read only on the SAXSpoint PC: files are listed and read, never moved or deleted there.
+          A file is copied once its size stops changing, so the pipeline never sees half a file. Saving needs the reactor idle,
+          the queue empty and autonomous mode off. Reading the NeXus files in reduction is a later step.</div>
       </div><div id="specLockNote" class="hint"
            style="display:none; margin-top:8px; color:var(--warn);"></div>
       
@@ -1455,7 +1626,7 @@ if(window.MutationObserver)new MutationObserver(function(){swaxsRethemePlots();}
         </section>
         <section class="page" id="page-live">
           <div class="card">
-      <div class="card-hd" style="display:flex;align-items:center"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-flow"/></svg> Live flow rate (µL/min)
+      <div class="card-hd" style="display:flex;align-items:center"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-flow"/></svg> Live flow rate <span class="unit">(µL/min)</span>
         <button class="btn btn-ghost" style="margin-left:auto;padding:2px 9px;font-size:var(--fs-xs)" onclick="clearCharts()">Clear</button></div>
       <canvas id="flowChart" style="width:100%;height:190px;display:block"></canvas>
       <div id="flowLegend" style="margin-top:8px;line-height:2"></div>
@@ -1467,7 +1638,7 @@ if(window.MutationObserver)new MutationObserver(function(){swaxsRethemePlots();}
       <div class="muted" style="margin-top:4px">Rolling 10-min window. Exceeding a pump's ceiling trips the emergency stop.</div>
     </div>
           <div class="card">
-      <div class="card-hd" style="display:flex;align-items:center"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-beam"/></svg> Live beamline: temperature, bstop, I₀
+      <div class="card-hd" style="display:flex;align-items:center"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-beam"/></svg> <span id="liveBlTitle">Live beamline: temperature, bstop, I₀</span>
         <span id="collectBadge" style="display:none;margin-left:auto;font-size:var(--fs-xs);font-weight:700;padding:2px 10px;border-radius:999px;background:var(--err-lt);color:var(--err-text)"></span></div>
       <canvas id="blChart" style="width:100%;height:190px;display:block"></canvas>
       <div id="blLegend" style="margin-top:8px;line-height:2"></div>
@@ -1502,7 +1673,7 @@ if(window.MutationObserver)new MutationObserver(function(){swaxsRethemePlots();}
       <div class="pages"><div class="card placeholder-card" style="max-width:720px">
         <div class="card-hd" id="soonTitle">Coming later</div>
         <p class="muted" style="font-size:var(--fs-sm)">Placeholder. This route will use the same three tabs:
-        <b>Hardware test</b> (its own hardware plus the shared probes), <b>Autonomous setup</b> and
+        <b>Instruments</b> (its own hardware plus the shared probes), <b>Autonomous setup</b> and
         <b>Live plots</b>, with its own pump and run controls in the left column.</p>
       </div></div>
     </div>
@@ -1531,12 +1702,15 @@ function showFault(msg){
 function dismissFault(){
   $('faultBanner').classList.remove('show'); window._faultPinned=false;
 }
+function toast(msg, bad){ let t=$('toast'); if(!t){ t=document.createElement('div'); t.id='toast'; t.setAttribute('role','status'); document.body.appendChild(t); }
+  t.textContent=msg; t.className='toast show'+(bad?' bad':''); clearTimeout(window._toastT); window._toastT=setTimeout(()=>t.className='toast',7000); }
+function fx(v,n){ return (v==null||!isFinite(+v)) ? '—' : (+v).toFixed(n); }
 async function post(u,b){
   try{
     const r=await api(u,b||{});
     if(r && r.error){
       if(LOUD.includes(u)) showFault(r.error);
-      else $('form-err').textContent=r.error;
+      else { $('form-err').textContent=r.error; toast(r.error, true); }   // seen on every tab (RU6)
     }
     return r;
   }catch(e){
@@ -1613,7 +1787,16 @@ function updateArmHint(){
   }
 }
 let _autoOn=false, _uiState='';
-async function toggleAuto(){await api('/api/auto_run',{on:!_autoOn});}
+async function toggleAuto(){
+  const on=!_autoOn;
+  if(on && (window._backend||'mock')==='real' && !confirm(_hwConfirm('Run autonomously'))) return;
+  const r=await api('/api/auto_run',{on:on});
+  if(r && r.ok===false) toast('Autonomous mode not turned on: '+(r.error||'refused'), true);
+}
+function _hwConfirm(what){ const I=window._ins||{};
+  return what+' on the REAL rig?\n\nPumps, '+(I.measure==='saxspoint'?'the SAXSpoint 700':'the beamline (SPEC)')
+    +(I.heater==='separate'?', the separate heater':I.heater==='instrument'?', the heater through SPEC':'')
+    +' will be used, and X-ray shots will be taken.'; }
 /* Hardware checks (read only, src/reactor/checks.py). Text goes in as TEXT. */
 async function runChecks(){
   const b=$('runChecksBtn'); if(b){b.disabled=true;}
@@ -1626,12 +1809,18 @@ async function runChecks(){
     const mk=tr.insertCell(); mk.className='mk '+(c.ok?'ok':'bad'); mk.textContent=c.ok?'✓':'✗';
     tr.insertCell().textContent=c.title;
     const v=tr.insertCell(); v.className='val'; v.textContent=(c.value==null?'':String(c.value));
-    const h=tr.insertCell(); h.className='hint'; h.textContent=c.ok?'':(c.hint||''); if(!c.ok)fails++; });
+    const h=tr.insertCell(); h.className='hint'; h.textContent=c.ok?'':(c.hint||''); if(!c.ok)fails++;
+    if(!c.ok){ const n=_stepOf(c); const a=w_btn('→ step '+n, ()=>goStep(n)); h.appendChild(a); } });
+  window._chkResults=r.results;
+  window._chkBackend=r.backend||'mock';
+  window._chkKey=_setupKey(window._lastSt||{}); window._chkAt=Date.now();
   $('hwChecksAt').textContent=(fails?fails+' to fix · ':'All passed · ')+new Date().toLocaleTimeString()
-    +(r.backend!=='real'?' · Simulation':'');
+    +(r.backend!=='real'?' · checked in SIMULATION (the simulated rig)':' · checked in HARDWARE (the real rig)');
 }
 function startClicked(){
-  if(_uiState!=='arming'){ post('/api/start'); return; }
+  if(_uiState!=='arming'){
+    if((window._backend||'mock')==='real' && !confirm(_hwConfirm('Start the next condition'))) return;
+    post('/api/start'); return; }
   /* R5: "Start pumps now" skips the temperature wait, so reagent can flow into a
      reactor that is not yet at T_reac. Ask first, and say how far off it is. */
   const cur=($('t-cur')||{}).textContent||'?', tgt=($('t-tgt')||{}).textContent||'?';
@@ -1656,6 +1845,7 @@ async function pushRunSettings(){
   });
 }
 async function collectNow(){
+  if((window._backend||'mock')==='real' && !confirm('Take ONE real test acquisition at the beamline ('+$('collect_role').value+')?\n\nSPEC opens the shutter and exposes the detector. Only with the beamline staff\'s agreement.')) return;
   const r=await api('/api/collect_now',{role:$('collect_role').value});
   const m=$('collectNowMsg');
   if(r&&r.ok){ m.style.color='var(--ok)'; m.textContent='✓ Collecting…'; }
@@ -1723,9 +1913,9 @@ function buildTareRows(st){
   $('tareRows').innerHTML=Object.keys(st.pumps).map(n=>
     `<div style="display:flex;align-items:center;gap:6px;margin-bottom:5px">
        <span style="flex:1;font-size:13px">${n}</span>
-       <button class="btn btn-ghost" style="padding:3px 9px;font-size:var(--fs-xs)" onclick="tare('${n}','pressure')">Pressure</button>
-       <button class="btn btn-ghost" style="padding:3px 9px;font-size:var(--fs-xs)" onclick="tare('${n}','flow')">Flow</button>
-       <button class="btn btn-ghost" style="padding:3px 9px;font-size:var(--fs-xs)" onclick="tare('${n}','both')">Both</button>
+       <button class="btn btn-ghost" style="padding:3px 9px;font-size:var(--fs-xs)" aria-label="Tare ${n} pressure" onclick="tare('${n}','pressure')">Pressure</button>
+       <button class="btn btn-ghost" style="padding:3px 9px;font-size:var(--fs-xs)" aria-label="Tare ${n} flow" onclick="tare('${n}','flow')">Flow</button>
+       <button class="btn btn-ghost" style="padding:3px 9px;font-size:var(--fs-xs)" aria-label="Tare ${n} pressure and flow" onclick="tare('${n}','both')">Both</button>
      </div>`).join('');
 }
 
@@ -1844,15 +2034,15 @@ function drawChart(canvas,key,showTarget){
 function legendHTML(st,key,unit){
   return Object.entries(st.pumps).map(([n,p])=>{
     const col=PUMP_COLORS[n]||'#888';
-    const val=key==='press'?p.pressure.toFixed(0):p.actual.toFixed(1);
-    const tgt=key==='press'?'':` <span style="opacity:.55">→ ${p.target.toFixed(1)}</span>`;
+    const val=key==='press'?fx(p.pressure,0):fx(p.actual,1);
+    const tgt=key==='press'?'':` <span>→ ${fx(p.target,1)}</span>`;
     const taring=p.state_code===2?' <b style="color:var(--warn)">'+icoSvg('wrench')+' taring…</b>':'';
     const fault=p.fault?' <b style="color:var(--err)">'+icoSvg('warning')+' ERROR</b>':'';
     // flow-off-setpoint warning (only when the pump is actively running)
     const flowbad=(key!=='press'&&!p.idle&&p.flow_ok===false)?' <b style="color:var(--warn)">'+icoSvg('warning')+' flow≠set</b>':'';
     return `<span style="display:inline-flex;align-items:center;gap:5px;margin-right:14px;font-size:12px">
       <i style="width:10px;height:10px;border-radius:2px;background:${col}"></i>
-      ${n}: <b>${val}</b>${tgt} <span style="opacity:.6">${unit}</span>${taring}${fault}${flowbad}</span>`;
+      ${n}: <b>${val}</b>${tgt} <span>${unit}</span>${taring}${fault}${flowbad}</span>`;
   }).join('');
 }
 function fmtDur(s){if(s==null)return '—';const m=Math.floor(s/60),ss=Math.round(s%60);return m+'m '+ss+'s';}
@@ -1903,24 +2093,185 @@ function updateCollectBadge(){
 
 async function setBackend(mode){
   if(mode===(window._backend||'mock')) return;
-  if(mode==='real' && !confirm('Switch to Hardware mode?\n\nThis switches BOTH the pumps and the beamline (SPEC) to live: it opens the pump serial ports and connects to the SPEC bServer. Make sure the rig is connected and the Dolomite GUI is closed.')) return;
+  const _ix=(window._ins||{}), _sp=_ix.measure==='saxspoint';
+  const _what = _sp ? 'the SAXSpoint 700 (SAXSdrive at the address in the Instruments tab, trigger only)' : 'the beamline (it connects to the SPEC bServer)';
+  if(mode==='real' && !confirm('Switch to Hardware mode?\n\nThis switches the pumps AND '+_what+(_ix.heater==='separate'?' AND the separate heater':'')+' to live: it opens the pump serial ports. Make sure the rig is connected and the Dolomite GUI is closed. Run the checks in Instruments again afterwards.')) return;
   const r=await api('/api/backend',{backend:mode});
   if(r && !r.ok){ alert('Could not switch to '+(mode==='real'?'Hardware':'Simulation')+':\n\n'+(r.error||'unknown error')); }
   // the pill updates from the next status frame
 }
-function updateBackendPill(backend, state){
+function updateBackendPill(backend, state, auto){
   window._backend=backend;
-  const busy=!['idle','ready','estop'].includes(state);
+  const busy=!['idle','ready','estop'].includes(state) || !!auto;
   const m=$('bk-mock'), r=$('bk-real');
   if(!m||!r) return;
   m.className=(backend==='mock'?'on mock':''); r.className=(backend==='real'?'on real':'');
   m.disabled=busy; r.disabled=busy;
-  $('bkToggle').title=busy?'Stop the run to switch between Simulation and Hardware'
-    :'Simulation runs a simulated rig (pumps, temperature, synthetic 2D data). Hardware drives the real pumps and connects to SPEC.';
+  $('bkToggle').title=busy?'Stop the run and turn autonomous mode off to switch between Simulation and Hardware'
+    :'Simulation runs a simulated rig. Hardware drives the real pumps, X-ray instrument and heater chosen in Instruments.';
 }
+/* ── Instruments: X-ray instrument + heater (Nov 2026) ─────────────────────── */
+let _ins=null; window._ins=null;
+const _INAME={beamline:'Beamline 1-5',saxspoint:'SAXSpoint 700'};
+const _HNAME={instrument:'through SPEC',separate:'separate controller',none:'none (room temperature)'};
+function _show(sel,on){ document.querySelectorAll(sel).forEach(e=>e.style.display=on?'':'none'); }
+function w_btn(t,fn){ const b=document.createElement('button'); b.type='button'; b.className='go-step'; b.textContent=t; b.onclick=fn; return b; }
+function _stepOf(c){ if(['pumps_present','pumps_healthy','pressure'].includes(c.id)) return 2;
+  if(c.id==='temperature') return 4; if(c.id==='beamline') return 3;
+  if(c.id==='instrument') return /heater/i.test(c.hint||'')?4:3; return 1; }
+function goStep(n){ const id={1:'step1Card',2:'step2Card',3:'step3Card',4:'heaterCard',5:'hwCheckCard'}[n]; const e=$(id); if(e) e.scrollIntoView({behavior:'smooth',block:'start'}); }
+function _chip(id,cls,txt){ const e=$(id); if(e){ e.className='step-chip '+cls; e.textContent=txt; } }
+function _setupKey(st){ const I=st.instrument||{}; return [(st.backend||'mock'),I.measure,I.heater].join('|'); }
+function _chkValid(st){ return window._chkResults && window._chkKey===_setupKey(st)
+  && (Date.now()-(window._chkAt||0)) < 10*60*1000; }
+function renderSteps(st){ const I=st.instrument||{}, real=(st.backend||'mock')==='real';
+  const R=_chkValid(st) ? window._chkResults : null;
+  const okIds=ids=>R?ids.every(i=>(R.find(x=>x.id===i)||{ok:true}).ok):null;
+  _chip('st1', real?'todo':'na', real?'Hardware':'Simulation');
+  $('tareWhen').textContent = real ? '' : '(Hardware only: nothing to tare in Simulation)';
+  const p=okIds(['pumps_present','pumps_healthy','pressure']);
+  _chip('st2', p===null?'na':(p?'ok':'bad'), p===null?'run step 5':(p?'✓ pumps ok':'fix'));
+  let x;
+  if(I.measure==='saxspoint') x = I.sp_fault?['bad','check needed']:(I.sp_ping_ok?['ok','✓ answering']:['todo','Ping']);
+  else { const b=okIds(['beamline']); x = b===null?['na','run step 5']:(b?['ok','✓ readings']:['bad','fix']); }
+  _chip('st3',x[0],x[1]);
+  let h;
+  if(I.heater==='none') h=['na','none'];
+  else if(I.heater==='separate') h=I.heater_tested?['ok','✓ tested']:['todo','Test'];
+  else { const t=okIds(['temperature']); h = t===null?['na','run step 5']:(t?['ok','✓ reading']:['bad','fix']); }
+  _chip('st4',h[0],h[1]);
+  const fails=R?R.filter(x=>!x.ok).length:null;
+  _chip('st5', R===null?'na':(fails?'bad':'ok'), R===null?'not run':(fails?fails+' to fix':'✓ go'));
+}
+// The checks always test the mode that is active. Results from the other mode
+// are cleared the moment the mode changes, so a green Simulation list can never
+// stand in for the real rig.
+function renderChkMode(st){
+  const real=(st.backend||'mock')==='real', p=$('chkMode'); if(!p) return;
+  p.className='chk-mode '+(real?'real':'sim');
+  p.textContent=real?'HARDWARE · the real rig':'SIMULATION · the simulated rig';
+  $('chk-mock').className=real?'':'on mock'; $('chk-real').className=real?'on real':'';
+  const busy=!['idle','ready','estop'].includes(st.state)||st.auto_run;
+  $('chk-mock').disabled=$('chk-real').disabled=busy;
+  $('chkModeNote').textContent = busy ? 'locked: stop the run and turn autonomous mode off to switch'
+    : (real ? 'The real pumps, '+((_ins&&_ins.measure==='saxspoint')?'SAXSpoint':'beamline')+' and heater are live.'
+            : 'Nothing real is touched. Hardware asks first.');
+  window._lastSt=st;
+  if(window._chkResults && !_chkValid(st)){
+    const aged=window._chkKey===_setupKey(st);
+    window._chkBackend=null; window._chkResults=null; window._chkKey=null;
+    const tb=$('hwChecks').tBodies[0]; tb.textContent='';
+    const tr=tb.insertRow(); tr.insertCell().textContent = aged
+      ? 'These results were over 10 minutes old: run the checks again.'
+      : 'The mode, instrument or heater changed: run the checks again.';
+    $('hwChecksAt').textContent='';
+  }
+}
+function renderInstr(st){
+  const I=st.instrument; if(!I) return; _ins=I; window._ins=I;
+  const sp=I.measure==='saxspoint', sim=(st.backend||'mock')!=='real';
+  document.querySelectorAll('.ipick').forEach(b=>b.classList.toggle('on',b.dataset.i===I.measure));
+  _show('.sp-only',sp); _show('.bl-only',!sp);
+  $('x3Name').textContent=_INAME[I.measure]+(sim?' (simulated)':'');
+  const n=$('modeNote');
+  n.className='mode-note'+(sim?'':' real');
+  n.textContent = sim
+    ? (sp ? 'Simulation: a simulated SAXSpoint. No X-rays and no SAXSdrive: a simulated SAXSdrive Command Interface answers ping / start / stop as the manual describes, and its stand-in files are copied like the real ones.'
+          : 'Simulation: a simulated Beamline 1-5. No X-rays and no SPEC: the reactor\'s simulator writes synthetic 2D frames for each recipe.')
+    : (sp ? 'Hardware: the real SAXSpoint 700 through SAXSdrive at '+((I.saxspoint||{}).host||'?')+':'+((I.saxspoint||{}).port||'?')+', trigger only.'
+          : 'Hardware: the real Beamline 1-5 through the SPEC bServer.');
+  // heater
+  document.querySelectorAll('.hpick').forEach(b=>b.classList.toggle('on',b.dataset.h===I.heater));
+  const hi=document.querySelector('.hpick[data-h="instrument"]');
+  if(hi){ hi.disabled=sp; $('hInstrSub').textContent = sp
+      ? 'not possible with a trigger-only SAXSpoint: it cannot set or read the reactor temperature'
+      : 'SPEC sets and reads it'+(sim?' (simulated ramp)':''); }
+  $('hSepSub').textContent='the reactor app talks to the heater itself'+(sim?' (simulated)':': driver needed, see manuals/Heater_controller');
+  const rows=[];
+  if(I.heater==='none') rows.push(['–','Heater','none: recipes above '+I.room_max_c+' °C are refused when queued; no setpoint is ever sent']);
+  else if(I.heater==='separate') rows.push([I.heater_tested?'✓':'!','Test', I.heater_tested?'passed: a live reading from the separate controller':'needed before a heated run']);
+  else rows.push([I.heater_tested?'✓':'·','Test', I.heater_tested?'passed':'not required: the SPEC reading is checked in step 5']);
+  $('heaterChecks').innerHTML=rows.map(([m,k,v])=>`<tr><td>${m}</td><td><b>${k}</b></td><td class="muted">${v}</td></tr>`).join('');
+  $('testHeaterBtn').disabled = I.heater==='none';
+  const timed=((st.run_settings||{}).arm_mode)==='timed';
+  const tn=$('tempNote'); if(tn) tn.textContent = I.heater==='none' ? 'No heater: only room-temperature recipes run.'
+     : ('Ramps to the recipe temperature ('+(I.heater==='separate'?'separate controller':'via SPEC')+(sim?', simulated':'')+'). '
+        + (timed ? 'Timed arming is set (Autonomous setup): the pumps start after the fixed wait, whatever the temperature.'
+                 : 'Temperature arming: the pumps wait until it is reached.'));
+  // SAXSpoint card
+  if(sp){ const S=I.saxspoint||{};
+    const ok=I.sp_ping_ok&&!I.sp_fault;
+    $('spDot').className='dot '+(S.busy?'busy':ok?'ok':'bad');
+    $('spState').textContent = S.busy?'Measuring':I.sp_fault?'Check needed':ok?'Answering':'Not checked';
+    $('spSub').textContent = I.sp_fault || (ok?('SAXSdrive at '+S.host+':'+S.port):'Ping after the operator starts the Automatic Experiment');
+    const L=S.last; $('spLast').textContent = L ? ('Last answer: '+L.Value+' for '+(L.NexusFilePostfix||'—')+(L.ExceptionText?' ('+L.ExceptionText+')':'')+((S.last_files||[]).length?' · copied: '+S.last_files.map(f=>f.split(/[\\/]/).pop()).join(', '):'')) : '';
+    if(!window._spInit){ window._spInit=true; const G=S.settings||{};
+      $('sp_expected').value=S.expected_measure_s; $('sp_margin').value=S.measure_margin_s;
+      // fill EVERY field from what is saved, so Save never sends blanks (RU2)
+      $('sp_host').value=G.host||''; $('sp_port').value=G.port||'';
+      $('sp_src').value=G.source_dir||''; $('sp_sftp_host').value=G.sftp_host||'';
+      $('sp_sftp_port').value=G.sftp_port||22; $('sp_sftp_user').value=G.username||'';
+      $('sp_sftp_key').value=G.key_path||''; $('sp_arrive').value=(G.arrive_timeout_s!=null?G.arrive_timeout_s:'');
+      pickTransfer(S.transfer_mode||G.mode||'local',true); }
+  }
+  $('dcWhat').textContent = sp ? 'SAXSpoint 700, trigger only' : 'Beamline 1-5, SPEC';
+  const lt=$('liveBlTitle'); if(lt) lt.textContent = sp ? 'Live temperature (the SAXSpoint has no live bstop / I₀)' : 'Live beamline: temperature, bstop, I₀';
+  const idle=['idle','ready','estop'].includes(st.state);
+  document.querySelectorAll('#spCard .btn').forEach(b=>{ if(/Test trigger/.test(b.textContent)) b.disabled=!idle; });
+  // RU12: the choice buttons say which one is chosen
+  document.querySelectorAll('.ipick,.hpick,.tpick').forEach(b=>{ b.setAttribute('role','radio'); b.setAttribute('aria-checked', b.classList.contains('on')?'true':'false'); });
+  // summary on Autonomous setup + badge
+  const why=I.ready||[];
+  $('rsInstr').textContent=_INAME[I.measure]+(sim?' (simulated)':' (real)');
+  $('rsHeater').textContent=_HNAME[I.heater]+(I.heater==='separate'?(I.heater_tested?', tested ✓':', not tested'):'');
+  // RU3: "ready" only when the setup gate is clear AND step 5 passed for THIS setup
+  const R=_chkValid(st)?window._chkResults:null, fails=R?R.filter(x=>!x.ok).length:null;
+  const c=$('rsChecks');
+  if(why.length){ c.textContent=why.length+' to do'; c.className='rs-todo'; }
+  else if(R===null){ c.textContent='run the readiness checks (Instruments, step 5)'; c.className='rs-todo'; }
+  else if(fails){ c.textContent=fails+' to fix (Instruments, step 5)'; c.className='rs-todo'; }
+  else { c.textContent='ready ✓'; c.className='rs-ok'; }
+  $('rsMsg').textContent=(why.length?('Before Start: '+why.join('; ')+'. '):'')+((I.notes||[]).join(' '));
+  $('instrBadge').textContent=_INAME[I.measure]+' · heater '+_HNAME[I.heater];
+}
+async function pickInstr(m){
+  if(!_ins||m===_ins.measure) return;
+  if(!confirm('Switch the X-ray instrument to '+_INAME[m]+'?\n\n'+_INAME[_ins.measure]+' is disconnected first. Only when idle, with an empty queue and autonomous mode off.')) return;
+  const h=(m==='saxspoint'&&_ins.heater==='instrument')?'none':_ins.heater;
+  const r=await api('/api/instruments',{measure:m,heater:h});
+  $('instrMsg').textContent = r&&r.ok ? (_INAME[m]+' chosen.'+(h!==_ins.heater?' Heater set to None: choose a separate controller for heated runs.':'')+' Check it in step 3.') : ('✗ '+((r&&r.error)||'refused'));
+  window._spInit=false; if(r&&r.ok){ window._chkResults=null; }
+}
+async function pickHeater(h){
+  if(!_ins||h===_ins.heater) return;
+  const r=await api('/api/instruments',{heater:h});
+  if(r&&r.ok){ window._chkResults=null; }
+  $('instrMsg').textContent = r&&r.ok ? ('Heater: '+_HNAME[h]+(h==='separate'?'. Test it in step 4 before a heated run.':'')) : ('✗ '+((r&&r.error)||'refused'));
+}
+async function testHeater(){ const r=await api('/api/instruments/test_heater',{}); $('heaterMsg').textContent=(r&&r.ok?'✓ ':'✗ ')+((r&&(r.message||r.error))||'no answer'); }
+async function spPing(){ $('spMsg').textContent='Pinging…'; const r=await api('/api/saxspoint/ping',{}); $('spMsg').textContent=(r&&r.ok?'✓ ':'✗ ')+((r&&(r.message||r.error))||'no answer'); }
+async function spTest(){
+  if((window._backend||'mock')==='real' && !confirm('Send ONE real trigger to the SAXSpoint?\n\nSAXSdrive runs the operator\'s measurement sequences once (X-rays on the sample). Only with the operator\'s agreement.')) return;
+  const r=await api('/api/collect_now',{role:'sample'}); $('spMsg').textContent = r&&r.ok ? '✓ Test trigger sent ('+r.error+')'.replace(' (null)','') : '✗ '+((r&&r.error)||'refused'); }
+async function spStop(){ if(!confirm('Send "stop" to SAXSdrive?\n\nThe current sequences finish, then the Automatic Experiment ends and the connection closes. The operator must start it again before the next measurement.')) return;
+  const r=await api('/api/saxspoint/stop',{}); $('spMsg').textContent=(r&&r.ok?'✓ ':'✗ ')+((r&&(r.message||r.error))||'no answer'); }
+let _tr='local';
+function pickTransfer(t,init){ _tr=t; document.querySelectorAll('.tpick').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+  _show('.tr-sftp',t==='sftp'); $('spSrcLbl').textContent = t==='sftp'?'Remote SAXSdrive data folder (e.g. /D:/SAXSdrive/Data/Auto_Run)':'SAXSdrive data folder (on this PC)'; }
+async function saveSp(){ const pw=$('sp_sftp_pw').value;
+  const r=await api('/api/instruments',{saxspoint:{host:$('sp_host').value.trim(), port:$('sp_port').value,
+    expected_measure_s:$('sp_expected').value, measure_margin_s:$('sp_margin').value,
+    transfer:{mode:_tr, source_dir:$('sp_src').value.trim(), host:$('sp_sftp_host').value.trim(), port:$('sp_sftp_port').value,
+              username:$('sp_sftp_user').value.trim(), key_path:$('sp_sftp_key').value.trim(), password:pw, arrive_timeout_s:$('sp_arrive').value}}});
+  $('sp_sftp_pw').value='';
+  $('spDataMsg').textContent = r&&r.ok ? '✓ saved (the password is kept for this session only)' : '✗ '+((r&&r.error)||'refused'); window._spInit=false; }
+async function spTransferTest(){ const r=await api('/api/saxspoint/transfer_test',{}); $('spDataMsg').textContent=(r&&r.ok?'✓ ':'✗ ')+((r&&(r.message||r.error))||'no answer'); }
+function goInstruments(){ const t=document.querySelector('.toptab[data-tab="test"]'); if(t) t.click(); }
+
 function render(st){
   $('state').textContent=st.state; $('state').className='state-pill state-'+st.state;
-  if(st.backend) updateBackendPill(st.backend, st.state);
+  try{ renderInstr(st); renderChkMode(st); renderSteps(st); }catch(_e){}
+  if(st.backend) updateBackendPill(st.backend, st.state, st.auto_run);
   $('s-state').textContent=st.state;
   _autoOn=st.auto_run;
   const _ab=$('autoBtn');
@@ -2029,8 +2380,8 @@ function render(st){
     $('s-volume').textContent = (st.state==='running'||v>0) ? v.toFixed(1)+' µL' : '—';
   }
   // temp
-  $('t-cur').textContent=st.temperature.current.toFixed(2);
-  $('t-tgt').textContent=st.temperature.target.toFixed(2);
+  $('t-cur').textContent=fx(st.temperature.current,2);
+  $('t-tgt').textContent=fx(st.temperature.target,2);
   // Say what that number IS (audit R6). The controller ships source / stale /
   // age_s / trustworthy precisely so a placeholder cannot be displayed as a
   // measurement, and none of them were being read.
@@ -2041,10 +2392,13 @@ function render(st){
         e.className='t-src bad';
         e.textContent='STALE'+(T.age_s!=null?' '+Math.round(T.age_s)+'s':'')+': interlock blind';
         e.title='No successful read for this long. The over-temperature cut-out has nothing to compare against.';
+      } else if(T.source==='beamline' && st.backend!=='real'){
+        e.className='t-src warn'; e.textContent='simulated';
+        e.title='Simulation mode: a simulated '+(T.via==='heater'?'heater':'beamline')+' reading, not a measurement.';
       } else if(T.source==='beamline'){
         e.className='t-src live';
         e.textContent='live'+(T.age_s!=null?' · '+T.age_s.toFixed(1)+'s':'');
-        e.title='A real reading from the SPEC/EPICS temperature source.';
+        e.title='A real reading from '+(T.via==='heater'?'the separate heater controller.':'the SPEC/EPICS temperature source.');
       } else if(T.source==='mock'){
         e.className='t-src warn'; e.textContent='simulated';
         e.title='A simulated ramp (Simulation mode), not a measurement.';
@@ -2064,7 +2418,11 @@ function render(st){
   // run status
   $('s-recipe').textContent=st.current_recipe?st.current_recipe.recipe_id:'—';
   $('s-elapsed').textContent=st.elapsed_s!=null?(fmtDur(st.elapsed_s)+' / '+fmtDur(st.duration_s)):'—';
-  $('s-flush').textContent=st.flush_remaining_s!=null?fmtDur(st.flush_remaining_s):'—';
+  // RAMPING: the flush keeps going until the reactor is at the temperature its
+  // background must be measured at (the paired sample's T)
+  $('s-flush').textContent=st.ramping?`ramping to ${st.bkg_target_T}°C, background waits`
+    :(st.flush_remaining_s!=null?fmtDur(Math.max(0,st.flush_remaining_s))
+      +(st.bkg_target_T!=null?` · background at ${st.bkg_target_T}°C`:''):'—');
   $('s-runs').textContent=st.runs_completed;
   $('s-queue').innerHTML=st.queue.length?st.queue.map(q=>`<span class="chip">${q}</span>`).join(''):'<span class="muted">Empty</span>';
   // Conditions keep ARRIVING with autonomous mode off — the toggle decides
@@ -2111,7 +2469,7 @@ function render(st){
       $('armCountdown').textContent='Waiting to reach T_reac, or click “Start pumps now”.';
     }
     $('armTarget').textContent = st.temperature.target>0
-      ? `target ${st.temperature.target.toFixed(0)}°C · now ${st.temperature.current.toFixed(0)}°C` : '';
+      ? `target ${fx(st.temperature.target,0)}°C · now ${fx(st.temperature.current,0)}°C` : '';
   } else {
     _ba.textContent='Start'; _ba.disabled=!(st.state==='idle'||st.state==='ready')||!st.queue.length;
     _ba.classList.remove('btn-startnow');
@@ -2162,7 +2520,11 @@ function setLive(){
 setInterval(setLive, 1000);
 
 const es=new EventSource('/api/stream');
-es.onmessage=e=>{window._lastFrame=Date.now();setLive();try{const d=JSON.parse(e.data);if(d.status)render(d.status);if(d.logs&&d.logs.length)logLines(d.logs);}catch(_){}};
+es.onmessage=e=>{window._lastFrame=Date.now();setLive();let d=null;
+  try{ d=JSON.parse(e.data); }catch(_){ return; }
+  try{ if(d.logs&&d.logs.length) logLines(d.logs); }catch(_){}
+  try{ if(d.status) render(d.status); window._renderErr=null; }
+  catch(err){ if(!window._renderErr){ window._renderErr=String(err); toast('Display error (the reactor itself is unaffected): '+err, true); } }};
 es.onerror=()=>setLive();
 es.onopen=()=>{window._lastFrame=Date.now();setLive();};
 armModeChange();

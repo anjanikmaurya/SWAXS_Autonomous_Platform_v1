@@ -404,30 +404,13 @@ Encoding failures drop the single event, not the connection.
 
 ## Where the docs are
 
+Every doc, one line each: **`docs/README.md`**. The ones most often needed:
+
 | Doc | What |
 |---|---|
 | [QUICKSTART.md](QUICKSTART.md) | Install and first run, all platforms |
-| [README.md](README.md) | What the platform does, app-by-app |
-| `docs/CHANGELOG.md` | Running summary of notable changes — start here to catch up |
-| `docs/README.md` | Index of every doc under `docs/` and each app's `knowledge.md`, one line each |
-| [SECURITY.md](SECURITY.md) | AI token handling |
-| [SYNC.md](SYNC.md) | Working across two laptops |
-| `docs/ARCHITECTURE.md` | System as built: hub, event bus (every event type), manifest storage and schema, `src/` map |
-| `docs/INTEGRATING_YOUR_OWN_CODE.md` | Plugging an external program (e.g. your own ML) into the pipeline: watched folders, the condition-file contract, event bus, every surface ranked by stability |
+| `docs/CHANGELOG.md` | Running summary of notable changes; start here to catch up |
+| `docs/ARCHITECTURE.md` | System as built: hub, event bus, manifest, `src/` map |
+| `docs/audits/OPEN_DEFECTS.md` | **The register of known open defects** |
 | `docs/AUTONOMOUS_RUN_STEPS.md` | Operator runbook for a closed-loop run |
-| `docs/audits/OPEN_DEFECTS.md` | **The register of known open defects** (index of all audits: `docs/audits/README.md`) |
-| `docs/audits/REACTOR_AUDIT.md` | Deep audit of the reactor app + `src/reactor/` + `src/beamline/` (R1 to R28; complete, R12 open): hardware safety, unattended stability, campaign integrity, every control traced |
-| `docs/audits/ASSISTANT_AUDIT.md` | Audit of the assistant app + `src/ai/` (tools, secrets, run_python sandbox, P(r) fix) |
-| `docs/design/SYNTHESIS_PLATFORM_PLAN.md` | Plan for the modular Synthesis app: one instrument contract, simulated twins, chained workflows, gated Test → Setup → Run, generic telemetry, migration phases. Built so far (Oct 2026): the page layout and phase 0, the `src/synthesis/` contract (the reactor uses only its check types so far) |
-| `docs/CONTINUOUS_RUN_HARDENING_PLAN.md` | The defects that threaten a multi-day autonomous run: Done/Open status with evidence (N1 to N4, N7 done; N5, N16, O3 open), the fix and the test for each |
-| `docs/audits/PRE_BEAMTIME_READINESS.md` | Go/no-go checklist |
-| `docs/audits/BEAMLINE_SAFETY_AUDIT.md` | Every SPEC command the platform issues |
-| `docs/audits/SYNTHESIS_DEEP_AUDIT_2026_11.md` | Deep audit of the reactor after the instrument choice (RC1-RC6, RA1-RA10, RU1-RU12, RX1-RX7; all 35 fixed, RX7 and RU12 with a small remainder): phase held while a shot runs, cross-site refusal, recipe ids `[A-Za-z0-9_-]{1,64}` without role words |
-| `docs/SAXSPOINT_COMMANDS.md` | Every SAXSdrive command the SAXSpoint 700 driver sends (ping / start / stop only) and how its data reach the project; tools: `tools/saxspoint_ping.py`, `tools/saxspoint_trigger_test.py` |
-| `manuals/README.md` | Vendor manuals, one folder per instrument (not yet in git) |
-| `docs/REACTOR_SETUP.md`, `_HARDWARE_SETUP.md`, `_MAP.md` | Reactor software, rig, code map |
-| `tools/BEAMLINE_TESTING.md` | Bench-test the beamline before a run |
-| `docs/NOTIFICATIONS.md` | Autonomous Watch notifications — Slack setup, master switch, message categories |
-| `docs/DESIGN_SYSTEM.md` | Shared UI tokens and per-app conformance |
-| `docs/PARAMETER_SPACE_AND_CONVERGENCE.md` | Optimizer parameter space and convergence |
-| `docs/ERROR_PROPAGATION.md` | How σ(q) is estimated and propagated through reduction, averaging, subtraction and fitting, checked against the SAXS literature |
+| `docs/SAXSPOINT_COMMANDS.md`, `docs/audits/BEAMLINE_SAFETY_AUDIT.md` | Every command sent to the SAXSpoint 700 / beamline 1-5 |
