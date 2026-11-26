@@ -255,6 +255,22 @@ html body .topbar .state-pill.state-flushing,html body .topbar .state-pill.state
 #tareRows>div{justify-content:flex-start;max-width:760px}
 #tareRows>div>span{flex:0 0 240px!important}
 .lim-row{max-width:760px;grid-template-columns:240px 1fr 1fr 1fr}
+/* SAXSpoint data collection: labels above short boxes, grouped in rows */
+.dc-note{color:var(--muted);font-size:var(--fs-sm);margin:10px 0 2px;max-width:980px}
+.dc-sec{font-weight:600;color:var(--txt);font-size:var(--fs-sm);margin:14px 0 6px;padding-top:10px;border-top:1px solid var(--border);max-width:980px}
+.dc-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 14px;max-width:980px}
+.dc-grid>div{display:flex;flex-direction:column;gap:3px;margin:0}
+#main .dc-grid label{text-align:left;font-size:var(--fs-sm);margin:0}
+.dc-grid input{width:100%}
+.dc-wide{grid-column:span 3}
+.dc-full{grid-column:1/-1}
+.dc-grid.dc-3{grid-template-columns:repeat(3,minmax(0,1fr));max-width:735px}
+.dc-pick{max-width:980px}
+.dc-pick .tpick{padding:6px 10px}
+.dc-more{margin-top:8px;font-size:var(--fs-sm);color:var(--muted);max-width:980px}
+.dc-more summary{cursor:pointer;color:var(--txt)}
+.dc-more>div{margin-top:4px}
+@media (max-width:900px){ .dc-grid{grid-template-columns:repeat(2,minmax(0,1fr))} .dc-wide{grid-column:1/-1} }
 /* Autonomous setup forms: label and box on one line, as in the other apps */
 #page-auto .grid2,#page-auto .grid3{display:block}
 #page-auto .grid2>div,#page-auto .grid3>div,#page-auto .field-row{display:grid;
@@ -520,53 +536,57 @@ select{background:var(--surface2);border:1px solid var(--border-strong);border-r
     </div>
           <div class="card">
             <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-beam"/></svg> 3 · Data collection (<span id="dcWhat">Beamline 1-5, SPEC</span>)</div>
-            <div class="form2"><div class="grid2">
+            <div class="dc-grid dc-3" style="margin-top:6px">
         <!-- min is 0.1, not 0: an exposure of zero multiplies the detector
              frame to nothing and collects blank .raw files that look perfectly
              valid until the average app drops them two stages later. -->
-        <div class="bl-only"><label>Exposure (s per frame)</label><input type="number" id="spec_exposure" step="0.1" min="0.1" onchange="pushSpec()"></div>
-        <div class="bl-only"><label>Number of frames</label><input type="number" id="spec_frames" step="1" min="1" onchange="pushSpec()"></div>
-        <div><label>Sample keyword</label><input type="text" id="spec_sample_tag" onchange="pushSpec()"></div>
-        <div><label>Background keyword</label><input type="text" id="spec_bkg_tag" onchange="pushSpec()"></div>
-        <div><label>Trigger before end (s)</label><input type="number" id="spec_lead" step="1" min="0" onchange="pushSpec()"></div>
-      </div>
-      <div class="field-row span2 bl-only">
-        <label title="SPEC data_dir: the parent of 2D/SAXS, where SPEC writes the detector images">Save folder (SPEC)</label>
-        <input type="text" id="spec_data_dir" style="width:100%" onchange="pushSpec()"
-               placeholder="Default: hub project folder. Set to where SPEC writes (e.g. /msd_data/...)">
-      </div>
+        <div class="bl-only"><label for="spec_exposure">Exposure (s per frame)</label><input type="number" id="spec_exposure" step="0.1" min="0.1" onchange="pushSpec()"></div>
+        <div class="bl-only"><label for="spec_frames">Number of frames</label><input type="number" id="spec_frames" step="1" min="1" onchange="pushSpec()"></div>
+        <div><label for="spec_lead" title="When the X-ray collection starts, counted back from the end of the synthesis run">Trigger before end (s)</label><input type="number" id="spec_lead" step="1" min="0" onchange="pushSpec()"></div>
+        <div><label for="spec_sample_tag">Sample keyword</label><input type="text" id="spec_sample_tag" onchange="pushSpec()"></div>
+        <div><label for="spec_bkg_tag">Background keyword</label><input type="text" id="spec_bkg_tag" onchange="pushSpec()"></div>
+        <div class="bl-only dc-full">
+          <label for="spec_data_dir" title="SPEC data_dir: the parent of 2D/SAXS, where SPEC writes the detector images">Save folder (SPEC)</label>
+          <input type="text" id="spec_data_dir" onchange="pushSpec()"
+                 placeholder="Default: hub project folder. Set to where SPEC writes (e.g. /msd_data/...)">
+        </div>
       </div>
       <div class="sp-only" id="spData" style="display:none">
-        <div class="muted" style="margin:8px 0">Exposure, frames and the sample position are set by the operator in the SAXSdrive
-          Automatic Experiment. The platform says <b>when</b> (start) and <b>what to call it</b> (the postfix
-          <code>&lt;recipe_id&gt;_&lt;keyword&gt;</code>). "Trigger before end" must be at least the measurement time.</div>
-        <div class="grid2">
-          <div><label for="sp_host">SAXSdrive address (the SAXSpoint PC)</label><input type="text" id="sp_host" placeholder="192.168.100.1"></div>
+        <div class="dc-note">Exposure, frames and sample position are set in the SAXSdrive Automatic Experiment.
+          The platform only sends <b>start</b>, with the file postfix <code>&lt;recipe_id&gt;_&lt;keyword&gt;</code>.
+          "Trigger before end" must be at least the measurement time.</div>
+
+        <div class="dc-sec">SAXSdrive connection</div>
+        <div class="dc-grid">
+          <div><label for="sp_host">Address (SAXSpoint PC)</label><input type="text" id="sp_host" placeholder="192.168.100.1"></div>
           <div><label for="sp_port">Port</label><input type="number" id="sp_port" placeholder="12345" min="1" max="65535"></div>
-          <div><label for="sp_expected">Measurement time of the experiment (s)</label><input type="number" id="sp_expected" min="1" step="10"></div>
-          <div><label for="sp_margin">Our timeout margin (s)</label><input type="number" id="sp_margin" min="10" step="10"></div>
+          <div><label for="sp_expected" title="How long the Automatic Experiment's measurement takes, from start to finished">Measurement time (s)</label><input type="number" id="sp_expected" min="1" step="10"></div>
+          <div><label for="sp_margin" title="Added to the measurement time before the platform calls it a timeout (SAXSdrive's own timeout is not reliable)">Timeout margin (s)</label><input type="number" id="sp_margin" min="10" step="10"></div>
         </div>
-        <div class="sec-h" style="margin-top:10px">How the data files reach the project (<code>2D/SAXS</code>)</div>
-        <div class="pick2" role="radiogroup" aria-label="choice">
+
+        <div class="dc-sec">Data files into the project (<code>2D/SAXS</code>)</div>
+        <div class="pick2 dc-pick" role="radiogroup" aria-label="How the data files reach the project">
           <button type="button" class="tpick" data-t="local" onclick="pickTransfer('local')"><b>Local folder</b><span>the platform runs on the SAXSpoint PC</span></button>
-          <button type="button" class="tpick" data-t="sftp" onclick="pickTransfer('sftp')"><b>SFTP</b><span>the platform runs on another PC (the calibration app's connection)</span></button>
+          <button type="button" class="tpick" data-t="sftp" onclick="pickTransfer('sftp')"><b>SFTP</b><span>the platform runs on another PC</span></button>
         </div>
-        <div class="grid2" style="margin-top:8px">
-          <div class="span2"><label id="spSrcLbl" for="sp_src">SAXSdrive data folder</label><input type="text" id="sp_src" style="width:100%" placeholder="e.g. D:\SAXSdrive\Data\Auto_Run"></div>
+        <div class="dc-grid" style="margin-top:8px">
+          <div class="dc-wide"><label id="spSrcLbl" for="sp_src">SAXSdrive data folder (on this PC)</label><input type="text" id="sp_src" placeholder="e.g. D:\SAXSdrive\Data\Auto_Run"></div>
+          <div><label for="sp_arrive" title='How long to wait for the file after SAXSdrive says "finished"'>Wait for the file (s)</label><input type="number" id="sp_arrive" min="10" step="10"></div>
           <div class="tr-sftp"><label for="sp_sftp_host">SFTP host</label><input type="text" id="sp_sftp_host" placeholder="192.168.100.1"></div>
-          <div class="tr-sftp"><label for="sp_sftp_port">Port</label><input type="number" id="sp_sftp_port" value="22"></div>
+          <div class="tr-sftp"><label for="sp_sftp_port">SFTP port</label><input type="number" id="sp_sftp_port" value="22"></div>
           <div class="tr-sftp"><label for="sp_sftp_user">Username</label><input type="text" id="sp_sftp_user"></div>
-          <div class="tr-sftp"><label for="sp_sftp_key">Key file (or a password below)</label><input type="text" id="sp_sftp_key"></div>
-          <div class="tr-sftp"><label for="sp_sftp_pw">Password (this session only, never saved)</label><input type="password" id="sp_sftp_pw" autocomplete="off"></div>
-          <div><label for="sp_arrive">Wait for the file after "finished" (s)</label><input type="number" id="sp_arrive" min="10" step="10"></div>
+          <div class="tr-sftp"><label for="sp_sftp_key" title="Path to an SSH key file; or type a password instead">Key file</label><input type="text" id="sp_sftp_key"></div>
+          <div class="tr-sftp"><label for="sp_sftp_pw" title="Kept for this session only, never saved">Password (not saved)</label><input type="password" id="sp_sftp_pw" autocomplete="off"></div>
         </div>
-        <div class="btn-row" style="align-items:center">
+
+        <div class="btn-row" style="align-items:center;margin-top:12px">
           <button class="btn btn-accent" onclick="saveSp()">Save SAXSpoint settings</button>
           <button class="btn btn-ghost" onclick="spTransferTest()">Test the data source (read only)</button>
           <span class="sub" id="spDataMsg"></span></div>
-        <div class="muted" style="margin-top:6px">Read only on the SAXSpoint PC: files are listed and read, never moved or deleted there.
-          A file is copied once its size stops changing, so the pipeline never sees half a file. Saving needs the reactor idle,
-          the queue empty and autonomous mode off. Reading the NeXus files in reduction is a later step.</div>
+        <details class="dc-more"><summary>How the copy works</summary>
+          <div>Read only on the SAXSpoint PC: files are listed and read, never moved or deleted there. A file is copied once its
+          size stops changing, so the pipeline never sees half a file. Saving needs the reactor idle and autonomous mode off.
+          The SFTP setup uses the calibration app's connection. Reading the NeXus files in reduction is a later step.</div></details>
       </div><div id="specLockNote" class="hint"
            style="display:none; margin-top:8px; color:var(--warn);"></div>
       
@@ -1229,7 +1249,8 @@ async function spStop(){ if(!confirm('Send "stop" to SAXSdrive?\n\nThe current s
   const r=await api('/api/saxspoint/stop',{}); $('spMsg').textContent=(r&&r.ok?'✓ ':'✗ ')+((r&&(r.message||r.error))||'no answer'); }
 let _tr='local';
 function pickTransfer(t,init){ _tr=t; document.querySelectorAll('.tpick').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
-  _show('.tr-sftp',t==='sftp'); $('spSrcLbl').textContent = t==='sftp'?'Remote SAXSdrive data folder (e.g. /D:/SAXSdrive/Data/Auto_Run)':'SAXSdrive data folder (on this PC)'; }
+  _show('.tr-sftp',t==='sftp'); $('spSrcLbl').textContent = t==='sftp'?'SAXSdrive data folder (on the SAXSpoint PC)':'SAXSdrive data folder (on this PC)';
+  $('sp_src').placeholder = t==='sftp'?'e.g. /D:/SAXSdrive/Data/Auto_Run':'e.g. D:\\SAXSdrive\\Data\\Auto_Run'; }
 async function saveSp(){ const pw=$('sp_sftp_pw').value;
   const r=await api('/api/instruments',{saxspoint:{host:$('sp_host').value.trim(), port:$('sp_port').value,
     expected_measure_s:$('sp_expected').value, measure_margin_s:$('sp_margin').value,
