@@ -65,6 +65,12 @@ def make_saxspoint(cfg: dict, backend: str, project: str):
     from src.beamline.saxspoint import SaxsdriveSim, SaxspointDriver    # noqa: PLC0415
     sp = dict((cfg or {}).get("saxspoint") or {})
     tr = dict(sp.pop("transfer", None) or {})
+    # the configured (real) settings, kept apart from the simulator's localhost
+    # overrides: the page shows and saves THESE, never the simulator's (RU2)
+    saved = {"host": sp.get("host", ""), "port": sp.get("port", ""),
+             **{k: tr.get(k) for k in ("mode", "source_dir", "username", "key_path",
+                                       "arrive_timeout_s", "settle_s") if k in tr},
+             "sftp_host": tr.get("host", ""), "sftp_port": tr.get("port", 22)}
     dest = two_d_saxs(project)
     sim = None
     if str(backend).lower() != "real":
@@ -82,4 +88,5 @@ def make_saxspoint(cfg: dict, backend: str, project: str):
     # without a destination yet the transfer is built when the project is set
     drv = SaxspointDriver({"saxspoint": sp, "transfer": tr if tr.get("source_dir") else {}})
     drv.sim = sim
+    drv.saved_settings = saved
     return drv

@@ -7,6 +7,34 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## November 2026
 
+### Synthesis app deep audit: 35 fixes
+
+- Data: a run or flush is held (flow unchanged) while its X-ray shot is still
+  being taken, so reagents never reach a background and flush solvent is never
+  measured as a sample (RC1/RX3); a SAXSpoint shot only accepts its own reply
+  (RX1); only files new since the shot are copied, never skipped on name and size
+  (RX2); a SPEC wait that times out is a failure (RX4).
+- Safety and security: cross-site requests refused (RA1); recipe ids and save
+  folders cannot carry SPEC commands or paths (RA2); a condition is never dosed
+  twice (RA3); an E-stop closes the run on the record and retires its file (RA4);
+  a blocked start cools down and turns autonomous off (RC2); no heater is left
+  hot by a swap, the E-stop latch survives a backend switch, shutdown cools a
+  separate heater (RC3); the temperature is watched during an E-stop (RC5).
+- Robustness: anonymous "measurement complete" ignored in campaigns (RA5); lead
+  must be ≥ 0 (RA6); a project switch starts from the config defaults and is
+  refused mid-run (RA7); nothing starts after shutdown (RA8); refused run settings
+  are reported, not saved (RA9); bad request bodies are 400s (RA10); no setpoint
+  re-sent to a busy link (RC4); SAXSpoint flags tied to their link (RC6); ping
+  never waits for a measurement (RX6); bounded lists (RX7).
+- Page: check results belong to one setup and expire after 10 min (RU1); SAXSpoint
+  settings are filled from the server and blanks never wipe them, the address is
+  editable, the simulator's values never shown as the real ones (RU2, RU8); the
+  summary needs the checks to have passed (RU3); one bad number cannot freeze the
+  page (RU4); heater None with temperature arming is flagged (RU5); errors show on
+  every tab (RU6); Start and Run autonomously ask first in Hardware (RU7); the two
+  mode toggles lock alike (RU9); wording, Test trigger by state, accessibility
+  (RU10 to RU12). Details: `docs/audits/SYNTHESIS_DEEP_AUDIT_2026_11.md`.
+
 ### Reactor: the Instruments tab in five steps
 
 - 1 Setup (mode, X-ray instrument, heater in one card) · 2 Pumps (tare, marked

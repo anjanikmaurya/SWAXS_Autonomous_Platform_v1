@@ -65,6 +65,9 @@ body{margin:0;font-family:var(--font);background:var(--bg);color:var(--text);fon
 .rs-ok{color:var(--ok)}.rs-todo{color:var(--warn)}
 .instr-badge{font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;border:1px solid var(--accent);color:var(--accent);white-space:nowrap;margin-left:6px}
 .instr-badge:empty{display:none}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);max-width:min(720px,92vw);padding:10px 16px;border-radius:10px;
+  background:var(--surface);border:1px solid var(--border-strong);box-shadow:var(--shadow);font-size:var(--fs-sm);z-index:80;display:none}
+.toast.show{display:block}.toast.bad{border-color:var(--err);color:var(--err-text)}
 .chk-mode{margin-left:8px;font-size:12px;font-weight:800;padding:2px 10px;border-radius:999px;letter-spacing:.02em}
 .chk-mode.sim{background:var(--info-lt);color:var(--info-text)}.chk-mode.real{background:var(--err-lt);color:var(--err-text)}
 .chk-modebar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:-2px 0 8px;font-size:var(--fs-xs)}
@@ -297,15 +300,15 @@ select{background:var(--surface2);border:1px solid var(--border-strong);border-r
     </span>
   </div>
   <span class="proj" id="proj"></span>
-  <button class="theme-toggle" id="themeBtn" onclick="toggleTheme()" title="Light or dark theme"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-moon"/></svg></button>
+  <button class="theme-toggle" id="themeBtn" onclick="toggleTheme()" title="Light or dark theme" aria-label="Light or dark theme"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-moon"/></svg></button>
   <span class="topbar-sub">Port 5108 · <a href="http://localhost:5100">← Hub</a></span>
 </div>
 <div class="restart-banner" id="restartBanner">
-  <span class="rb-x" onclick="this.parentElement.classList.remove('show')"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-close"/></svg></span>
+  <span class="rb-x" role="button" tabindex="0" aria-label="Close" onclick="this.parentElement.classList.remove('show')" onkeydown="if(event.key==='Enter'||event.key===' ')this.click()"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-close"/></svg></span>
   <span id="restartBannerMsg"></span>
 </div>
 <div class="fault-banner" id="faultBanner">
-  <span class="rb-x" onclick="dismissFault()"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-close"/></svg></span>
+  <span class="rb-x" role="button" tabindex="0" aria-label="Dismiss the fault banner" onclick="dismissFault()" onkeydown="if(event.key==='Enter'||event.key===' ')this.click()"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-close"/></svg></span>
   <span id="faultBannerMsg"></span>
 </div>
 <div id="app">
@@ -354,13 +357,13 @@ select{background:var(--surface2);border:1px solid var(--border-strong);border-r
               <span class="chk-mode" id="chkMode"></span>
               <span class="muted" id="chkModeNote"></span></div>
             <div class="setup-k" style="margin-top:10px">X-ray instrument</div>
-            <div class="pick2" role="radiogroup">
+            <div class="pick2" role="radiogroup" aria-label="choice">
               <button type="button" class="ipick" data-i="beamline" onclick="pickInstr('beamline')"><b>Beamline 1-5</b><span>SSRL · SPEC bServer · SAXS/WAXS</span></button>
               <button type="button" class="ipick" data-i="saxspoint" onclick="pickInstr('saxspoint')"><b>SAXSpoint 700</b><span>lab · Anton Paar SAXSdrive, trigger only</span></button>
             </div>
             <div class="mode-note" id="modeNote"></div>
             <div class="setup-k" style="margin-top:10px">Heater</div>
-            <div class="pick3" role="radiogroup">
+            <div class="pick3" role="radiogroup" aria-label="choice">
               <button type="button" class="hpick" data-h="instrument" onclick="pickHeater('instrument')"><b>Through the beamline (SPEC)</b><span id="hInstrSub">SPEC sets and reads it</span></button>
               <button type="button" class="hpick" data-h="separate" onclick="pickHeater('separate')"><b>Separate controller</b><span id="hSepSub">the reactor app talks to the heater itself</span></button>
               <button type="button" class="hpick" data-h="none" onclick="pickHeater('none')"><b>None</b><span>room temperature only: heated recipes are refused</span></button>
@@ -509,8 +512,8 @@ select{background:var(--surface2);border:1px solid var(--border-strong);border-r
       <div class="field-row">
         <label>Flush pump</label>
         <select id="flush_pump" onchange="pushRunSettings()" style="width:100%">
-          <option value="ode_dilution" selected>ode_dilution (same ODE; ≤50 µL/min, rate capped)</option>
-          <option value="ode_flush">ode_flush (dedicated, ≤1000 µL/min)</option>
+          <option value="ode_dilution" selected>ode_dilution (same ODE; rate capped at its max flow)</option>
+          <option value="ode_flush">ode_flush (dedicated flush pump)</option>
         </select>
       </div></div>
       <div class="muted" style="margin-top:5px">Durations are in <b>seconds</b>, flush rate in <b>µL/min</b>. These apply to queued recipes and to the Flush&nbsp;now button.</div>
@@ -538,22 +541,24 @@ select{background:var(--surface2);border:1px solid var(--border-strong);border-r
           Automatic Experiment. The platform says <b>when</b> (start) and <b>what to call it</b> (the postfix
           <code>&lt;recipe_id&gt;_&lt;keyword&gt;</code>). "Trigger before end" must be at least the measurement time.</div>
         <div class="grid2">
-          <div><label>Measurement time of the experiment (s)</label><input type="number" id="sp_expected" min="1" step="10"></div>
-          <div><label>Our timeout margin (s)</label><input type="number" id="sp_margin" min="10" step="10"></div>
+          <div><label for="sp_host">SAXSdrive address (the SAXSpoint PC)</label><input type="text" id="sp_host" placeholder="192.168.100.1"></div>
+          <div><label for="sp_port">Port</label><input type="number" id="sp_port" placeholder="12345" min="1" max="65535"></div>
+          <div><label for="sp_expected">Measurement time of the experiment (s)</label><input type="number" id="sp_expected" min="1" step="10"></div>
+          <div><label for="sp_margin">Our timeout margin (s)</label><input type="number" id="sp_margin" min="10" step="10"></div>
         </div>
         <div class="sec-h" style="margin-top:10px">How the data files reach the project (<code>2D/SAXS</code>)</div>
-        <div class="pick2" role="radiogroup">
+        <div class="pick2" role="radiogroup" aria-label="choice">
           <button type="button" class="tpick" data-t="local" onclick="pickTransfer('local')"><b>Local folder</b><span>the platform runs on the SAXSpoint PC</span></button>
           <button type="button" class="tpick" data-t="sftp" onclick="pickTransfer('sftp')"><b>SFTP</b><span>the platform runs on another PC (the calibration app's connection)</span></button>
         </div>
         <div class="grid2" style="margin-top:8px">
-          <div class="span2"><label id="spSrcLbl">SAXSdrive data folder</label><input type="text" id="sp_src" style="width:100%" placeholder="e.g. D:\SAXSdrive\Data\Auto_Run"></div>
-          <div class="tr-sftp"><label>SFTP host</label><input type="text" id="sp_sftp_host" placeholder="192.168.100.1"></div>
-          <div class="tr-sftp"><label>Port</label><input type="number" id="sp_sftp_port" value="22"></div>
-          <div class="tr-sftp"><label>Username</label><input type="text" id="sp_sftp_user"></div>
-          <div class="tr-sftp"><label>Key file (or a password below)</label><input type="text" id="sp_sftp_key"></div>
-          <div class="tr-sftp"><label>Password (this session only, never saved)</label><input type="password" id="sp_sftp_pw" autocomplete="off"></div>
-          <div><label>Wait for the file after "finished" (s)</label><input type="number" id="sp_arrive" min="10" step="10"></div>
+          <div class="span2"><label id="spSrcLbl" for="sp_src">SAXSdrive data folder</label><input type="text" id="sp_src" style="width:100%" placeholder="e.g. D:\SAXSdrive\Data\Auto_Run"></div>
+          <div class="tr-sftp"><label for="sp_sftp_host">SFTP host</label><input type="text" id="sp_sftp_host" placeholder="192.168.100.1"></div>
+          <div class="tr-sftp"><label for="sp_sftp_port">Port</label><input type="number" id="sp_sftp_port" value="22"></div>
+          <div class="tr-sftp"><label for="sp_sftp_user">Username</label><input type="text" id="sp_sftp_user"></div>
+          <div class="tr-sftp"><label for="sp_sftp_key">Key file (or a password below)</label><input type="text" id="sp_sftp_key"></div>
+          <div class="tr-sftp"><label for="sp_sftp_pw">Password (this session only, never saved)</label><input type="password" id="sp_sftp_pw" autocomplete="off"></div>
+          <div><label for="sp_arrive">Wait for the file after "finished" (s)</label><input type="number" id="sp_arrive" min="10" step="10"></div>
         </div>
         <div class="btn-row" style="align-items:center">
           <button class="btn btn-accent" onclick="saveSp()">Save SAXSpoint settings</button>
@@ -600,7 +605,7 @@ select{background:var(--surface2);border:1px solid var(--border-strong);border-r
       <div class="muted" style="margin-top:4px">Rolling 10-min window. Exceeding a pump's ceiling trips the emergency stop.</div>
     </div>
           <div class="card">
-      <div class="card-hd" style="display:flex;align-items:center"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-beam"/></svg> Live beamline: temperature, bstop, I₀
+      <div class="card-hd" style="display:flex;align-items:center"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-beam"/></svg> <span id="liveBlTitle">Live beamline: temperature, bstop, I₀</span>
         <span id="collectBadge" style="display:none;margin-left:auto;font-size:var(--fs-xs);font-weight:700;padding:2px 10px;border-radius:999px;background:var(--err-lt);color:var(--err-text)"></span></div>
       <canvas id="blChart" style="width:100%;height:190px;display:block"></canvas>
       <div id="blLegend" style="margin-top:8px;line-height:2"></div>
@@ -635,7 +640,7 @@ select{background:var(--surface2);border:1px solid var(--border-strong);border-r
       <div class="pages"><div class="card placeholder-card" style="max-width:720px">
         <div class="card-hd" id="soonTitle">Coming later</div>
         <p class="muted" style="font-size:var(--fs-sm)">Placeholder. This route will use the same three tabs:
-        <b>Hardware test</b> (its own hardware plus the shared probes), <b>Autonomous setup</b> and
+        <b>Instruments</b> (its own hardware plus the shared probes), <b>Autonomous setup</b> and
         <b>Live plots</b>, with its own pump and run controls in the left column.</p>
       </div></div>
     </div>
@@ -664,12 +669,15 @@ function showFault(msg){
 function dismissFault(){
   $('faultBanner').classList.remove('show'); window._faultPinned=false;
 }
+function toast(msg, bad){ let t=$('toast'); if(!t){ t=document.createElement('div'); t.id='toast'; t.setAttribute('role','status'); document.body.appendChild(t); }
+  t.textContent=msg; t.className='toast show'+(bad?' bad':''); clearTimeout(window._toastT); window._toastT=setTimeout(()=>t.className='toast',7000); }
+function fx(v,n){ return (v==null||!isFinite(+v)) ? '—' : (+v).toFixed(n); }
 async function post(u,b){
   try{
     const r=await api(u,b||{});
     if(r && r.error){
       if(LOUD.includes(u)) showFault(r.error);
-      else $('form-err').textContent=r.error;
+      else { $('form-err').textContent=r.error; toast(r.error, true); }   // seen on every tab (RU6)
     }
     return r;
   }catch(e){
@@ -746,7 +754,16 @@ function updateArmHint(){
   }
 }
 let _autoOn=false, _uiState='';
-async function toggleAuto(){await api('/api/auto_run',{on:!_autoOn});}
+async function toggleAuto(){
+  const on=!_autoOn;
+  if(on && (window._backend||'mock')==='real' && !confirm(_hwConfirm('Run autonomously'))) return;
+  const r=await api('/api/auto_run',{on:on});
+  if(r && r.ok===false) toast('Autonomous mode not turned on: '+(r.error||'refused'), true);
+}
+function _hwConfirm(what){ const I=window._ins||{};
+  return what+' on the REAL rig?\n\nPumps, '+(I.measure==='saxspoint'?'the SAXSpoint 700':'the beamline (SPEC)')
+    +(I.heater==='separate'?', the separate heater':I.heater==='instrument'?', the heater through SPEC':'')
+    +' will be used, and X-ray shots will be taken.'; }
 /* Hardware checks (read only, src/reactor/checks.py). Text goes in as TEXT. */
 async function runChecks(){
   const b=$('runChecksBtn'); if(b){b.disabled=true;}
@@ -763,11 +780,14 @@ async function runChecks(){
     if(!c.ok){ const n=_stepOf(c); const a=w_btn('→ step '+n, ()=>goStep(n)); h.appendChild(a); } });
   window._chkResults=r.results;
   window._chkBackend=r.backend||'mock';
+  window._chkKey=_setupKey(window._lastSt||{}); window._chkAt=Date.now();
   $('hwChecksAt').textContent=(fails?fails+' to fix · ':'All passed · ')+new Date().toLocaleTimeString()
     +(r.backend!=='real'?' · checked in SIMULATION (the simulated rig)':' · checked in HARDWARE (the real rig)');
 }
 function startClicked(){
-  if(_uiState!=='arming'){ post('/api/start'); return; }
+  if(_uiState!=='arming'){
+    if((window._backend||'mock')==='real' && !confirm(_hwConfirm('Start the next condition'))) return;
+    post('/api/start'); return; }
   /* R5: "Start pumps now" skips the temperature wait, so reagent can flow into a
      reactor that is not yet at T_reac. Ask first, and say how far off it is. */
   const cur=($('t-cur')||{}).textContent||'?', tgt=($('t-tgt')||{}).textContent||'?';
@@ -860,9 +880,9 @@ function buildTareRows(st){
   $('tareRows').innerHTML=Object.keys(st.pumps).map(n=>
     `<div style="display:flex;align-items:center;gap:6px;margin-bottom:5px">
        <span style="flex:1;font-size:13px">${n}</span>
-       <button class="btn btn-ghost" style="padding:3px 9px;font-size:var(--fs-xs)" onclick="tare('${n}','pressure')">Pressure</button>
-       <button class="btn btn-ghost" style="padding:3px 9px;font-size:var(--fs-xs)" onclick="tare('${n}','flow')">Flow</button>
-       <button class="btn btn-ghost" style="padding:3px 9px;font-size:var(--fs-xs)" onclick="tare('${n}','both')">Both</button>
+       <button class="btn btn-ghost" style="padding:3px 9px;font-size:var(--fs-xs)" aria-label="Tare ${n} pressure" onclick="tare('${n}','pressure')">Pressure</button>
+       <button class="btn btn-ghost" style="padding:3px 9px;font-size:var(--fs-xs)" aria-label="Tare ${n} flow" onclick="tare('${n}','flow')">Flow</button>
+       <button class="btn btn-ghost" style="padding:3px 9px;font-size:var(--fs-xs)" aria-label="Tare ${n} pressure and flow" onclick="tare('${n}','both')">Both</button>
      </div>`).join('');
 }
 
@@ -981,8 +1001,8 @@ function drawChart(canvas,key,showTarget){
 function legendHTML(st,key,unit){
   return Object.entries(st.pumps).map(([n,p])=>{
     const col=PUMP_COLORS[n]||'#888';
-    const val=key==='press'?p.pressure.toFixed(0):p.actual.toFixed(1);
-    const tgt=key==='press'?'':` <span>→ ${p.target.toFixed(1)}</span>`;
+    const val=key==='press'?fx(p.pressure,0):fx(p.actual,1);
+    const tgt=key==='press'?'':` <span>→ ${fx(p.target,1)}</span>`;
     const taring=p.state_code===2?' <b style="color:var(--warn)">'+icoSvg('wrench')+' taring…</b>':'';
     const fault=p.fault?' <b style="color:var(--err)">'+icoSvg('warning')+' ERROR</b>':'';
     // flow-off-setpoint warning (only when the pump is actively running)
@@ -1047,15 +1067,15 @@ async function setBackend(mode){
   if(r && !r.ok){ alert('Could not switch to '+(mode==='real'?'Hardware':'Simulation')+':\n\n'+(r.error||'unknown error')); }
   // the pill updates from the next status frame
 }
-function updateBackendPill(backend, state){
+function updateBackendPill(backend, state, auto){
   window._backend=backend;
-  const busy=!['idle','ready','estop'].includes(state);
+  const busy=!['idle','ready','estop'].includes(state) || !!auto;
   const m=$('bk-mock'), r=$('bk-real');
   if(!m||!r) return;
   m.className=(backend==='mock'?'on mock':''); r.className=(backend==='real'?'on real':'');
   m.disabled=busy; r.disabled=busy;
-  $('bkToggle').title=busy?'Stop the run to switch between Simulation and Hardware'
-    :'Simulation runs a simulated rig (pumps, temperature, synthetic 2D data). Hardware drives the real pumps and connects to SPEC.';
+  $('bkToggle').title=busy?'Stop the run and turn autonomous mode off to switch between Simulation and Hardware'
+    :'Simulation runs a simulated rig. Hardware drives the real pumps, X-ray instrument and heater chosen in Instruments.';
 }
 /* ── Instruments: X-ray instrument + heater (Nov 2026) ─────────────────────── */
 let _ins=null; window._ins=null;
@@ -1068,10 +1088,13 @@ function _stepOf(c){ if(['pumps_present','pumps_healthy','pressure'].includes(c.
   if(c.id==='instrument') return /heater/i.test(c.hint||'')?4:3; return 1; }
 function goStep(n){ const id={1:'step1Card',2:'step2Card',3:'step3Card',4:'heaterCard',5:'hwCheckCard'}[n]; const e=$(id); if(e) e.scrollIntoView({behavior:'smooth',block:'start'}); }
 function _chip(id,cls,txt){ const e=$(id); if(e){ e.className='step-chip '+cls; e.textContent=txt; } }
+function _setupKey(st){ const I=st.instrument||{}; return [(st.backend||'mock'),I.measure,I.heater].join('|'); }
+function _chkValid(st){ return window._chkResults && window._chkKey===_setupKey(st)
+  && (Date.now()-(window._chkAt||0)) < 10*60*1000; }
 function renderSteps(st){ const I=st.instrument||{}, real=(st.backend||'mock')==='real';
-  const R=(window._chkResults && window._chkBackend===(st.backend||'mock')) ? window._chkResults : null;
+  const R=_chkValid(st) ? window._chkResults : null;
   const okIds=ids=>R?ids.every(i=>(R.find(x=>x.id===i)||{ok:true}).ok):null;
-  _chip('st1','ok','✓ '+(real?'Hardware':'Simulation'));
+  _chip('st1', real?'todo':'na', real?'Hardware':'Simulation');
   $('tareWhen').textContent = real ? '' : '(Hardware only: nothing to tare in Simulation)';
   const p=okIds(['pumps_present','pumps_healthy','pressure']);
   _chip('st2', p===null?'na':(p?'ok':'bad'), p===null?'run step 5':(p?'✓ pumps ok':'fix'));
@@ -1100,10 +1123,14 @@ function renderChkMode(st){
   $('chkModeNote').textContent = busy ? 'locked: stop the run and turn autonomous mode off to switch'
     : (real ? 'The real pumps, '+((_ins&&_ins.measure==='saxspoint')?'SAXSpoint':'beamline')+' and heater are live.'
             : 'Nothing real is touched. Hardware asks first.');
-  if(window._chkBackend && window._chkBackend!==(st.backend||'mock')){
-    window._chkBackend=null; window._chkResults=null;
+  window._lastSt=st;
+  if(window._chkResults && !_chkValid(st)){
+    const aged=window._chkKey===_setupKey(st);
+    window._chkBackend=null; window._chkResults=null; window._chkKey=null;
     const tb=$('hwChecks').tBodies[0]; tb.textContent='';
-    const tr=tb.insertRow(); tr.insertCell().textContent='The mode changed to '+(real?'Hardware':'Simulation')+': run the checks again.';
+    const tr=tb.insertRow(); tr.insertCell().textContent = aged
+      ? 'These results were over 10 minutes old: run the checks again.'
+      : 'The mode, instrument or heater changed: run the checks again.';
     $('hwChecksAt').textContent='';
   }
 }
@@ -1145,16 +1172,32 @@ function renderInstr(st){
     $('spState').textContent = S.busy?'Measuring':I.sp_fault?'Check needed':ok?'Answering':'Not checked';
     $('spSub').textContent = I.sp_fault || (ok?('SAXSdrive at '+S.host+':'+S.port):'Ping after the operator starts the Automatic Experiment');
     const L=S.last; $('spLast').textContent = L ? ('Last answer: '+L.Value+' for '+(L.NexusFilePostfix||'—')+(L.ExceptionText?' ('+L.ExceptionText+')':'')+((S.last_files||[]).length?' · copied: '+S.last_files.map(f=>f.split(/[\\/]/).pop()).join(', '):'')) : '';
-    if(!window._spInit){ window._spInit=true;
+    if(!window._spInit){ window._spInit=true; const G=S.settings||{};
       $('sp_expected').value=S.expected_measure_s; $('sp_margin').value=S.measure_margin_s;
-      pickTransfer(S.transfer_mode||'local',true); }
+      // fill EVERY field from what is saved, so Save never sends blanks (RU2)
+      $('sp_host').value=G.host||''; $('sp_port').value=G.port||'';
+      $('sp_src').value=G.source_dir||''; $('sp_sftp_host').value=G.sftp_host||'';
+      $('sp_sftp_port').value=G.sftp_port||22; $('sp_sftp_user').value=G.username||'';
+      $('sp_sftp_key').value=G.key_path||''; $('sp_arrive').value=(G.arrive_timeout_s!=null?G.arrive_timeout_s:'');
+      pickTransfer(S.transfer_mode||G.mode||'local',true); }
   }
   $('dcWhat').textContent = sp ? 'SAXSpoint 700, trigger only' : 'Beamline 1-5, SPEC';
+  const lt=$('liveBlTitle'); if(lt) lt.textContent = sp ? 'Live temperature (the SAXSpoint has no live bstop / I₀)' : 'Live beamline: temperature, bstop, I₀';
+  const idle=['idle','ready','estop'].includes(st.state);
+  document.querySelectorAll('#spCard .btn').forEach(b=>{ if(/Test trigger/.test(b.textContent)) b.disabled=!idle; });
+  // RU12: the choice buttons say which one is chosen
+  document.querySelectorAll('.ipick,.hpick,.tpick').forEach(b=>{ b.setAttribute('role','radio'); b.setAttribute('aria-checked', b.classList.contains('on')?'true':'false'); });
   // summary on Autonomous setup + badge
   const why=I.ready||[];
   $('rsInstr').textContent=_INAME[I.measure]+(sim?' (simulated)':' (real)');
   $('rsHeater').textContent=_HNAME[I.heater]+(I.heater==='separate'?(I.heater_tested?', tested ✓':', not tested'):'');
-  const c=$('rsChecks'); c.textContent=why.length?why.length+' to do':'ready ✓'; c.className=why.length?'rs-todo':'rs-ok';
+  // RU3: "ready" only when the setup gate is clear AND step 5 passed for THIS setup
+  const R=_chkValid(st)?window._chkResults:null, fails=R?R.filter(x=>!x.ok).length:null;
+  const c=$('rsChecks');
+  if(why.length){ c.textContent=why.length+' to do'; c.className='rs-todo'; }
+  else if(R===null){ c.textContent='run the readiness checks (Instruments, step 5)'; c.className='rs-todo'; }
+  else if(fails){ c.textContent=fails+' to fix (Instruments, step 5)'; c.className='rs-todo'; }
+  else { c.textContent='ready ✓'; c.className='rs-ok'; }
   $('rsMsg').textContent=(why.length?('Before Start: '+why.join('; ')+'. '):'')+((I.notes||[]).join(' '));
   $('instrBadge').textContent=_INAME[I.measure]+' · heater '+_HNAME[I.heater];
 }
@@ -1164,11 +1207,12 @@ async function pickInstr(m){
   const h=(m==='saxspoint'&&_ins.heater==='instrument')?'none':_ins.heater;
   const r=await api('/api/instruments',{measure:m,heater:h});
   $('instrMsg').textContent = r&&r.ok ? (_INAME[m]+' chosen.'+(h!==_ins.heater?' Heater set to None: choose a separate controller for heated runs.':'')+' Check it in step 3.') : ('✗ '+((r&&r.error)||'refused'));
-  window._spInit=false;
+  window._spInit=false; if(r&&r.ok){ window._chkResults=null; }
 }
 async function pickHeater(h){
   if(!_ins||h===_ins.heater) return;
   const r=await api('/api/instruments',{heater:h});
+  if(r&&r.ok){ window._chkResults=null; }
   $('instrMsg').textContent = r&&r.ok ? ('Heater: '+_HNAME[h]+(h==='separate'?'. Test it in step 4 before a heated run.':'')) : ('✗ '+((r&&r.error)||'refused'));
 }
 async function testHeater(){ const r=await api('/api/instruments/test_heater',{}); $('heaterMsg').textContent=(r&&r.ok?'✓ ':'✗ ')+((r&&(r.message||r.error))||'no answer'); }
@@ -1182,7 +1226,8 @@ let _tr='local';
 function pickTransfer(t,init){ _tr=t; document.querySelectorAll('.tpick').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
   _show('.tr-sftp',t==='sftp'); $('spSrcLbl').textContent = t==='sftp'?'Remote SAXSdrive data folder (e.g. /D:/SAXSdrive/Data/Auto_Run)':'SAXSdrive data folder (on this PC)'; }
 async function saveSp(){ const pw=$('sp_sftp_pw').value;
-  const r=await api('/api/instruments',{saxspoint:{expected_measure_s:$('sp_expected').value, measure_margin_s:$('sp_margin').value,
+  const r=await api('/api/instruments',{saxspoint:{host:$('sp_host').value.trim(), port:$('sp_port').value,
+    expected_measure_s:$('sp_expected').value, measure_margin_s:$('sp_margin').value,
     transfer:{mode:_tr, source_dir:$('sp_src').value.trim(), host:$('sp_sftp_host').value.trim(), port:$('sp_sftp_port').value,
               username:$('sp_sftp_user').value.trim(), key_path:$('sp_sftp_key').value.trim(), password:pw, arrive_timeout_s:$('sp_arrive').value}}});
   $('sp_sftp_pw').value='';
@@ -1193,7 +1238,7 @@ function goInstruments(){ const t=document.querySelector('.toptab[data-tab="test
 function render(st){
   $('state').textContent=st.state; $('state').className='state-pill state-'+st.state;
   try{ renderInstr(st); renderChkMode(st); renderSteps(st); }catch(_e){}
-  if(st.backend) updateBackendPill(st.backend, st.state);
+  if(st.backend) updateBackendPill(st.backend, st.state, st.auto_run);
   $('s-state').textContent=st.state;
   _autoOn=st.auto_run;
   const _ab=$('autoBtn');
@@ -1302,8 +1347,8 @@ function render(st){
     $('s-volume').textContent = (st.state==='running'||v>0) ? v.toFixed(1)+' µL' : '—';
   }
   // temp
-  $('t-cur').textContent=st.temperature.current.toFixed(2);
-  $('t-tgt').textContent=st.temperature.target.toFixed(2);
+  $('t-cur').textContent=fx(st.temperature.current,2);
+  $('t-tgt').textContent=fx(st.temperature.target,2);
   // Say what that number IS (audit R6). The controller ships source / stale /
   // age_s / trustworthy precisely so a placeholder cannot be displayed as a
   // measurement, and none of them were being read.
@@ -1320,7 +1365,7 @@ function render(st){
       } else if(T.source==='beamline'){
         e.className='t-src live';
         e.textContent='live'+(T.age_s!=null?' · '+T.age_s.toFixed(1)+'s':'');
-        e.title='A real reading from the SPEC/EPICS temperature source.';
+        e.title='A real reading from '+(T.via==='heater'?'the separate heater controller.':'the SPEC/EPICS temperature source.');
       } else if(T.source==='mock'){
         e.className='t-src warn'; e.textContent='simulated';
         e.title='A simulated ramp (Simulation mode), not a measurement.';
@@ -1391,7 +1436,7 @@ function render(st){
       $('armCountdown').textContent='Waiting to reach T_reac, or click “Start pumps now”.';
     }
     $('armTarget').textContent = st.temperature.target>0
-      ? `target ${st.temperature.target.toFixed(0)}°C · now ${st.temperature.current.toFixed(0)}°C` : '';
+      ? `target ${fx(st.temperature.target,0)}°C · now ${fx(st.temperature.current,0)}°C` : '';
   } else {
     _ba.textContent='Start'; _ba.disabled=!(st.state==='idle'||st.state==='ready')||!st.queue.length;
     _ba.classList.remove('btn-startnow');
@@ -1442,7 +1487,11 @@ function setLive(){
 setInterval(setLive, 1000);
 
 const es=new EventSource('/api/stream');
-es.onmessage=e=>{window._lastFrame=Date.now();setLive();try{const d=JSON.parse(e.data);if(d.status)render(d.status);if(d.logs&&d.logs.length)logLines(d.logs);}catch(_){}};
+es.onmessage=e=>{window._lastFrame=Date.now();setLive();let d=null;
+  try{ d=JSON.parse(e.data); }catch(_){ return; }
+  try{ if(d.logs&&d.logs.length) logLines(d.logs); }catch(_){}
+  try{ if(d.status) render(d.status); window._renderErr=null; }
+  catch(err){ if(!window._renderErr){ window._renderErr=String(err); toast('Display error (the reactor itself is unaffected): '+err, true); } }};
 es.onerror=()=>setLive();
 es.onopen=()=>{window._lastFrame=Date.now();setLive();};
 armModeChange();

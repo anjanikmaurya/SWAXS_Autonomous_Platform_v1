@@ -948,8 +948,10 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
                 return False, "transfer mode must be local or sftp"
             tr["mode"] = t["mode"]
         for k in ("source_dir", "host", "username", "key_path"):
-            if k in t:
-                tr[k] = str(t[k] or "").strip()
+            # a blank field keeps the saved value: a form that was never filled
+            # must not wipe the data folder or the login (audit RU2)
+            if k in t and str(t[k] or "").strip():
+                tr[k] = str(t[k]).strip()
         if str(t.get("port", "")).strip():
             try:
                 tr["port"] = int(t["port"])
@@ -1049,6 +1051,12 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
         why = []
         if self.heater_mode == "separate" and not self._heater_ok_at:
             why.append("heater: run Test the heater (Instruments)")
+        arm = (self.live_arm_mode or self.default_arm_mode)
+        if self.heater_mode == "none" and arm == "temperature":
+            # nothing would ever read "at temperature": every condition would wait
+            # out the arming timeout and be abandoned (audit RU5)
+            why.append("heater None with temperature arming: set Timing to 'after a fixed wait' "
+                       "(Autonomous setup › 2 Timing)")
         if self.measure == "saxspoint":
             if self._sp_fault:
                 why.append(f"SAXSpoint: {self._sp_fault}. The operator restarts the Automatic "

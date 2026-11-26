@@ -401,3 +401,32 @@ def test_ping_does_not_block_while_a_measurement_holds_the_link(tmp_path):
         d.close()
     finally:
         sim.close()
+
+
+# ── RU2 / RU5 (server side) ─────────────────────────────────────────────────
+def test_saving_blank_saxspoint_fields_keeps_the_saved_ones_and_sim_never_leaks(tmp_path):
+    c = _ctl(tmp_path)
+    try:
+        assert c.set_instruments("saxspoint", "none")[0]
+        assert c.set_instruments(saxspoint={"host": "192.168.100.1", "transfer": {
+            "mode": "sftp", "source_dir": "/D:/SAXSdrive/Data", "host": "spc", "username": "u"}})[0]
+        assert c.set_instruments(saxspoint={"transfer": {"source_dir": "", "host": "", "username": ""}})[0]
+        tr = c.cfg["saxspoint"]["transfer"]
+        assert (tr["source_dir"], tr["host"], tr["username"]) == ("/D:/SAXSdrive/Data", "spc", "u")
+        shown = c.instrument_status()["saxspoint"]["settings"]
+        assert shown["host"] == "192.168.100.1", "the page must show the real address, not the simulator's"
+        assert shown["source_dir"] == "/D:/SAXSdrive/Data"
+    finally:
+        c.shutdown()
+
+
+def test_no_heater_with_temperature_arming_is_flagged(tmp_path):
+    c = _ctl(tmp_path)
+    try:
+        assert c.set_instruments(heater="none")[0]
+        c.set_run_settings({"arm_mode": "temperature"})
+        assert any("fixed wait" in w for w in c.readiness())
+        c.set_run_settings({"arm_mode": "timed"})
+        assert not any("fixed wait" in w for w in c.readiness())
+    finally:
+        c.shutdown()

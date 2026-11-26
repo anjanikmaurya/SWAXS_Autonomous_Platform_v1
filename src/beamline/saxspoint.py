@@ -488,7 +488,15 @@ class SaxspointDriver(BeamlineDriver):
                 "expected_measure_s": float(self.sp["expected_measure_s"]),
                 "measure_margin_s": float(self.sp["measure_margin_s"]),
                 "transfer": (self.transfer.describe() if self.transfer is not None else None),
-                "transfer_mode": (self.transfer.mode if self.transfer is not None else None)}
+                "transfer_mode": (self.transfer.mode if self.transfer is not None else None),
+                # what is saved, so the page can show it (never the password; audit RU2)
+                "settings": (getattr(self, "saved_settings", None) or
+                             {"host": self.sp["host"], "port": int(self.sp["port"]),
+                              **{k: self._tcfg.get(k) for k in ("mode", "source_dir", "username",
+                                                                 "key_path", "arrive_timeout_s",
+                                                                 "settle_s") if k in self._tcfg},
+                              "sftp_host": self._tcfg.get("host", ""),
+                              "sftp_port": self._tcfg.get("port", 22)})}
 
     def postfix_for(self, recipe_id: str, role: str) -> str:
         tag = self.sp["bkg_tag"] if role == "background" else self.sp["sample_tag"]
