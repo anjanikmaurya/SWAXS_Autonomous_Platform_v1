@@ -35,6 +35,13 @@ folder it writes to is `<project>/assistant_outputs/`.
 - `ai_knowledge/rules/sops.json`: group SOPs (shared by all users and projects).
 - `ai_knowledge/rules/corrections.json`: authoritative operator corrections.
 - `ai_knowledge/index/ingestion_log.json`: what has been added to the knowledge base.
+- `logs/assistant_traces/YYYY-MM-DD.jsonl`: one trace line per answer (prompt
+  parts used, passages retrieved, tool calls, token use, errors; no credentials;
+  kept 90 days). `SWAXS_ASSISTANT_TRACES=0` turns it off.
+
+The layout of everything the assistant knows, and the order the model sees it,
+is in `ai_knowledge/README.md`; the base instructions are
+`ai_knowledge/rules/system_prompt.md`.
 
 **Event bus**: subscribes to the hub bus and turns events into live hints
 (the **Live hints** panel, fed by `/api/events/stream`). See the hub doc for
@@ -45,7 +52,8 @@ the bus and manifest contract.
 1. Start the platform from the hub and open Guinier (port 5109). The badge at
    the top shows whether AI credentials were found.
 2. **Project** card (sidebar): the hub's project is used automatically. To
-   change it, type a path or click **Browse…**, then **Set project**.
+   use another folder in this browser tab, type a path or click **Browse…**,
+   then **Set project**; clear the box and Set project again to follow the hub.
 3. Type in the box at the bottom ("Ask about your scattering data…"), Enter to
    send, Shift+Enter for a new line. The microphone button dictates (offline
    Whisper, needs `faster-whisper`).
@@ -150,7 +158,8 @@ Up to 8 tool rounds per turn.
 ## Memory
 
 - **User** (`~/.swaxs/memory/users/<user_id>/`): `preferences.yml`,
-  `session_summaries/`. User id: `SWAXS_USER_ID`, else the OS login.
+  `session_summaries/`. User id: `SWAXS_USER_ID` (the hub sets it from its
+  Operator box when it starts the assistant), else the OS login.
 - **Project** (`<project>/.swaxs/memory/`): `chat_history.jsonl`,
   `experiment_history.jsonl`, `quality_log.jsonl`. The last 20 turns of the
   project's chat are reloaded when a new session starts in that project.

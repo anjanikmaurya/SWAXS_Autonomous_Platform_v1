@@ -254,9 +254,9 @@ then press **Open**. Work through them in pipeline order:
 | 5 | <img src="assets/icons/docs/swaxs-quality.svg" width="20" height="20" alt=""> | Quality Gate | 5105 | sort subtracted curves into Good and NeedsReview (optional) |
 | 6 | <img src="assets/icons/docs/swaxs-analysis.svg" width="20" height="20" alt=""> | Data Analysis | 5106 | Guinier, Porod, Kratky, p(r), model fits |
 | 7 | <img src="assets/icons/docs/swaxs-autofit.svg" width="20" height="20" alt=""> | Autonomous Analyser | 5107 | automatic size and PDI fits, closed-loop optimiser |
-| 8 | <img src="assets/icons/docs/swaxs-synthesis.svg" width="20" height="20" alt=""> | Autonomous Synthesis | 5108 | the 5-pump flow reactor and SPEC control (starts in Simulation) |
-| 9 | <img src="assets/icons/docs/swaxs-guinier-ai.svg" width="20" height="20" alt=""> | Guinier | 5109 | the AI assistant: answers questions about the experiment |
-| 10 | <img src="assets/icons/docs/swaxs-watch.svg" width="20" height="20" alt=""> | Autonomous Watch | 5110 | loop monitoring and all platform notifications (Slack) |
+| 8 | <img src="assets/icons/docs/swaxs-synthesis.svg" width="20" height="20" alt=""> | Autonomous Synthesis | 5108 | the 5-pump flow reactor, its X-ray instrument (Beamline 1-5 or SAXSpoint 700) and heater; starts in Simulation, set up in its first tab, Instruments |
+| 9 | <img src="assets/icons/docs/swaxs-watch.svg" width="20" height="20" alt=""> | Autonomous Watch | 5110 | loop monitoring and all platform notifications (Slack) |
+| 10 | <img src="assets/icons/docs/swaxs-guinier-ai.svg" width="20" height="20" alt=""> | Guinier | 5109 | the AI assistant: answers questions about the experiment (last card in the hub) |
 
 **3. Stop.** Press **Stop** on a card, **Stop all** above the cards, or
 `Ctrl-C` in the terminal to close the hub and every app with it.
@@ -294,8 +294,11 @@ get `ModuleNotFoundError: No module named 'flask'`.
 ## Try the whole pipeline without beam (Simulation)
 
 The Autonomous Synthesis app starts in **Simulation** (the Simulation | Hardware
-toggle in its top bar). In Simulation every triggered collection writes real
-`.raw` detector frames with known particle sizes, so you can run reduction →
+toggle in its top bar; the Instruments tab, its first tab, shows which instrument
+and heater are simulated). In Simulation, with the default X-ray instrument
+(Beamline 1-5), every triggered collection writes real `.raw` detector frames with
+known particle sizes (a simulated SAXSpoint writes only stand-in files, which the
+pipeline does not read), so you can run reduction →
 averaging → subtraction → analyser → optimiser end to end on a laptop and check
 that the loop finds the right answer. No pumps, SPEC or beam needed.
 
@@ -312,6 +315,7 @@ and keeps working.
 | You want | Run |
 |---|---|
 | The real reactor (pumps + EPICS temperature) | `pip install -r requirements-hardware.txt` |
+| The SAXSpoint 700 as the X-ray instrument | nothing to install: choose it in the reactor's Instruments tab, see `docs/SAXSPOINT_COMMANDS.md` |
 | AI assistant chat | `pip install anthropic`, plus a token (see `SECURITY.md`) |
 | AI searchable knowledge base | `pip install -r requirements-ai.txt` (pulls torch, about 2 GB) |
 | Slack alerts (Autonomous Watch app) | nothing to install: set `SWAXS_SLACK_WEBHOOK_URL` in `.env`, see `docs/NOTIFICATIONS.md` |
@@ -333,7 +337,7 @@ and how unattended the run is.
 | RAM | 8 GB | 16 GB (headroom for the AI extras and plotting) |
 | Disk | 10 GB free | 50 to 100 GB free on an **SSD**: raw frames and every derived stage accumulate for the whole campaign |
 | OS | macOS 12+, Windows 10/11, Ubuntu 20.04+ | same |
-| Network | none to run | only for the optional outbound calls: Claude API, SFTP, SPEC bServer, Slack |
+| Network | none to run | only for the optional outbound calls: Claude API, SFTP, SPEC bServer, SAXSdrive (SAXSpoint 700), Slack |
 
 Several apps poll a folder every few seconds, so a fast disk matters more than a
 fast CPU. To check your machine against this table (and see whether any of ports
@@ -484,6 +488,8 @@ python -m pip list
 | `docs/SIMULATED_2D_DATA.md` | a full closed-loop run on a laptop, no beam |
 | `docs/AUTONOMOUS_RUN_STEPS.md` | operator steps for an autonomous campaign at the beamline |
 | `docs/REACTOR_SETUP.md` | configuring and running the reactor app |
+| `docs/SAXSPOINT_COMMANDS.md` | the SAXSpoint 700: what is sent, how its files reach the project |
 | `docs/NOTIFICATIONS.md` | Slack alerts from the Autonomous Watch app |
 | `SECURITY.md` | the AI token: where it goes, what never goes in git |
 | `SYNC.md` | working on two computers with git |
+| `docs/README.md` | every other doc, one line each |

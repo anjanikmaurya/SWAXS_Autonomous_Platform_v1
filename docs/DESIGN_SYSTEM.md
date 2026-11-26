@@ -122,10 +122,12 @@ background, reactor, analyzer) add a left column UNDER it holding only their sec
 `.nav-btn`), with each section's task tabs (`.toptabbar`) inside the page; their
 `<body class="swaxs-shell">` stacks bar over column + content. In the reactor the
 column lists the synthesis routes, with the pump controls and emergency stop at
-its foot (`#sidebar-controls`), and the Activity log is docked under the tabs.
-In the analyzer the column lists the campaign goals (Hit a size, Map the in-spec
-region, Size vs PDI trade-off, Compare methods), with the same Setup · Fitting ·
-Report tabs for every goal (October 2026).
+its foot (`#sidebar-controls`), and the Activity log is docked below the tab
+pages (`.log-dock`, visible on every tab). In the analyzer the column lists the
+campaign goals (Hit a size, Map the in-spec region, Size vs PDI trade-off,
+Compare methods), with the same Setup · Fitting · Report · Knowledge · Guide tabs
+for every goal, and the Activity log docked the same way at the bottom of the
+main column (150 px).
 Single-workspace apps (quality, assistant) have the top bar only. All of it is
 styled in the shared stylesheet. Side panels that hold
 CONTENT (the assistant's knowledge base) are fine. Guarded by `tests/test_ui_icon_policy.py`.
@@ -285,10 +287,12 @@ values.
 background. `--teal` (`#B83A4B`) is a secondary colour, not the brand accent.
 
 **Sidebar rail (light):** `--sidebar:#eef1f5`, hover `--sidebar-h:#e3e7ed`,
-foreground `--sf:31,41,55`, active row `--sidebar-active-bg:rgba(177,4,14,.10)`
-with `--sidebar-active-fg:#8C1515`. `--sf` is a bare `r,g,b` triple, not a
-color, so a rail can tint its foreground at partial opacity: use it as
-`rgb(var(--sf))` / `rgba(var(--sf),.7)`.
+foreground `--sf:17,24,39` (dark theme `231,233,238`), active row
+`--sidebar-active-bg:rgba(177,4,14,.10)` with `--sidebar-active-fg:#8C1515`.
+`--sf` is a bare `r,g,b` triple, not a color. Rail text uses it at full
+strength, `rgb(var(--sf))` (since Nov 2026 no label, hint or "soon" item is
+faded with opacity); partial opacity, `rgba(var(--sf),.10)`, is for dividers
+only.
 
 ---
 

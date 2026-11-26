@@ -16,7 +16,10 @@ Rules, both sources
   * A file is copied only once its size has stopped changing for ``settle_s``
     (SAXSdrive may still be closing it), to ``<name>.part`` and then renamed, so
     the pipeline never sees half a file.
-  * A file already in the project with the same size is not copied again.
+  * Only a file new or changed since the shot started counts (snapshot before
+    "start"). A file with the same name and the very same bytes is not copied
+    again; the same name with different data is kept as <stem>__2.<ext>, never
+    overwritten. Two new files with one name are refused.
   * No file within ``arrive_timeout_s`` of "finished" is an error, not a wait
     forever: the measurement is reported as collected-but-missing.
   * The destination may not be the source folder or inside it.

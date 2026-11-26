@@ -16,8 +16,9 @@ environment variable (default 5100).
 Port 5000 is avoided because macOS AirPlay Receiver holds it.
 
 ## The apps it launches
-The hub reads `apps.yml` and launches whatever is listed there (currently ten),
-in pipeline order:
+The hub reads `apps.yml` and launches whatever is listed there (currently ten).
+The cards appear in the `apps.yml` order: the pipeline first, then Autonomous
+Watch, with Guinier last:
 
 | Port | App (id) | Name in the UI |
 |---|---|---|
@@ -29,14 +30,15 @@ in pipeline order:
 | 5106 | analysis | Data Analysis |
 | 5107 | analyzer | Autonomous Analyser |
 | 5108 | reactor | Autonomous Synthesis |
-| 5109 | assistant | Guinier (AI assistant) |
 | 5110 | watchdog | Autonomous Watch |
+| 5109 | assistant | Guinier (AI assistant) |
 
 Two workflows are shown on the page:
 - **STANDARD**: Calibration, Reduction, Visualisation & Average, Subtraction,
   Analysis.
 - **AUTONOMOUS**: Autonomous Synthesis collects a sample, the pipeline reduces
   it, the Autonomous Analyser proposes the next one, back to Autonomous Synthesis.
+  Stuck? Ask Guinier.
 
 ## How to use it
 1. Start the platform: `./start_platform.sh` (macOS / Linux) or
@@ -50,7 +52,7 @@ Two workflows are shown on the page:
 4. Click **Start** on each app card you need; **Open** becomes active once the
    app answers its health check. **Stop** stops one app; **Stop all** (Applications
    header) stops every app.
-5. Watch the **Live event log** (bottom) and the **Bus** badge (top bar; the
+5. Watch the **Live event log** (bottom) and the **Bus** badge (right of the top bar; the
    number is the count of bus clients, including this browser tab). **Clear**
    empties the log view only. The page shows a persistent warning if the event
    bus is down or the project disk is filling up.
@@ -156,7 +158,7 @@ fail quietly; apps keep working without the bus.
 | `file.classified` | quality | `file_path`, `score`, `verdict`, `detector`, `flags` |
 | `analysis.complete` | analysis | `analysis_type`, `file_path`, `results` |
 | `fit.complete` | analyzer | `recipe_id`, `file`, `size`, `pdi`, `confidence`, `distribution`, `phase`, `guinier_rg`, `suspect`, `plot_png`, `loss` |
-| `reactor.*` | reactor | `run_start`, `run_complete`, `run_abandoned`, `ready`, `spec_collect`, `safety`, `estop`, `backend`, `vent` (see reactor/knowledge.md) |
+| `reactor.*` | reactor | `run_start`, `run_complete`, `run_abandoned`, `ready`, `spec_collect`, `safety` (`check`, `detail`), `estop`, `backend`, `instrument` (`measure`, `heater`, `backend`: X-ray instrument or heater changed), `vent` (see reactor/knowledge.md) |
 | `ai.hint` | assistant | `hint`, `file_path`, `severity` (`info` / `warning` / `error`) |
 | `app.connected` | any app | `app_id` (sent on connect) |
 | `app.started` | hub | `app_id`, `pid`, `ready` |

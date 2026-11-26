@@ -1,5 +1,13 @@
 # AI next-recipe (design) agent: harness plan
 
+> **Status (November 2026): built, not yet measured with the real AI.** All five
+> build-order steps exist in `src/optimizer/ai_design.py` and
+> `src/design_knowledge/` (Knowledge tab, Report: Decisions and "Did the
+> knowledge help?"). The first real score still needs finished campaigns with a
+> set. One correction: there is no `design_harness.yml` file; the harness
+> settings live in the set's own JSON (`harness` field of
+> `ai_knowledge/design/<set_id>.json`, `store.harness` / `store.set_harness`).
+>
 > **Status, 2026-10-24.** All four phases built: traces and version stamps
 > on every AI decision, the three levels with validation and fallback
 > (`src/optimizer/ai_design.py`), knowledge sets, verdicts and their freezing
@@ -54,7 +62,7 @@ Advisor never picks a recipe. Its review suggestions (e.g. new search bounds) ar
 ## Version stamp
 
 Every decision and condition file carries the knowledge-set version, the
-`design_harness.yml` hash, the prompt version and the AI model. Same campaign
+harness settings, the prompt version and the AI model. Same campaign
 state plus same stamp gives the same prompt (temperature 0, cached), so replays
 are reproducible.
 
@@ -77,7 +85,8 @@ two real campaigns for a set, the Evaluation page says so.
 
 ## Improvement loop
 
-1. The harness settings live in one file per set, `design_harness.yml`
+1. The harness settings live in the set itself (the `harness` field of its
+   JSON file; planned as a separate `design_harness.yml`, never built that way)
    (shortlist size, cards and cases per decision, sources, prompt version,
    trust region, supervisor interval).
 2. A proposed change (by the operator, or drafted by the AI from traces of

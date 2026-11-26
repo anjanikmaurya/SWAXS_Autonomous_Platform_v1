@@ -4,6 +4,22 @@ Layout-only previews built from the real app templates. Nothing runs or saves.
 Each version has its own builder; rebuild with `python docs/mockups/build_<app>_mockup_vN.py`.
 A new version copies the latest builder to `_vN+1` and changes that copy only.
 
+## Every file, and whether it is current (checked 2026-11-25)
+
+"Current" means the newest version of that mockup; "superseded" means a newer
+version replaces it (kept to compare). None of these is the app itself.
+
+| Mockup (HTML) | Builder | Status |
+|---|---|---|
+| `analyser_mockup_v4.html` | `build_analyser_mockup_v4.py` | Current, final. Built: the real Analyser now has these five tabs. Review: `ANALYSER_MOCKUP_AUDIT.md` |
+| `guinier_mockup_v1.html` | `build_guinier_mockup_v1.py` | Current. Brainstorm (Oct 2026), not built in the assistant app |
+| `platform_mockup_v6.html` | `build_platform_mockup_v6.py` | Current. Brainstorm (Oct 2026), not built in the hub |
+| `platform_mockup_v1.html` to `platform_mockup_v5.html` | `build_platform_mockup_v1.py` to `build_platform_mockup_v5.py` | Superseded by v6 |
+| `instrument_mockup_v7.html` | `build_instrument_mockup_v7.py` | Current. Built: matches the reactor's Instruments tab, `src/reactor/instruments.py`, `src/beamline/saxspoint.py` and `src/beamline/saxspoint_transfer.py` |
+| `instrument_mockup_v1.html` to `instrument_mockup_v6.html` | `build_instrument_mockup_v1.py` to `build_instrument_mockup_v6.py` | Superseded by v7 |
+| `synthesis_flow_mockup.html` | `build_flow_mockup.py` (+ `_fake_reactor_backend.js`) | Builder current (it reads the real reactor template); the HTML is out of date (built 2026-10-08, still shows "Hardware test" instead of "Instruments"). Rebuild with `python docs/mockups/build_flow_mockup.py` |
+| `hub_layout_mockup.html` | `build_hub_mockup.py` | On hold, and not in git (untracked since 2026-10-14) |
+
 ## Analyser (5107)
 
 | Version | What changed |
@@ -39,4 +55,4 @@ A new version copies the latest builder to `_vN+1` and changes that copy only.
 | `instrument_mockup_v4.html` (`build_instrument_mockup_v4.py`) | v3 with **Simulation as a mode, not an instrument**: the Simulation / Hardware switch at the top decides real or simulated for everything; the instrument is Beamline 1-5 or SAXSpoint 700, and a note says what Simulation means for it (simulated beamline: synthetic 2D frames from the reactor's simulator; simulated SAXSpoint: the simulated SAXSdrive). Cards in order 3, 3a, 3b heater, 4; the badge reads e.g. "Simulation · SAXSpoint 700 · Heater: none"; messages are cleared when the choice changes. |
 | `instrument_mockup_v3.html` (`build_instrument_mockup_v3.py`) | v2 with the SAXSpoint part following the **real SAXSdrive workflow** (Command Interface Rev. 04): the operator's Automatic Experiment steps, connect only once it runs, Ping, Test trigger with a postfix, finished / failed / canceled, Send stop, the messages exactly as on the wire, our own timeout, the postfix length check; trigger only (3 values), exposure and positions set in SAXSdrive; heater cannot go through a trigger-only SAXSpoint. Same behaviour as `src/beamline/saxspoint.py`. |
 | `instrument_mockup_v2.html` (`build_instrument_mockup_v2.py`) | v1 plus the **heater as its own choice** for every instrument: through the X-ray instrument (SPEC at the beamline, SAXSdrive stage temperature on the SAXSpoint, which then adds one allowed command), a separate controller, or none (room temperature only). Same safety in every case; a read-only heater test must see a live, changing reading before any heated recipe is accepted (try 240 °C / 25 °C buttons); changed only when idle; the top badge shows instrument and heater. |
-| `hub_layout_mockup.html` (`build_hub_mockup.py`) | Hub layout, on hold |
+| `hub_layout_mockup.html` (`build_hub_mockup.py`) | Hub layout (compact grouped list vs collapsed cards, from `apps.yml`), on hold; not in git |

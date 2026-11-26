@@ -43,7 +43,11 @@ the frames still flow through the pipeline but the recovered size will not match
 
 ### 3. Check one frame
 
-1. In **Autonomous Synthesis**, confirm the top-bar toggle shows **Simulation**.
+1. In **Autonomous Synthesis** → **Instruments** → **1 · Setup**, confirm the mode
+   is **Simulation**, the X-ray instrument **Beamline 1-5** and the heater
+   **Through the beamline (SPEC)** (the defaults). The synthetic frames come only
+   from the simulated beamline; a simulated SAXSpoint writes stand-in files the
+   pipeline cannot read.
 2. On the **Instruments** tab, step 3, press **Collect now** (as *sample*).
 3. A frame appears under `<project>/2D/SAXS/`, with its metadata `.csv` in
    `<project>/2D/` (or a `.raw.pdi` beside the frame if your `config.yml` says
@@ -113,6 +117,9 @@ spec:
 
 **Before beamtime** set `spec.simulator.enabled: false` as well. It is ignored on
 the Hardware backend, but do not rely on that alone.
+
+The simulated SAXSpoint has its own setting, `saxspoint.sim_measure_s` (20 s per
+measurement); it is for testing the trigger and the data copy, not the pipeline.
 
 ---
 

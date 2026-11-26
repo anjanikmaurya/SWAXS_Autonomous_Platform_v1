@@ -75,12 +75,13 @@ outcomes; **Messages** lists recent messages.
 | Event | Category | Level | Meaning |
 |---|---|---|---|
 | `reactor.estop` | safety | fault | emergency stop triggered |
-| `reactor.safety` | safety | fault | safety violation (pump, temperature, pressure, ...) |
+| `reactor.safety` | safety | fault | safety violation, titled `SAFETY: <check>` (below) |
 | `reactor.vent` | safety | fault after an E-stop, else info | lines vented |
 | `reactor.run_start` | progress | info | recipe applied to the reactor |
 | `reactor.run_complete` | progress | info | synthesis finished: "Ended: …" for a normal finish, "Stopped early: …" otherwise |
 | `reactor.run_abandoned` | progress | fault | a proposed condition was never synthesised |
 | `reactor.backend` | progress | info | switched between Simulation and Hardware |
+| `reactor.instrument` | progress | info | X-ray instrument or heater changed ("Measuring with SAXSpoint 700, heater separate controller (simulated)") |
 | `fit.complete` | results | fault if the fit is suspect, else info | analyser fit result for a recipe |
 | `average.skipped` | campaign | fault | a full batch was used up with no average written |
 | `file.skipped` | campaign | info | reduction gave up on a frame |
@@ -96,8 +97,19 @@ they appear on **The loop** page instead.
 | `safety` | E-stop, safety trips, venting |
 | `stalls` | a stage of the loop stalled, with the diagnosis |
 | `results` | fit results, suspect fits |
-| `progress` | recipe started, run finished, condition abandoned, backend switch |
+| `progress` | recipe started, run finished, condition abandoned, backend switch, instrument or heater change |
 | `campaign` | pipeline losses (skipped frames, a batch with no average) |
+
+### `reactor.safety` checks
+
+The `check` names the reactor sends (`src/reactor/supervisor.py`, `sequence.py`,
+`collection.py`): over-temperature, temperature reading stale, temperature during
+E-stop, temperature not reached, temperature command failed, over-pressure, pump
+fault, pump setpoint over limit / over its own max, flush-idle-flow, flush-volume,
+2D acquisition overrun, X-ray shot overran the run / flush (the phase was held for
+the shot past its limit; that condition's data may be wrong), and **SAXSpoint
+measurement failed** (failed, canceled, timed out or its file did not arrive:
+autonomous mode is paused until the operator restarts SAXSdrive and pings).
 
 ### Rules applied before a message is sent
 

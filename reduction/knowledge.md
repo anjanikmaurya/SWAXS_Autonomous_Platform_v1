@@ -172,7 +172,8 @@ points (a blank frame).
 Each `.dat` is registered under `files.<path>` with `stage: reduced`,
 `detector`, `keyword`, `scan_idx`, `metadata` (the corrections) and
 `provenance` (operator, run id, timestamp, input file, and a config snapshot of
-`npt_radial`, `error_model`, `mode`, `compound`). Each run also stamps
+`npt_radial`, `error_model`, `mode`, `compound`, `normalization`,
+`absolute_calibration_factor`, `unit`). Each run also stamps
 `project_meta` (`users`, `last_run_by`, `last_run_at`, `last_run_app`,
 `last_run_mode`). The operator is resolved by `src/operator_id.py`: hub operator
 (`project_meta.current_operator`), then `SWAXS_USER_ID`, then the OS login.

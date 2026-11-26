@@ -135,18 +135,27 @@ statistics through averaging and subtraction — see
 Drop a file into the folder the reactor watches:
 
 ```
-1D/SAXS/Conditions/             ← reactor polls this every ~3 s
-1D/SAXS/Conditions/done/        ← files are moved here after a SUCCESSFUL intake
+1D/SAXS/Conditions/             ← reactor polls this every 3 s (poll_interval)
+1D/SAXS/Conditions/done/        ← a file is moved here when the reactor is FINISHED with it
+reactor/feedback/<recipe_id>.done.json   ← written when the run ended (ran or abandoned)
 ```
 
-Both are set in `reactor/config.yml` under `folders:`, but only the watched
-folder can be changed live in the app — `done/` follows the config file, so if
-you repoint the watch folder in the UI the two end up in different places.
+All three are set in `reactor/config.yml` under `folders:` (`recipes`,
+`processed`, `feedback`), but only the watched folder can be changed live in the
+app (📁 Conditions folder card); `done/` follows the config file, so if you
+repoint the watch folder in the UI the two end up in different places.
 
-**A rejected file is not moved.** It stays in `Conditions/` and the reactor logs
-why. So "my file is still sitting there" means it was refused, not missed —
-read the reactor app's log. Arrival in `done/` is your only positive
-confirmation that a condition was accepted.
+**The file is the queue.** An accepted file stays in `Conditions/` while it is
+queued and while it runs, so a restart re-reads it. It moves to `done/` only
+when the run ended, it was abandoned, or the operator cleared it from the queue,
+and the reactor appends a `RESULT` (or `NOT RUN`) footer with the measured
+flows. The positive confirmation that your condition ran is
+`<recipe_id>.done.json` in the feedback folder (`status: ran`).
+
+**A rejected file is not moved either.** It stays in `Conditions/`, the reactor
+logs `✗ rejected <file>: <reason>`, and that version of the file is not read
+again (rewrite it to retry). So a file still sitting there is queued, running or
+refused: read the reactor app's log and queue.
 
 The reactor accepts `.txt`, `.dat` and `.json` and is deliberately tolerant of
 format. The **five required numeric fields** are:
@@ -161,6 +170,12 @@ format. The **five required numeric fields** are:
 
 Optional: `recipe_id`, `run_duration`, `flush_rate`, `flush_duration`,
 `arm_mode` (`temperature` or `timed`), `arm_wait_s`.
+
+`recipe_id` must be letters, digits, `_` or `-` only, at most 64 characters,
+and must not contain a role word as one of its `_` parts (`sample`, `background`,
+`solvent`, `buffer`, `blank`, `empty`, `water`, `smp`, `bkg`, `bg`): the id
+becomes a file name, a SPEC argument and a data-file postfix, so anything else
+is refused at intake. A recipe already queued or running is not queued twice.
 
 **Your values must be inside the configured bounds or the file is rejected.**
 The shipped defaults (`reactor/config.yml` → `bounds:`) are:
@@ -196,6 +211,12 @@ a pump setpoint (`x · F_tot`), and that must fit the pump's own `max_flow` in
 `reactor/config.yml` → `pumps:`. A recipe can satisfy every bound above and
 still be rejected on a per-pump ceiling.
 
+The reactor's instrument choice (Instruments tab) adds two intake checks: with
+the heater set to **None**, a recipe above `heater.room_max_c` (40 °C as
+shipped) is refused; with the **SAXSpoint 700**, `<recipe_id>_<sample or bkg
+tag>` must be a valid SAXSdrive file postfix (letters, digits, `_` or `-`, at
+most 64 characters).
+
 The parser (`src/reactor/recipe.py::parse_param_file`) also accepts
 `key: value`, bare `key value`, and a CSV header/row pair, and matches field
 names case-insensitively with aliases (`T`, `temp`, `temperature`, `T_set` all
@@ -214,11 +235,11 @@ Two practical points:
   `spec.bkg_tag`, configurable), and that name survives all the way through
   reduction → averaging → subtraction. So when a new subtracted file appears
   named `my_pred_001_sample_...`, that is the measurement of the condition *you*
-  proposed. If you omit `recipe_id`, the reactor uses the filename stem.
-- **Never put `_sample` or `_bkg` inside your `recipe_id`.** The pipeline
-  recovers the id by splitting at the *first* role tag
-  (`src/loop_naming.py`), so an id like `ml_run7_sample_0003` is silently
-  truncated to `ml_run7` and your sample/background pairing goes wrong. Derive
+  proposed. If you omit `recipe_id`, the reactor uses the filename stem (which
+  must then pass the same rule).
+- **Never put a role word such as `sample` or `bkg` inside your `recipe_id`.**
+  The pipeline recovers the id by splitting at the *first* role tag
+  (`src/loop_naming.py`), so the reactor refuses such an id at intake. Derive
   ids from a counter or timestamp, not from the input filename.
 
 ### 1.4 Turning the built-in analyzer off
@@ -355,12 +376,13 @@ rest work but are more exposed to refactoring.
 | **Event bus** (§3) | live triggers | **stable** — event names are documented |
 | **Import `src/`** | reusing the science directly (`from src.analysis.core import guinier_fit`) | stable-ish; it is a normal Python package, but internal signatures can change |
 | **Hub control API** `:5100` | `/api/status`, `/api/start/<id>`, `/api/stop/<id>`, `/api/stop_all`, `/api/ports`, `/api/set_project`, `/api/apps/reload` | stable, small, and the only cross-app HTTP API that is meant to be called from outside |
-| **Per-app REST routes** | driving an app's UI actions from a script | **not a public contract.** Each app has 14–27 routes serving its own front-end; only `/api/health` exists in all of them. Read the app's `app.py` and expect churn |
+| **Per-app REST routes** | driving an app's UI actions from a script | **not a public contract.** Each app has from about 10 to over 60 routes serving its own front-end; only `/api/health` exists in all of them. Read the app's `app.py` and expect churn |
 | **SSE log streams** `/api/stream` | mirroring live progress into your own UI | as above |
 | **Register a new app** in `apps.yml` | shipping your program *as* a hub app, with a card and start/stop | stable — see [CLAUDE.md](../CLAUDE.md) § Adding a New App |
 | **Env vars** | headless runs: `SWAXS_PROJECT`, `SWAXS_HUB_PORT`, `SWAXS_USER_ID`, `SWAXS_REACTOR_BACKEND`, `SWAXS_NO_RESUME` | stable |
 | **`src/notify/`** | your own Slack/email alerts | legacy: no app imports it since notifications moved to the watchdog app (Autonomous Watch, 5110); kept for `tools/notify_test.py` |
 | **`src/beamline/driver.py`** | SPEC bServer / EPICS, for hardware rather than software integration | read [BEAMLINE_SAFETY_AUDIT.md](audits/BEAMLINE_SAFETY_AUDIT.md) first |
+| **`src/beamline/saxspoint.py`** | the SAXSpoint 700 through SAXSdrive (trigger only: ping, start, stop) | every command in [SAXSPOINT_COMMANDS.md](SAXSPOINT_COMMANDS.md); `tools/saxspoint_ping.py` is a read-only check |
 
 ---
 

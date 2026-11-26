@@ -463,7 +463,7 @@ folders:
   # Defaults to a sibling of Subtracted in the 1D tree; change it live in the app
   # (📁 Conditions folder card) — the override persists in reactor_settings.json.
   recipes:   "1D/SAXS/Conditions"          # same level as 1D/SAXS/Subtracted
-  processed: "1D/SAXS/Conditions/done"     # files moved here after intake
+  processed: "1D/SAXS/Conditions/done"     # files moved here once the reactor is finished with them (RESULT / NOT RUN footer)
   feedback:  "reactor/feedback"            # <recipe_id>.done.json written here
   averaged_watch: "1D/SAXS/Averaged"       # backstop watch for run-end (bus is primary)
 

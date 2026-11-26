@@ -13,6 +13,9 @@
 #   description — one-line description for the Hub card
 #   icon        — emoji shown in the Hub card
 #   color       — hex colour for the Hub card accent
+#   icon_id     — sprite symbol id for the card icon (assets/icons)
+#   accent      — accent colour token name (swaxs-tokens.css) for the card
+#   icon_image  — optional image used instead of the sprite icon
 #   knowledge   — path to a knowledge.md the AI indexes on registration
 #   manifest_key — top-level key in manifest.json this app owns
 # ──────────────────────────────────────────────────────────────────────────────

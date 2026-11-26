@@ -6,7 +6,7 @@ Run from the project root (activated venv — see QUICKSTART.md):
     python tools/check_system_spec.py
 
 Checks CPU / RAM / disk against the recommended spec in QUICKSTART.md, flags
-any of the platform's ports (5100-5109) already in use, and runs a short
+any of the platform's ports (5100-5110) already in use, and runs a short
 repeated numpy workload shaped like a SAXS detector frame to give a rough
 frames/sec estimate and catch obvious memory growth across iterations.
 
@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parent.parent
 MIN_CORES, REC_CORES = 4, 8
 MIN_RAM_GB, REC_RAM_GB = 8, 16
 MIN_DISK_GB, REC_DISK_GB = 10, 50
-PORTS = range(5100, 5110)          # hub + 9 apps
+PORTS = range(5100, 5111)          # hub + 10 apps (5101-5110)
 FRAME_SHAPE = (1043, 981)          # SAXS detector — the larger of the two
 N_ITERATIONS = 25
 
@@ -173,7 +173,7 @@ def main() -> int:
     hw = check_hardware()
     print("\n".join(hw))
 
-    print("\n2. Platform ports (5100-5109)")
+    print("\n2. Platform ports (5100-5110)")
     pt = check_ports()
     print("\n".join(pt))
 

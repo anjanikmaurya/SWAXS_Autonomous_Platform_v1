@@ -53,8 +53,9 @@ SWAXS_Autonomous_Platform_v1/
 ├── quality/                # AI good/bad grading of subtracted profiles (5105)
 ├── analysis/               # Guinier, Porod, Kratky, p(r), sasmodels, ATSAS, peaks (5106)
 ├── analyzer/               # Nanoparticle fit + Bayesian optimizer (5107)
-├── reactor/                # Flow-synthesis reactor + SPEC/beamline control (5108)
-├── assistant/              # AI assistant (5109)
+├── reactor/                # Flow-synthesis reactor + X-ray instrument (beamline 1-5 via SPEC,
+│                           #   or SAXSpoint 700) + heater; first tab: Instruments (5108)
+├── assistant/              # Guinier, the AI assistant (5109; listed last in the hub)
 ├── watchdog/               # Loop liveness monitor + all platform notifications (5110)
 │       └── each of the above: app.py · templates/index.html · knowledge.md
 │
@@ -70,6 +71,7 @@ SWAXS_Autonomous_Platform_v1/
 │   ├── proc_lifecycle.py       # Port binding, process trees, log rotation (hub)
 │   ├── loop_naming.py          # {recipe_id}_{role} condition keywords
 │   ├── plot_reduction.py       # Data loading, averaging, plotting utilities
+│   ├── term_banner.py          # the hub's app list in the terminal (icons or coloured marks)
 │   ├── preprocess/             # calib.py · raw_convert.py · sftp_sync.py
 │   ├── reduction/              # core.py (Experiment, pyFAI) · process_metadata.py
 │   │                           #   · read_raw_file.py · csv_wait.py
@@ -77,7 +79,11 @@ SWAXS_Autonomous_Platform_v1/
 │   ├── background/core.py      # subtraction maths, truncate_rebin
 │   ├── quality/core.py         # grade_profile, score_metrics
 │   ├── analysis/               # core.py · io.py · atsas.py · nanoparticle.py · guidelines.py
+│   │                           #   · features.py (curve features) · fit_context.py (pipeline
+│   │                           #   context) · model_fit.py (robust model fitter)
 │   ├── fitting/                # fitter registry: ls_sphere · ml_regressor · llm_assisted
+│   │                           #   · catalogue_bic.py (Catalogue + BIC) · llm_structure.py
+│   │                           #   (AI proposes structures) · benchmark.py (known-truth shapes)
 │   │                           #   · fit_knowledge.py (what the AI fitter reads: the Fitter part
 │   │                           #   of a knowledge base: Guinier's sources, notes, judged fits)
 │   │                           #   · ai_guard.py (AI fitter circuit breaker + call budget)
@@ -89,17 +95,17 @@ SWAXS_Autonomous_Platform_v1/
 │   │                           #   gp_ucb, turbo, bax, pareto_ehvi)
 │   ├── reactor/                # controller.py (API, loop, status) + its parts split out
 │   │                           #   Oct 2026: sequence.py (run order) · supervisor.py (safety)
-│   │                           #   · collection.py (SPEC shots) · checks.py (read-only
-│   │                           #   hardware checklist) · hardware.py · config.py · recipe.py
+│   │                           #   · collection.py (X-ray shots) · checks.py (read-only
+│   │                           #   readiness checks) · hardware.py · config.py · recipe.py
 │   │                           #   · intake.py · drivers/Py_P_Pump.py
 │   │                           #   · instruments.py (X-ray instrument + heater choice) · heater.py (separate heater)
 │   ├── design_knowledge/       # Analyser knowledge bases (Fitter + Design loop parts): store · cards · literature
 │   │                           #   (OpenAlex, AI drafting) · campaigns · freeze
 │   │                           #   · replay (did the knowledge help?, improvement loop)
-│   ├── beamline/driver.py      # SPEC bServer HTTP + EPICS reads
+│   ├── beamline/               # driver.py (SPEC bServer HTTP + EPICS reads; make_beamline)
 │   │                           #   · saxspoint.py (SAXSpoint 700, trigger only, + simulated SAXSdrive)
 │   │                           #   · saxspoint_transfer.py (its files into the project: local folder or SFTP, read only)
-│   ├── synthesis/              # Instrument contract (phase 0, not used by the reactor yet):
+│   ├── synthesis/              # Instrument contract (phase 0; the reactor uses only its TestResult/TestSpec types, in checks.py):
 │   │                           #   types · instrument (gated InstrumentSession) · registry · toy
 │   ├── simulator/              # Mock-only synthetic 2D data: ground_truth · pattern
 │   │                           #   · writer · collector
@@ -124,13 +130,17 @@ SWAXS_Autonomous_Platform_v1/
 ├── check_imports.py · conftest.py · pytest.ini
 ├── ai_knowledge/           # the assistant's knowledge: rules/ · reference/ · cases/ · evals/
 │                           #   · index/ (rebuilt, not in git); see ai_knowledge/README.md
-├── tests/ · tools/ · docs/ · logs/
+├── manuals/                # vendor docs, one folder per instrument (SAXSpoint700, Beamline_1-5_SPEC,
+│                           #   Dolomite_Mitos_P-Pump, Heater_controller); not yet in git
+├── tests/ · tools/ · logs/
+├── docs/                   # index of every doc: docs/README.md
 └── CLAUDE.md               # This file
 ```
 
 Ports, in pipeline order: hub 5100 · calibration 5101 · reduction 5102 ·
 average 5103 · background 5104 · quality 5105 · analysis 5106 · analyzer 5107 ·
-reactor 5108 · assistant 5109 · watchdog 5110.
+reactor 5108 · assistant 5109 · watchdog 5110. The hub lists the apps in
+`apps.yml` order, which puts watchdog before Guinier (assistant), so Guinier is last.
 
 The platform moved off the 5000–5009 block in September 2026: on macOS
 Monterey and later, AirPlay Receiver holds port 5000, so the hub could not
@@ -141,23 +151,23 @@ use" for the Windows equivalent (Hyper-V/WSL2 reserves ~100-port blocks).
 
 ## What Each App Imports from src/
 
-Every app also imports `src.events` (bus), `src.favicon` and, if it runs a
-monitor loop, `src.runstate`. Apps without their own folder browser import
+Every app also imports `src.favicon`, every app but calibration imports `src.events`
+(bus), and those that run a monitor loop or keep state import `src.runstate`. Apps without their own folder browser import
 `src.folder_browse`.
 
 | App | Imports |
 |---|---|
 | `calibration` | `src.preprocess` (calib, raw_convert, sftp_sync) |
 | `reduction` | `src.reduction.core` (Experiment, run_pipeline, find_new_raw_files), `src.reduction.csv_wait`, `src.backlog`, `src.operator_id`, `src.manifest` |
-| `average` | `src.plot_reduction` (read_folder, average_and_save, average_batch), `src.utils.read_dat_metadata`, `src.loop_naming`, `src.manifest`, `src.reactor.load_config` |
+| `average` | `src.plot_reduction` (read_folder, average_and_save, average_batch), `src.backlog`, `src.utils.read_dat_metadata`, `src.loop_naming`, `src.manifest`, `src.reactor.load_config` |
 | `background` | `src.background.core` (subtraction maths), `src.backlog`, `src.manifest`, `src.utils.read_dat_metadata`, `src.reactor.intake` (decide_intake), `src.loop_naming` |
 | `quality` | `src.quality` (grade_profile, score_metrics), `src.manifest`, `src.utils.read_dat_metadata` |
-| `analysis` | `src.analysis.core`, `src.analysis.io`, `src.analysis.atsas`, `src.manifest`, `src.utils.read_dat_metadata` |
-| `analyzer` | `src.analysis.nanoparticle`, `src.fitting` (incl. `fit_knowledge`), `src.optimizer` (campaign, methods, study, io, diagnostics, plots, intake_rules, guide, ai_design), `src.design_knowledge`, `src.ai.loop_advice`, `src.reactor` (load_config, intake, recipe), `src.simulator.ground_truth`, `src.plot_lock`, `src.operator_id`, `src.manifest` |
-| `reactor` | `src.reactor` (ReactorController, load_config, checks, config, recipe, intake), `src.loop_naming`, `src.manifest`; `src.beamline` only indirectly, via `src/reactor/controller.py`; no longer imports `src.notify` (moved to watchdog) |
+| `analysis` | `src.analysis.core`, `src.analysis.io`, `src.analysis.atsas`, `src.quality.core` (detector_of), `src.manifest`, `src.utils.read_dat_metadata` |
+| `analyzer` | `src.analysis.nanoparticle`, `src.analysis.fit_context`, `src.fitting` (incl. `fit_knowledge`), `src.optimizer` (campaign, methods, study, io, diagnostics, plots, intake_rules, guide, ai_design), `src.design_knowledge`, `src.ai.loop_advice`, `src.reactor` (load_config, intake, recipe), `src.simulator.ground_truth`, `src.plot_lock`, `src.operator_id`, `src.manifest` |
+| `reactor` | `src.reactor` (ReactorController, load_config, checks, config, recipe, intake), `src.loop_naming`, `src.manifest`; `src.beamline`, `src.reactor.instruments` and `src.reactor.heater` only indirectly, via `src/reactor/controller.py`; no longer imports `src.notify` (moved to watchdog) |
 | `assistant` | `src.ai.assistant`, `src.ai.hints` |
 | `watchdog` | `src.watchdog` (policy, settings, transport, messages, expectations, probes, diagnose), `src.loop_naming` |
-| `hub` | `src.proc_lifecycle`, `src.operator_id`, `src.manifest`, `yaml`, Flask, optional `flask_sock` |
+| `hub` | `src.proc_lifecycle`, `src.operator_id`, `src.manifest`, `src.term_banner`, `yaml`, Flask, optional `flask_sock` |
 
 ---
 
@@ -189,7 +199,9 @@ Apps read and write data from a user-selected project folder:
 ```
 <project_root>/
 ├── 2D/
-│   ├── SAXS/{*.raw, *.raw.pdi}     # raw detector images + PDI metadata
+│   ├── SAXS/{*.raw, *.raw.pdi}     # raw detector images + PDI metadata; with the SAXSpoint 700,
+│   │                               #   its NeXus files (*.h5, *.nxs), copied in by saxspoint_transfer.py
+│   │                               #   (the pipeline does not read NeXus yet)
 │   ├── WAXS/{*.raw, *.raw.pdi}
 │   └── *.csv                       # experiment-level CSV metadata (CSV mode)
 ├── poni/{*.poni, *.edf}            # pyFAI calibration + detector masks
@@ -318,7 +330,8 @@ under `# METADATA INFORMATION (YML FORMAT)` and nothing else.
 3. Create `myapp/knowledge.md` — the AI assistant indexes it (see any existing one)
 4. If the app needs new logic, add it to `src/`
 5. **Register it in `apps.yml`** — a new entry with a unique `id`, `port`, `entry`, and
-   optionally `knowledge`, `manifest_key`, `description`, `icon`, `color`.
+   optionally `knowledge`, `manifest_key`, `description`, `icon_id` + `accent` (the
+   sprite icon and accent token the hub renders), `icon` (emoji fallback), `color`.
    No `hub/app.py` change is needed; `POST /api/apps/reload` re-reads the registry live.
 6. Add the port to both launcher banners (`start_platform.sh`, `start_platform.bat`)
 
@@ -338,7 +351,7 @@ under `# METADATA INFORMATION (YML FORMAT)` and nothing else.
 | `scipy` | Curve fitting (analysis, nanoparticle sizing) |
 | `pyyaml` | `config.yml`, `apps.yml` parsing |
 | `psutil` | Hub process lifecycle (start/stop/reclaim ports) |
-| `paramiko` | SFTP data copy in the calibration app |
+| `paramiko` | SFTP data copy (calibration app; SAXSpoint files when `saxspoint.transfer.mode: sftp`) |
 | `requests` | SPEC/bServer HTTP driver |
 | `openpyxl` | .xlsx export from the analysis app |
 
@@ -396,6 +409,7 @@ Encoding failures drop the single event, not the connection.
 | [QUICKSTART.md](QUICKSTART.md) | Install and first run, all platforms |
 | [README.md](README.md) | What the platform does, app-by-app |
 | `docs/CHANGELOG.md` | Running summary of notable changes — start here to catch up |
+| `docs/README.md` | Index of every doc under `docs/` and each app's `knowledge.md`, one line each |
 | [SECURITY.md](SECURITY.md) | AI token handling |
 | [SYNC.md](SYNC.md) | Working across two laptops |
 | `docs/ARCHITECTURE.md` | System as built: hub, event bus (every event type), manifest storage and schema, `src/` map |
@@ -404,10 +418,13 @@ Encoding failures drop the single event, not the connection.
 | `docs/audits/OPEN_DEFECTS.md` | **The register of known open defects** (index of all audits: `docs/audits/README.md`) |
 | `docs/audits/REACTOR_AUDIT.md` | Deep audit of the reactor app + `src/reactor/` + `src/beamline/` (R1 to R28; complete, R12 open): hardware safety, unattended stability, campaign integrity, every control traced |
 | `docs/audits/ASSISTANT_AUDIT.md` | Audit of the assistant app + `src/ai/` (tools, secrets, run_python sandbox, P(r) fix) |
-| `docs/design/SYNTHESIS_PLATFORM_PLAN.md` | Plan for the modular Synthesis app: one instrument contract, simulated twins, chained workflows, gated Test → Setup → Run, generic telemetry, migration phases. Built so far (Oct 2026): the page layout and phase 0, the `src/synthesis/` contract (not used by the reactor yet) |
+| `docs/design/SYNTHESIS_PLATFORM_PLAN.md` | Plan for the modular Synthesis app: one instrument contract, simulated twins, chained workflows, gated Test → Setup → Run, generic telemetry, migration phases. Built so far (Oct 2026): the page layout and phase 0, the `src/synthesis/` contract (the reactor uses only its check types so far) |
 | `docs/CONTINUOUS_RUN_HARDENING_PLAN.md` | The defects that threaten a multi-day autonomous run: Done/Open status with evidence (N1 to N4, N7 done; N5, N16, O3 open), the fix and the test for each |
 | `docs/audits/PRE_BEAMTIME_READINESS.md` | Go/no-go checklist |
 | `docs/audits/BEAMLINE_SAFETY_AUDIT.md` | Every SPEC command the platform issues |
+| `docs/audits/SYNTHESIS_DEEP_AUDIT_2026_11.md` | Deep audit of the reactor after the instrument choice (RC1-RC6, RA1-RA10, RU1-RU12, RX1-RX7; all 35 fixed, RX7 and RU12 with a small remainder): phase held while a shot runs, cross-site refusal, recipe ids `[A-Za-z0-9_-]{1,64}` without role words |
+| `docs/SAXSPOINT_COMMANDS.md` | Every SAXSdrive command the SAXSpoint 700 driver sends (ping / start / stop only) and how its data reach the project; tools: `tools/saxspoint_ping.py`, `tools/saxspoint_trigger_test.py` |
+| `manuals/README.md` | Vendor manuals, one folder per instrument (not yet in git) |
 | `docs/REACTOR_SETUP.md`, `_HARDWARE_SETUP.md`, `_MAP.md` | Reactor software, rig, code map |
 | `tools/BEAMLINE_TESTING.md` | Bench-test the beamline before a run |
 | `docs/NOTIFICATIONS.md` | Autonomous Watch notifications — Slack setup, master switch, message categories |

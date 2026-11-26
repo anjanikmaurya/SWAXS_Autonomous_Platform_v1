@@ -6,9 +6,10 @@ App id, folder and log name: `analyzer`. Port 5107. Shown in the hub as
 ## 1. What the app is for
 
 The Autonomous Analyser is the measurement half of the closed synthesis loop.
-It watches the subtracted SAXS profiles and, as each new `.dat` appears, fits a
-polydisperse-sphere model to get radius, diameter, polydispersity (PDI), Guinier
-Rg, a relative Porod invariant, an ordered-phase label and a 0 to 1 confidence.
+It watches the subtracted SAXS profiles and, as each new `.dat` appears, fits it
+with the chosen fitting method (a polydisperse sphere, or the best structure from
+the model catalogue) to get radius, diameter, polydispersity (PDI), Guinier Rg, a
+relative Porod invariant, an ordered-phase label and a 0 to 1 confidence.
 During a campaign each fit is scored against the operator's target and an
 optimiser proposes the next synthesis recipe for the reactor.
 
@@ -62,8 +63,9 @@ spec; stops at the first confident hit), **Map the in-spec region** (every
 in-spec recipe; BAX), **Size vs PDI trade-off** (the best PDI across a diameter
 range; EHVI) and **Compare methods** (simulator only). The page has five tabs,
 **Setup**, **Fitting**, **Report**, **Knowledge** and **Guide**, the same for every
-goal, plus an **Activity log** docked at the bottom of the page, visible on every tab
-(as in the reactor app; it stays in place while the page above it scrolls). The project folder is pushed by the hub.
+goal, plus an **Activity log** docked at the bottom of the main column (as in
+the reactor app), visible on every tab while the page above it scrolls. The
+project folder is pushed by the hub.
 
 ### Setup tab
 
@@ -76,10 +78,10 @@ Numbered steps, top to bottom:
    **Min / Max diameter (nm)** for the trade-off; **Max PDI (σ/R̄, from the SAXS
    fit)**, which is the spread of the fitted Schulz distribution, not the DLS
    polydispersity index; **Max experiments**; **Expected shape** (**sphere
-   only**, the default; sphere (core-shell counts); any shape); **Min fit confidence** (default
-   0.5). **Search range** shows the bounds read-only from `reactor/config.yml`
+   only**, the default; sphere (core-shell counts); any shape (equivalent
+   size)). **Search range** shows the bounds read-only from `reactor/config.yml`
    (with the live pump limits) and the hard safety caps; change them in the
-   Reactor app.
+   Reactor app. **More options**: Min fit confidence, Wait for more batches.
 3. **Knowledge base**: pick one by name, e.g. "Pd nanoparticles" (a base that
    matches `chemistry.yml` is preselected on first load; None is allowed). Two
    summary lines say what it gives: **Fitter** (Guinier's sources, notes and
@@ -108,25 +110,29 @@ Numbered steps, top to bottom:
    **More options: your own recipes**: up to 5 exact recipes (**Add recipe**),
    made first.
 
-Case-by-case settings sit under **More options** in their step (open by default; click the line to close it): Min fit
-confidence (Target & limits, default 0.5), **Wait for more batches** (Target &
-limits, default 0 = no fixed wait, 0 to 60 min), optimiser tuning and AI settings
-(Design loop), your own recipes (Starting recipes).
+Case-by-case settings sit under **More options** in their step (open by
+default; click the line to close it): **Min fit confidence** (Target & limits,
+default 0.5), **Wait for more batches** (Target & limits, default 0 = no fixed
+wait, 0 to 60 min), optimiser tuning and AI settings (Design loop), your own
+recipes (Starting recipes).
 
 The **Ready to start?** card on the right checks the folders, the search range,
 the fitting method, the cold start and the expected shape. Press **Start
 campaign** (for Compare methods: **Run comparison**). Goal, spec, methods and
-starting recipes are locked while a campaign runs. The fitter belongs to the campaign: the
-server refuses a change while one runs, and a restart or Continue fits with the
-fitter the campaign started with (if it is not available here, a resumed
-campaign comes back paused and Continue is refused, with the reason). If the latest run was
-interrupted, **Continue RunN** appears beside Start. **Live progress** shows Best
-diameter, Δ to target, Best PDI, Runs and a diameter-per-run chart.
+starting recipes are locked while a campaign runs. The fitter belongs to the
+campaign: the server refuses a change while one runs, and a restart or Continue
+fits with the fitter the campaign started with (if it is not available here, a
+resumed campaign comes back paused and Continue is refused, with the reason). If
+the latest run was interrupted, a **Continue RunN: X of Y used** button appears
+beside Start. **Live progress** shows Best diameter, Δ to target, Best PDI, Runs
+and a diameter-per-run chart.
 
 **Safety**: your own recipes must have all five settings, be finite, lie inside
 the search bounds (box, composition sum, each pump's flow window) and under the
 reactor's hard caps (`T_max`, `F_tot_max`); otherwise Start and Preview refuse
-with the reason, and nothing is cleared or started.
+with the reason, and nothing is cleared or started. The server also checks the
+target itself: target size, tolerance and PDI cap must be numbers above 0, and
+Max experiments a whole number from 1 to 500; a refused Start changes nothing.
 
 ### When the model learns from a recipe
 
@@ -147,7 +153,8 @@ away:
 **Several batch profiles per recipe** (only if the average app's Frames per
 average N is smaller than the reactor's frames): set **Wait for more batches**
 (Target & limits, More options) above 0. Then the model learns once the reactor
-has written `<recipe_id>.done.json` and no new batch has come for that long, from
+has written `<recipe_id>.done.json` (in its feedback folder, `folders.feedback`
+in `reactor/config.yml`, default `reactor/feedback`) and no new batch has come for that long, from
 the highest-confidence batch (the latest on a tie); without a done marker after
 20 min (`SWAXS_BATCH_MAX_WAIT_S`).
 
@@ -436,8 +443,11 @@ falls back to √(5/3)·Rg (`distribution = "guinier_only"`, `size.source =
 "guinier"`, no PDI), with a low confidence by construction.
 
 **Units**: sizes are in the units of 1/q, nm for the platform default q in nm⁻¹.
-If the `.dat` header marks q in Å⁻¹ (`q_A-1`, `a^-1` or `å`), q is multiplied by
-10 before fitting.
+The q unit is read from the `.dat` column label (`# Columns: q_A-1 ...` or
+`# q_nm-1  I  sigma`; `q_unit_from_header` in `src/utils/read_dat_metadata.py`),
+and only if no column label names a unit, from the rest of the header. Å⁻¹ is
+multiplied by 10 before fitting. A path or sample name containing "å" no longer
+changes the unit.
 
 ### Parameter space (`src/optimizer/space.py`)
 
@@ -557,8 +567,14 @@ the budget without a hit is `exhausted`.
   fits with confidence at least `confidence_min`.
 - A running campaign is **not** auto-resumed after a restart (it drives the
   reactor); a banner says so. Use **Continue RunN** to rebuild it from the
-  durable fit records, which also re-issues conditions still waiting in
-  `Conditions/`. `SWAXS_RESUME=1` opts in to automatic resume.
+  durable records, which also re-issues conditions still waiting in
+  `Conditions/`. Continue replays what the loop actually learned for each recipe
+  (the ledger, `told`, in `Results/campaign_<id>.json`: the value told, a late
+  result, your accept), not a later AI refit in the Fit file; campaigns from
+  before the ledger fall back to the Fit records. Recipes are read from the
+  reactor's feedback folder (`folders.feedback`). A late result for an expired
+  condition still counts after a restart. `SWAXS_RESUME=1` opts in to automatic
+  resume.
 - **Start** sets aside leftover condition files into `Conditions/done/` with a
   "NOT RUN" note (nothing is deleted). **Abort** does the same for its own
   queued conditions, saves the results, and clears the run so the next Start is
@@ -580,8 +596,9 @@ the budget without a hit is `exhausted`.
 - **Campaign end**: `Results/campaign_<id>/` with `campaign.json` (target,
   outcome, full history), `history.csv` (one row per evaluation),
   `convergence.png`, `trajectory.png`, `slice.png`.
-- **Manifest entry per fit**: `analysis_type = "nanoparticle"`, `params` `{model:
-  "polydisperse_sphere", distribution, ...}`, `results` = the table row,
+- **Manifest entry per fit**: `analysis_type = "nanoparticle"`, `params` `{model
+  (the fitted model's name, e.g. `polydisperse_sphere`, `core_shell_sphere`),
+  distribution, model_params, model_errors, campaign target}`, `results` = the table row,
   `quality_score` = confidence, `provenance` `{recipe_id, run_tag, q_unit, source}`
   where `source` is `simulated` or `measured`.
 - **Bus event `fit.complete`** (live fits only, not backfill): `recipe_id`,
@@ -606,7 +623,7 @@ campaign per design-loop method (fit accuracy, no stall, gets near the target);
 | Log warns "Good/ exists but holds no profiles" | The Quality Gate is not running. Start it, or set gate mode `off`. |
 | Rejected profiles are being fitted | No `Good/` data yet, or gate mode `off`. Run the Quality Gate. |
 | Campaign proposes one recipe then waits | The reactor has not run it yet, or the profile name does not carry the `recipe_id`. After 1 h it is recorded as failed and the loop moves on. Log warns about orphan profiles whose `recipe_id` is not pending. |
-| Sizes 10× off | q unit not recognised. The header must say `q_A-1` for Å⁻¹; otherwise nm⁻¹ is assumed. |
+| Sizes 10× off | q unit not recognised. The column label must say `q_A-1` (or another Å⁻¹ spelling) for Å⁻¹; a header that names no unit is read as nm⁻¹. |
 | Low confidence everywhere | Too few points, no valid Guinier region, fit at a bound, or the sample is not sphere-like. Check the Guinier view and residuals. |
 | "older profile(s) skipped" in the Log | Historical files with no fit record were not refitted, to keep the live loop fast. Use **Continue RunN** or **Analyse existing profiles**. |
 | Campaign stopped after a restart | Intended: press **Continue RunN** (or Start a new one). |

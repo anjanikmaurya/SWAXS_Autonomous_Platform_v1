@@ -249,7 +249,7 @@ this file is the running summary. Dates are when the work landed on `main`.
   default before loading the settings.
 
 - The AI level's box in Setup step 3 now sets the **Claude model** (default from
-  your settings, or Sonnet / Opus / Haiku 5.5, Fable 5.1) and **Thinking** (off,
+  your settings, or Sonnet 4.6, Sonnet 5, Opus 4.8, Opus 5, Haiku 4.5; `src/ai/models.py`) and **Thinking** (off,
   standard, deep). Both are recorded with every decision and shown in Report.
 - **Test AI connection** (and `python tools/ai_check.py --all`) makes one tiny
   real call and says Connected with the model and time, or the error type; a

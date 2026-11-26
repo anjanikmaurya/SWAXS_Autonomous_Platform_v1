@@ -1,6 +1,18 @@
 # Autonomous Synthesis: modular instrument platform (plan)
 
-Status (checked 2026-10-14): **plan; page layout and phase 0 built.**
+Status (November 2026): **page layout and phase 0 built; phase 1 partly
+started by other routes; phases 2 to 6 not started.** Checked 2026-11-25:
+`src/synthesis/` is unchanged (no instrument registered, no `workflow.py`), but
+its `TestResult`/`TestSpec` types are now used by the reactor's read-only
+checklist (`src/reactor/checks.py`, Instruments tab, "Run all checks"). The
+reactor also gained an X-ray instrument and heater choice
+(`src/reactor/instruments.py`, `src/reactor/heater.py`, SAXSpoint 700 via
+`src/beamline/saxspoint.py`) and was split into `sequence.py`, `supervisor.py`
+and `collection.py` (October 2026). None of this goes through the `Instrument`
+contract: `ReactorController` still drives the hardware directly, so phase 1
+(port the rig and beamline into modules) is not done.
+
+Earlier status (checked 2026-10-14): **plan; page layout and phase 0 built.**
 
 - **Built, page layout (section 8, simplified form):** the reactor page has a
   left column with the synthesis route (Flow reactor; robot and well plate are
@@ -12,8 +24,9 @@ Status (checked 2026-10-14): **plan; page layout and phase 0 built.**
 - **Built, phase 0:** the contract in `src/synthesis/` (`types.py`,
   `instrument.py` with the gated `InstrumentSession`, `registry.py`, and a
   simulated `ToyMixer` in `toy.py`), tested by `tests/test_synthesis_contract.py`.
-  Nothing uses it yet: the reactor app and its hardware code are unchanged, and
-  no instrument is registered.
+  No instrument is registered. Since October 2026 the reactor's checklist
+  (`src/reactor/checks.py`) uses its `TestResult`/`TestSpec` types; nothing else
+  in the reactor uses it.
 - Phases 1 to 6 are NEVER BUILT (including `src/synthesis/workflow.py` and the instrument modules).
   Robot and well plate routes are deliberately left for later.
 
@@ -308,6 +321,7 @@ chip) is a self contained module plus its twin, with no platform changes.
   server lives.
 * **Behaviour drift during the port**: mitigated by the golden sequence test
   and by keeping `ReactorController` until phase 6.
-* **Audit findings**: `docs/audits/REACTOR_AUDIT.md` (R1 to R25) and
+* **Audit findings**: `docs/audits/REACTOR_AUDIT.md` (R1 to R28),
+  `docs/audits/SYNTHESIS_DEEP_AUDIT_2026_11.md` and
   `docs/CONTINUOUS_RUN_HARDENING_PLAN.md` are carried into the module tests so
   no fixed defect returns.

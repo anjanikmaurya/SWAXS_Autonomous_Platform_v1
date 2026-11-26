@@ -1,5 +1,14 @@
 # Guinier (AI assistant app) — Functional Specification
 
+Status (November 2026): **built; a few items open (§5a).** Checked against the
+code on 2026-11-25: all five phases are in `src/ai/` (18 tools in
+`src/ai/assistant.py`, the `run_python` sandbox in `src/ai/code_exec.py`, the
+layered memory in `src/ai/memory.py`). Still open: only `overlay_curves` is
+interactive (Plotly); the other plot tools return PNGs. The `file:line`
+references below date from summer 2026 and are not maintained (the file has
+grown to about 3900 lines); search by function name instead. Defects found
+since are in `docs/audits/ASSISTANT_AUDIT.md` and the register.
+
 Derived from a 24-question requirements interview (2026-06-18). This captures the
 intended full functionality, the design decisions, conflicts to resolve, and a
 build roadmap mapped against what already exists.
@@ -126,8 +135,8 @@ the code + ask before running. This satisfies both answers.
 
 ## 5. Build phases
 
-All five phases shipped. 18 tools are live, defined in
-`src/ai/assistant.py:66-570`. Open items are collected in §5a.
+All five phases shipped. 18 tools are live, defined in the tool list of
+`src/ai/assistant.py` (originally lines 66-570). Open items are collected in §5a.
 
 **Phase 1 — Analysis depth (high value, low risk)** — ✅ COMPLETE
 - ✅ `fit_model` tool: runs a recommended sasmodels fit, returns params +
@@ -222,8 +231,9 @@ Carried out of the phase list above because they are not done.
 - **The interactive path has never been checked in a browser.** The fallback to
   PNG is unconditional on error, so a broken Plotly render degrades silently
   rather than failing loudly — which is why this has not surfaced as a bug.
-- `ai_knowledge/rules/sops.json` does not exist on disk, so the "always loaded"
-  group layer is currently a no-op for a fresh checkout.
+- ~~`ai_knowledge/rules/sops.json` does not exist on disk~~ Closed: the file is
+  in git since October 2026 (see Phase 3, item 6), so the group layer is loaded
+  on a fresh checkout too.
 - Vector **retrieval/ingestion** needs `chromadb` + `sentence-transformers` in
   the platform venv (`requirements-ai.txt`; sentence-transformers pulls torch,
   ~2 GB). Without them, listing and removing still work; add and retrieve

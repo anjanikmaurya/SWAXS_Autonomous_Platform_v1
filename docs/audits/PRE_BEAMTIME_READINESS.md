@@ -12,13 +12,22 @@ zero failures.
 
 ---
 
-## 1. Beamline link (bench tests, reactor app stopped)
+## 1. Instrument link (bench tests, reactor app stopped)
+
+Beamline 1-5 (the `tools/beamline_*_test.py` tools):
 
 - [ ] Counter reads live (CTEMP / bstop / I₀ with the `ct 0.1` refresh): `beamline_read_test.py`
 - [ ] If using EPICS reads: the PVs answer and move: `beamline_epics_test.py`
 - [ ] Temperature set and readback (`csettemp`): `beamline_temp_test.py`
 - [ ] Shutter opens and closes (`sopen` / `sclose`): `beamline_shutter_test.py`
 - [ ] One 2D collection end to end (flat macro, `commands` mode): `beamline_collect_test.py --fire`
+
+SAXSpoint 700 instead (operator present; order in
+[../SAXSPOINT_COMMANDS.md](../SAXSPOINT_COMMANDS.md)):
+
+- [ ] `tools/saxspoint_ping.py` answers `pong` (the operator's Automatic Experiment is running)
+- [ ] `tools/saxspoint_trigger_test.py --mode local|sftp`: one measurement, its file copied into `2D/SAXS`
+- [ ] Heater chosen: a separate controller (simulated only until its driver exists) or None; the SAXSpoint cannot heat the reactor
 
 ## 2. `reactor/config.yml`
 
@@ -53,6 +62,10 @@ zero failures.
    overrides the file (see [../PUMP_FLOW_CALIBRATION.md](../PUMP_FLOW_CALIBRATION.md)).
 8. **`run.resume_auto_run: false`** (shipped). After any restart, switch **Run
    autonomously** on by hand. An E-stop also switches it off.
+9. **`instrument:`** `measure` / `heater` are the startup choice (shipped
+   `beamline` / `instrument`); a choice saved for the project wins, so check
+   Instruments, step 1. For the SAXSpoint also `saxspoint:` (`host`, `port`,
+   `expected_measure_s`, `transfer.mode`, `transfer.source_dir`).
 
 ## 3. Data path (where a run silently goes nowhere)
 
@@ -73,30 +86,40 @@ zero failures.
 
 ## 4. Before you press "Run autonomously"
 
-1. Autonomous Synthesis top-bar toggle = **Hardware** (covers pumps and beamline).
-   It resets to the startup default (`SWAXS_REACTOR_BACKEND`, default `mock`) when
-   the app restarts, so check it again after any restart.
-2. **Instruments → Run all checks** (read only) and fix any failed line.
-3. **Arming mode matches the rig.** The shipped default waits for the reactor to
-   reach temperature, which needs a live thermocouple; the app warns at the start of
-   arming if the reading is not trustworthy. Check **Autonomous setup → 2 · Timing**.
-4. Only one SPEC client: no bench tool running alongside the app.
-5. One **Collect now** from the app (Instruments, step 3), and the new `.raw`
-   appears under `data_dir/2D/SAXS` and is reduced (via `X:\`).
-6. Reduction, averaging and subtraction monitors started; the analyser campaign
+The Instruments tab, step by step: [../AUTONOMOUS_RUN_STEPS.md](../AUTONOMOUS_RUN_STEPS.md) §3.
+
+1. **Instruments → 1 · Setup**: mode **Hardware** (pumps, instrument and heater
+   together), and the X-ray instrument and heater you mean. The mode resets to the
+   startup default (`SWAXS_REACTOR_BACKEND`, default `mock`) when the app
+   restarts; the instrument and heater do not. Check both after any restart.
+2. **2 · Pumps** tared and limits applied.
+3. **3 · X-ray instrument**: one **Collect now**, and the new `.raw` appears under
+   `data_dir/2D/SAXS` and is reduced (via `X:\`). SAXSpoint: **Ping** answers and
+   one **Test trigger** brings its file into `2D/SAXS`.
+4. **4 · Heater and temperature**: the badge says live. Separate controller:
+   **Test the heater** passed. **Arming mode matches the heater**: the shipped
+   default waits for the reactor to reach temperature, which needs a live reading;
+   heater None needs **after a fixed wait** (**Autonomous setup → 2 · Timing**).
+5. **5 · Readiness checks**: **Run all checks** in Hardware, every line ✓, and the
+   Autonomous setup summary says "ready ✓".
+6. Only one SPEC client: no bench tool running alongside the app.
+7. Reduction, averaging and subtraction monitors started; the analyser campaign
    started with the target diameter, tolerance and bounds that match the chemistry.
-7. Slack notifications from Autonomous Watch tested
+8. Slack notifications from Autonomous Watch tested
    ([../NOTIFICATIONS.md](../NOTIFICATIONS.md)).
-8. Watch the first full cycle end to end before leaving.
+9. Watch the first full cycle end to end before leaving.
 
 ## 5. End of the run
 
 - Stop the Autonomous Synthesis app from the hub: it idles the pumps, closes the
-  shutter and releases SPEC remote control for beamline staff.
+  shutter, releases SPEC remote control for beamline staff and cools a separate
+  heater. With the SAXSpoint, press **Send stop** (Instruments, step 3) to end the
+  operator's experiment, or let the operator stop it.
 - Between conditions the reactor ramps to the next condition's temperature during
   the flush (backgrounds are measured at their sample's temperature). When no
-  condition follows, it is set to `temperature.cooldown_c` (25 °C). An E-stop leaves the temperature as it is, so
-  after an E-stop cool it by hand (`csettemp <ambient>`).
+  condition follows, it is set to `temperature.cooldown_c` (25 °C). An E-stop
+  leaves the heater at its setpoint, so after an E-stop cool it by hand (SPEC:
+  `csettemp <ambient>`).
 
 ---
 
@@ -113,6 +136,10 @@ zero failures.
 | The Simulation / Hardware toggle switches pumps and beamline together | `test_backend_switch_covers_pumps_and_beamline` |
 | 2D collection can be disabled (`spec.enabled`) | `test_spec_can_be_disabled` |
 | The flat macro is streamed as plain SPEC commands, no file written | `test_commands_mode_streams_lines_no_file` |
+| A run or flush is held while its shot is still being taken | `test_reagents_wait_for_the_background_shot_to_finish` |
+| SAXSpoint: only `ping`, `start`, `stop` can be sent; closing never sends `stop` | `test_only_the_allow_list_can_be_sent`, `test_close_never_sends_stop` |
+| A SAXSdrive failure pauses the loop before any synthesis | `test_a_saxsdrive_failure_pauses_the_loop_before_any_synthesis` |
+| A separate heater must pass its test; Hardware refuses it without a driver | `test_separate_heater_must_pass_its_test_before_start`, `test_hardware_with_a_separate_heater_is_refused_until_its_driver_exists` |
 
 Also: E-stop idles every pump with a separate guard each, so one failure cannot
 block the rest; a lost or hung pump is detected; pumps are matched by exact serial
@@ -121,4 +148,5 @@ flow but delivering almost nothing is a flow fault. Apart from taking and releas
 control, the platform sends SPEC only `csettemp`, `ct`, `sopen` / `sclose` and the
 collection macro, and no pipeline app
 talks to the bServer. Every command is listed in
-[BEAMLINE_SAFETY_AUDIT.md](BEAMLINE_SAFETY_AUDIT.md).
+[BEAMLINE_SAFETY_AUDIT.md](BEAMLINE_SAFETY_AUDIT.md) (SPEC) and
+[../SAXSPOINT_COMMANDS.md](../SAXSPOINT_COMMANDS.md) (SAXSpoint).

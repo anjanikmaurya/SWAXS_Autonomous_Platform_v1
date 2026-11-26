@@ -1007,7 +1007,7 @@ def set_project():
 
 @app.route("/api/checks", methods=["GET"])
 def api_checks():
-    """The Hardware test checklist (read only; see src/reactor/checks.py)."""
+    """The readiness checklist (Instruments, step 5; read only; see src/reactor/checks.py)."""
     return jsonify({"checks": [{"id": c.id, "title": c.title} for c in _checks.CHECKS]})
 
 

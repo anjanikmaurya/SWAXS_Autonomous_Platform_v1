@@ -1,5 +1,5 @@
 """
-src/reactor/checks.py — the "Run all checks" list on the Instruments tab (was Hardware test).
+src/reactor/checks.py — the "Run all checks" list (Instruments tab, step 5 Readiness checks).
 
 READ ONLY. Every check looks at the latest readings the control loop already
 holds (``ReactorController.status()``) and the config; nothing here sends a
@@ -86,7 +86,7 @@ def _pressure(status: dict, cfg: dict) -> TestResult:
         parts = over + [f"{n} no reading" for n in unread]
         return TestResult(False, value=", ".join(parts), expected="below each ceiling",
                           hint="High pressure: look for a blockage downstream (capillary, mixer). "
-                               "No reading: tare the pressure sensor (step 1) or check the supply line.")
+                               "No reading: tare the pressure sensor (step 2, Pumps) or check the supply line.")
     peak = max(((n, p.get("pressure", 0.0)) for n, p in (status.get("pumps") or {}).items()),
                key=lambda t: t[1], default=("", 0.0))
     return TestResult(True, value=f"max {peak[1]:.0f} mbar ({peak[0]})" if peak[0] else "ok",

@@ -1,14 +1,18 @@
 # Autonomous Synthesis (reactor app): software setup
 
 **What this is for.** Installing, configuring and first-running the Autonomous
-Synthesis app (port **5108**), which drives the five-pump flow reactor and the SPEC
-beamline (temperature, shutter, 2D collection). Related docs:
+Synthesis app (port **5108**), which drives the five-pump flow reactor, the heater
+and one X-ray instrument: the SPEC beamline 1-5 (temperature, shutter, 2D
+collection) or the lab SAXSpoint 700 (trigger only). Related docs:
 
 - the physical rig (pumps, temperature, beamline wiring):
   [REACTOR_HARDWARE_SETUP.md](REACTOR_HARDWARE_SETUP.md)
 - pump flow calibration: [PUMP_FLOW_CALIBRATION.md](PUMP_FLOW_CALIBRATION.md)
 - bench tests for the beamline link: [tools/BEAMLINE_TESTING.md](../tools/BEAMLINE_TESTING.md)
-- running a campaign: [AUTONOMOUS_RUN_STEPS.md](AUTONOMOUS_RUN_STEPS.md)
+- the SAXSpoint 700 (commands, data copy, bring-up):
+  [SAXSPOINT_COMMANDS.md](SAXSPOINT_COMMANDS.md)
+- running a campaign, including the Instruments tab step by step:
+  [AUTONOMOUS_RUN_STEPS.md](AUTONOMOUS_RUN_STEPS.md)
 - where things are in the code: [REACTOR_MAP.md](REACTOR_MAP.md)
 
 ---
@@ -26,16 +30,22 @@ pip install -r requirements-hardware.txt   # pyserial (pumps) + pyepics (EPICS r
 ```
 
 Real hardware also needs USB access to the Mitos pumps and network access to the
-SPEC bServer (default `http://127.0.0.1:18085/SIS/`).
+X-ray instrument: the SPEC bServer (default `http://127.0.0.1:18085/SIS/`) or the
+SAXSpoint PC's SAXSdrive Command Interface (default `192.168.100.1:12345`; this PC
+needs a fixed IP in `192.168.100.x`, see
+[manuals/SAXSpoint700/README.md](../manuals/SAXSpoint700/README.md)). SFTP from the
+SAXSpoint PC uses `paramiko`, already in `requirements-core.txt`.
 
 ## 2. Simulation and Hardware
 
-The app talks to two layers, **pumps** and **beamline**, and one toggle in its top
-bar covers both:
+The app talks to the **pumps**, the **X-ray instrument** and the **heater**, and one
+toggle in its top bar (also on Instruments, step 1) covers all of them:
 
-- **Simulation** (backend `mock`): simulated pumps, temperature and synthetic 2D
-  frames ([SIMULATED_2D_DATA.md](SIMULATED_2D_DATA.md)). The default.
-- **Hardware** (backend `real`): the real pumps and SPEC.
+- **Simulation** (backend `mock`): simulated pumps and temperature, and a simulated
+  instrument (synthetic 2D frames for the beamline,
+  [SIMULATED_2D_DATA.md](SIMULATED_2D_DATA.md); a simulated SAXSdrive for the
+  SAXSpoint). The default.
+- **Hardware** (backend `real`): the real pumps, instrument and heater.
 
 The toggle is locked while a run is in progress **and while autonomous mode is on**
 (a campaign must not switch data source between two conditions). The startup
@@ -49,19 +59,25 @@ Switching the toggle resets the instrument and heater checks: run them again.
 **When to use which.** Simulation for learning the app, rehearsing a campaign and
 testing settings (nothing moves, no X-rays). Hardware only with the rig connected,
 the Dolomite GUI closed and the beamline staff (or the SAXSpoint operator) informed:
-switch with the toggle while idle, autonomous off, then **Run all checks**, the
-instrument's checks (SPEC test shot, or SAXSpoint Ping) and the heater test before
-the first Start. A separate heater cannot go to Hardware until its driver exists.
+switch while idle with autonomous off (the app asks first), then work through the
+Instruments tab, steps 1 to 5
+([AUTONOMOUS_RUN_STEPS.md](AUTONOMOUS_RUN_STEPS.md) §3). In Hardware, **Start**,
+**Run autonomously**, **Collect now** and **Test trigger** each ask first.
 
 Switching the toggle does **not** re-read `reactor/config.yml`. After editing that
 file, restart the app.
 
-**X-ray instrument and heater** (Nov 2026) are two more choices, on the
-**Instruments** tab, with startup defaults in `instrument:` (`measure: beamline`,
-`heater: instrument`, i.e. as before): Beamline 1-5 or the lab SAXSpoint 700
-(trigger only, see [SAXSPOINT_COMMANDS.md](SAXSPOINT_COMMANDS.md)), and the
-heater through SPEC, a separate controller (simulated until its driver exists) or
-none. The Simulation | Hardware toggle applies to whichever is chosen.
+**X-ray instrument and heater** are two more choices, on **Instruments → 1 ·
+Setup**, changed only when idle, with an empty queue and autonomous mode off:
+
+| Choice | Options (config value) | Notes |
+|---|---|---|
+| X-ray instrument (`instrument.measure`) | **Beamline 1-5** (`beamline`, default), **SAXSpoint 700** (`saxspoint`) | SAXSpoint is trigger only: [SAXSPOINT_COMMANDS.md](SAXSPOINT_COMMANDS.md) |
+| Heater (`instrument.heater`) | **Through the beamline (SPEC)** (`instrument`, default), **Separate controller** (`separate`), **None** (`none`) | SPEC only with the beamline. A separate heater is simulated only: Hardware refuses it until its driver exists (`manuals/Heater_controller/`). None refuses recipes above `heater.room_max_c` and needs timed arming. |
+
+The defaults behave exactly as before the choice existed. The choice is saved per
+project (`.swaxs_state/`) and survives a restart; a change cools the old heater
+first and clears the checks.
 
 ## 3. Configure `reactor/config.yml`
 
@@ -114,6 +130,21 @@ check:
   - `background_when`: `"before"` (shipped: blank on the clean capillary before each
     synthesis) or `"after"`
   - `mock_data_dir` and `simulator.*`: Simulation only
+- **`instrument`**: the startup choice, `measure` (`beamline` | `saxspoint`) and
+  `heater` (`instrument` | `separate` | `none`). A choice saved for the project
+  wins.
+- **`heater`** (the separate controller): `driver` (empty: no real driver yet),
+  `room_max_c` (40 °C: with heater None, recipes above it are refused), optional
+  `max_setpoint_c` (default `safety.T_max`; a setpoint above it is refused, never
+  clamped) and `sim_ramp_c_per_s`.
+- **`saxspoint`**: `host` / `port` (`192.168.100.1` / `12345`), `connect_timeout_s`,
+  `expected_measure_s` (300 s, how long the operator's sequences take) and
+  `measure_margin_s` (120 s; our timeout is their sum), `sim_measure_s` (20 s,
+  Simulation), and `transfer:` (`mode` `local` | `sftp`, `source_dir`, `settle_s`,
+  `arrive_timeout_s`, and for SFTP `host`, `port`, `username`, `key_path`). The
+  same fields are on **Autonomous setup → 3 · Data collection** when the SAXSpoint
+  is chosen; values saved there last until the app restarts (the SFTP password is
+  never saved), so put permanent values here.
 - **`run`**: `default_duration`, `resume_auto_run: false` (Run autonomously is not
   switched back on after a restart), `clear_queue_on_restart: false` (the queue in
   the conditions folder is kept across restarts, so the reactor and the analyser can
@@ -143,19 +174,22 @@ SWAXS_REACTOR_BACKEND=real python reactor/app.py   # start on Hardware
 
 1. The app opens at http://localhost:5108 and the top-bar toggle shows the mode you
    expect.
-2. **Instruments** tab → **Run all checks**. It only reads (pumps connected and
-   answering, pressure, temperature live, I₀/bstop arriving) and gives a fix hint for
-   each failure.
+2. **Instruments** tab, steps 1 to 5 in order (Setup, Pumps, X-ray instrument,
+   Heater and temperature, Readiness checks); each card shows ✓ when done. The
+   procedure is in [AUTONOMOUS_RUN_STEPS.md](AUTONOMOUS_RUN_STEPS.md) §3.
 3. **In Simulation:** queue a recipe (**Autonomous setup**, step 4, **Add to
    queue**) and press **Start** in the left column. With `background_when:
    "before"` the sequence is flush → background shot → arm → synthesis → sample
    shot → flush. The first thing you see is a full flush (20 min at the shipped
    duration), not arming: the app has not hung. Shorten **Flush duration** for a
    quick test.
-4. **On the rig:** bench-test the beamline first with the app stopped
-   ([tools/BEAMLINE_TESTING.md](../tools/BEAMLINE_TESTING.md)), then press **Collect
-   now** once from the app (Instruments, step 3).
-5. The reduction app sees the new `.raw` under `<project>/2D/SAXS`.
+4. **On the rig:** bench-test the instrument first: the beamline with the app
+   stopped ([tools/BEAMLINE_TESTING.md](../tools/BEAMLINE_TESTING.md)), or the
+   SAXSpoint with `tools/saxspoint_ping.py` and `tools/saxspoint_trigger_test.py`
+   ([SAXSPOINT_COMMANDS.md](SAXSPOINT_COMMANDS.md)). Then take one test shot from
+   the app (Instruments, step 3: **Collect now**, or **Test trigger**).
+5. The new file is under `<project>/2D/SAXS`. Beamline `.raw` frames are reduced;
+   SAXSpoint NeXus files are copied there but the pipeline does not read them yet.
 
 ## 6. Safety notes (Hardware)
 
@@ -180,5 +214,12 @@ SWAXS_REACTOR_BACKEND=real python reactor/app.py   # start on Hardware
   app idles the pumps, closes the shutter and releases SPEC control.
 - Run **one SPEC client at a time**: do not run the bench tools against the real
   beamline while the app is on Hardware.
-- Every SPEC command the platform sends:
-  [audits/BEAMLINE_SAFETY_AUDIT.md](audits/BEAMLINE_SAFETY_AUDIT.md).
+- **SAXSpoint:** the platform sends only `ping`, `start` and (when you press **Send
+  stop**) `stop`; it never sends `stop` by itself. A failed, canceled or missing
+  measurement pauses autonomous mode (`reactor.safety`) until the operator restarts
+  the Automatic Experiment and **Ping** answers again.
+- Shutting the app down also cools a separate heater to `temperature.cooldown_c`;
+  the SPEC heater is left to the beamline.
+- Every command sent to an instrument:
+  [audits/BEAMLINE_SAFETY_AUDIT.md](audits/BEAMLINE_SAFETY_AUDIT.md) (SPEC) and
+  [SAXSPOINT_COMMANDS.md](SAXSPOINT_COMMANDS.md) (SAXSpoint).

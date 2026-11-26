@@ -8,6 +8,10 @@ is what the app will do. All five are **safe by default**: reads send
 nothing, temperature / shutter / collection are confirmation-gated, and
 collection is dry-run unless you pass `--fire`.
 
+For the lab **SAXSpoint 700** instead of the beamline, the bench tools are
+`tools/saxspoint_ping.py` and `tools/saxspoint_trigger_test.py`; see
+[docs/SAXSPOINT_COMMANDS.md](../docs/SAXSPOINT_COMMANDS.md) (bring-up order).
+
 The five tools (in `tools\`):
 - `beamline_read_test.py` — read-only temperature / bstop / I₀ from SPEC counters
 - `beamline_epics_test.py` — read-only temperature / i0 / bstop from EPICS (caget);
@@ -263,11 +267,12 @@ SPEC creates the files.)
 Set the confirmed values in `reactor\config.yml` → `spec:` (`read_source` and
 either `epics_pvs` or the counter names, `macro_file` (the **flat** one for
 `commands` mode), `data_dir`, exposure/frames). Then start the Autonomous Synthesis
-app on **Hardware**, press **Run all checks** on the **Instruments** tab, and use
-**Collect now** (Instruments, step 3) to repeat step 5 from the app. Exposure,
-frames and the save folder are on **Autonomous setup → 3 · Data collection**. After
-that you are ready to run the full loop
-([docs/AUTONOMOUS_RUN_STEPS.md](../docs/AUTONOMOUS_RUN_STEPS.md)).
+app on **Hardware** and work through the **Instruments** tab, steps 1 to 5
+([docs/AUTONOMOUS_RUN_STEPS.md](../docs/AUTONOMOUS_RUN_STEPS.md) §3): step 1 with
+**Beamline 1-5** and the heater **Through the beamline (SPEC)**, then step 3
+**Collect now** to repeat step 5 of this runbook from the app, and step 5 **Run all
+checks** last. Exposure, frames and the save folder are on **Autonomous setup → 3 ·
+Data collection**. After that you are ready to run the full loop.
 
 ## Safety recap
 - Reads never send commands (both the SPEC and the EPICS read tools).

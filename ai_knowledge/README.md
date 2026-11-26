@@ -13,7 +13,7 @@ is listed in [`sources.yml`](sources.yml) (a test checks that the two agree).
 | `reference/` | Documents **searched by meaning** for each question: `literature/`, `user_papers/`, `beamline/` | yes (literature, beamline) |
 | `cases/` | Expert-judged worked examples (the knowledge pack; to be filled) | yes |
 | `evals/` | Exam questions with marking points, to score the assistant (to be filled) | yes |
-| `design/` | The Analyser's design knowledge sets, one per chemistry (Knowledge tab); **not** read by the assistant | yes |
+| `design/` | The Analyser's knowledge bases, one per chemistry (`<id>.json`, Knowledge tab), each with a Fitter part (what the AI fitter reads) and a Design loop part; **not** read by the assistant | yes |
 | `index/` | The search index (`vector_db/`) and its `ingestion_log.json` | **no**, rebuilt per machine |
 
 Knowledge that lives elsewhere, beside the code it describes:
@@ -44,7 +44,7 @@ The prompt has a **static** part (identical every turn, so it is cached) and a
 
 | To | Do |
 |---|---|
-| Fix a wrong answer for everyone | Add a correction (assistant page, or `add_correction`); it lands in `rules/corrections.json` |
+| Fix a wrong answer for everyone | Tell Guinier the correction in chat (its `manage_corrections` tool records it; one it proposes itself waits for your confirmation); it lands in `rules/corrections.json` |
 | Add a group convention | Add an SOP (`group_sops` tool); it lands in `rules/sops.json` |
 | Add a paper | Upload it on the assistant page (`reference/user_papers/`), or drop a PDF in `reference/literature/` and ingest it |
 | Change the base instructions | Edit `rules/system_prompt.md` (keep the `{app_id}` placeholder) |

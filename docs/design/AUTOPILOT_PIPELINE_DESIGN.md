@@ -2,21 +2,24 @@
 
 > ## NEVER BUILT
 >
-> **Status (checked 2026-10-14): plan, not built.** None of `src/pipeline/`,
-> `autopilot.yml`, `autopilot/app.py` or `AutopilotOrchestrator` exists. The
+> **Status (November 2026): not started, apart from the §4 refactor.** Step 1 of
+> §12 (subtraction science into `src/background/core.py`) is done; steps 2 to 6
+> are not built. None of `src/pipeline/`, `autopilot.yml`, `autopilot/app.py` or
+> `AutopilotOrchestrator` exists (checked 2026-11-25). The
 > separate monitor loops in reduction, average, background, quality and the
 > analyzer still drive the pipeline.
 >
 > **Already done by other routes:** the subtraction science that §4 says must
 > move now lives in `src/background/core.py` (`_subtract`, `_interpolate_onto`,
 > `_auto_scale`, `_qc_metrics`, `truncate_rebin`; defect D3, September 2026).
-> Only `_write_dat` and `_process_one` remain in `background/app.py`. Restart
+> `_write_dat`, `_process_one` and `_auto_adjust_scale` remain in `background/app.py`. Restart
 > recovery (`src/runstate.py`, `src/backlog.py`) and the 3 s polls after N7
 > also cover part of §1's motivation. Line references below are from August
 > 2026 and are not maintained.
 >
 > **Port 5101 is taken** by the calibration app. §5 proposes 5101 for the
-> autopilot UI shell; whoever builds this must pick another port.
+> autopilot UI shell; whoever builds this must pick another port (the platform
+> uses 5100 to 5110, so the next free one is 5111).
 >
 > Kept because §1's analysis of why the separate-monitor architecture is
 > fragile is still accurate. Read the rest as a proposal.
@@ -44,11 +47,10 @@ class of problems.
 
 > **Partly overtaken.** The original fourth bullet said the event bus is
 > telemetry-only and nothing chains the stages. That is now only half true: the
-> bus chains the reactor↔analyzer end of the loop. The reactor reacts to
-> `file.averaged` and `fit.complete` (`reactor/app.py:307-310`), quality
-> consumes `file.subtracted` and publishes `file.classified`
-> (`quality/app.py:466`, `:385`), and the analyzer publishes
-> `fit.complete` (`analyzer/app.py:479`) — deliberately not `analysis.complete`,
+> bus chains part of the loop. The reactor reacts to `file.averaged` only
+> (`_on_bus_event` in `reactor/app.py`), quality consumes `file.subtracted` and
+> publishes `file.classified`, and the analyzer publishes `fit.complete`, which
+> the watchdog (not the reactor) consumes (corrected November 2026). It is deliberately not `analysis.complete`,
 > which the Data Analysis app already uses for a different payload shape.
 > What is still folder-polled is
 > the reduce → average → subtract middle, which is what this design targets.
@@ -120,7 +122,7 @@ autopilot/            # optional thin UI shell: Start/Stop, unified log,
 ```
 
 Port 5101 was originally proposed for `autopilot/app.py`. **It is now the
-calibration app's** — pick a free one (5010+) and register it in `apps.yml`.
+calibration app's**. Pick a free one (5111 or above; the platform uses 5100 to 5110) and register it in `apps.yml`.
 
 The reactor gains a lightweight hook to announce completed collections (see §6).
 
@@ -237,7 +239,8 @@ without touching the reactor. This is the pre-beamtime confidence check, in soft
 
 ## 12. Phased build plan
 
-None of these have been done.
+Status (November 2026): step 1 is done (defect D3, September 2026); steps 2 to 6
+are not built.
 
 1. **Refactor** subtraction/truncation into `src/background/core.py`; `background/app.py`
    imports it. Verify golden regression unchanged. (low risk, high value)

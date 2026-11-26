@@ -1,11 +1,17 @@
 # Autonomous Analyser (formerly "Auto-Fit & Optimiser") — full redesign (3-tab, pluggable methods)
 
-Status: **built (October 2026), except the optional arms of step 8.** What
-exists, checked against the code:
+Status (November 2026): **built, except the optional arms of step 8 (CMA-ES
+and the anisotropic-kernel GP, not started).** Checked against the code on
+2026-11-25. The plan is fully delivered and kept as the design rationale; it
+could move to `docs/archive/`.
 
-- The three tabs Setup · Fitting · Report (`analyzer/templates/index.html`).
-- Fitting registry `src/fitting/` with `ls_sphere` (default), `ml_regressor` and
-  `llm_assisted`.
+- The three tabs Setup · Fitting · Report (`analyzer/templates/index.html`),
+  since joined by two tabs this plan did not have: Knowledge
+  (`src/design_knowledge/`, see `docs/design/DESIGN_HARNESS_PLAN.md`) and Guide
+  (`src/optimizer/guide.py`).
+- Fitting registry `src/fitting/` with `ls_sphere` (default), `ml_regressor`,
+  `llm_assisted` (now the structure fitter in `src/fitting/llm_structure.py`) and
+  `catalogue_bic` (not in this plan; from `docs/design/LLM_FITTER_PLAN.md`).
 - Optimiser registry `src/optimizer/methods/` with `gp_ei` (default,
   `CampaignController`), `random`, `gp_ucb`, `turbo`, `bax` and `pareto_ehvi`
   (the last was not in this plan).

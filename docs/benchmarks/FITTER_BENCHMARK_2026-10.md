@@ -1,5 +1,10 @@
 # Fitter benchmark, October 2026
 
+> **Status (November 2026): not re-run since October.** The newest saved run is
+> `logs/fitter_benchmark/` (2026-10-23, before the ± 6σ fix below), and the
+> `llm_assisted` arm has still not been scored: no AI result appears here or in
+> `logs/fitter_benchmark/`. Both runs are still to do.
+
 > **Note, 2026-10-28.** These numbers predate a fitter fix: size distributions are
 > now integrated over mean ± 6σ (was sasmodels' default ±3σ, which cut the
 > large-particle tail; see `src/analysis/model_fit.py`, `PD_NSIGMA`), and the

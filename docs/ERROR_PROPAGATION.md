@@ -339,6 +339,18 @@ regression. See `docs/audits/OPEN_DEFECTS.md` item 13.
 Still open, not addressed by this fix: `peak_fit` reads `sigma` only once
 rather than weighting the fit by it.
 
+**The structure fitters (October 2026).** The Analyser's **Catalogue + BIC**
+and **AI-assisted structure** methods fit each catalogue model with
+`src/analysis/model_fit.py::fit_model`, whose residual is `(I − I_fit)/σ` in
+linear intensity (scale and background solved by weighted linear least
+squares at every step). χ², AIC and BIC come from that residual, so the
+choice between models, and between the quick fit and the AI refit, depends on
+σ(q) being right: a σ that is too small inflates χ², so the per-parameter
+BIC penalty (k·ln n) matters less and models with more parameters are favoured. Without a σ column the fit uses 5 %
+of I, which makes χ² and BIC relative only. The **ML regressor (k-NN)** does
+not use σ for its match (it compares log I on a fixed q grid); σ enters only
+its displayed Guinier Rg.
+
 ---
 
 ## 6. Summary: what is right, what is approximate, what is missing

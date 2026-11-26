@@ -1,6 +1,6 @@
 # SWAXS Platform: Architecture
 
-How the platform is built today (checked against the code, October 2026). For
+How the platform is built today (checked against the code, November 2026). For
 install and first run see [../QUICKSTART.md](../QUICKSTART.md); for what each app
 does, [../README.md](../README.md); for day-to-day developer rules,
 [../CLAUDE.md](../CLAUDE.md).
@@ -37,12 +37,13 @@ does, [../README.md](../README.md); for day-to-day developer rules,
         │  :5105  Quality Gate     good/bad grading, auto-sort               │
         │  :5106  Analysis         Guinier, Porod, Kratky, p(r), models      │
         │  :5107  Analyzer         size/PDI fit + pluggable optimisers       │
-        │  :5108  Reactor          five-pump flow synthesis + SPEC control   │
+        │  :5108  Reactor          five-pump flow synthesis + X-ray shots    │
+        │                          (beamline 1-5 via SPEC, or SAXSpoint 700) │
         │  :5109  Assistant        LLM interpretation, hints, inline plots   │
         │  :5110  Watchdog         Autonomous Watch: loop liveness, Slack    │
         └───────────────────────────────────────────────────────────────────┘
 
-  closed loop: reactor → SPEC collect → reduction → average → background
+  closed loop: reactor → X-ray collect → reduction → average → background
                → quality → analyzer → optimiser → Conditions/ file → reactor
 ```
 
@@ -51,7 +52,11 @@ signals: each processing app watches its input folder (reduction `2D/`, average
 `1D/<det>/Reduction/`, background `Averaged/`, analyzer `Subtracted/`), and the
 reactor reads the next recipe from `1D/SAXS/Conditions/`. Two hops are
 event-driven: quality grades on `file.subtracted`, and the reactor ends a run on
-the first new sample `file.averaged`. See
+the first new sample `file.averaged`. The reactor's X-ray instrument and heater
+are chosen in its Instruments tab (`src/reactor/instruments.py`): Beamline 1-5
+(SPEC) or SAXSpoint 700 (SAXSdrive, trigger only, whose files are copied into
+`2D/SAXS/`; the pipeline does not read its NeXus files yet), and the heater
+through SPEC, a separate controller or none. See
 [INTEGRATING_YOUR_OWN_CODE.md](INTEGRATING_YOUR_OWN_CODE.md) for every surface an
 external program can use.
 
@@ -134,7 +139,7 @@ event to all clients and appends it to the manifest's rolling `events` window
 | `analysis.complete` | analysis | assistant (hints) |
 | `fit.complete` | analyzer | watchdog (stage timing, `results` category) |
 | `reactor.run_start`, `reactor.run_complete`, `reactor.run_abandoned`, `reactor.ready`, `reactor.spec_collect`, `reactor.backend`, `reactor.instrument` (X-ray instrument / heater changed) | reactor | watchdog (stage timing, progress) |
-| `reactor.estop`, `reactor.safety`, `reactor.vent` | reactor | watchdog (`safety` category, never suppressed by quiet hours) |
+| `reactor.estop`, `reactor.safety`, `reactor.vent` | reactor | watchdog (`safety` category, never suppressed by quiet hours). `reactor.safety` carries `{check, detail}`: e.g. over-temperature, over-pressure, pump fault, temperature not reached, X-ray shot overran the phase, SAXSpoint measurement failed (which also pauses autonomous mode) |
 | `ai.hint` | assistant | the app the user is in |
 | `app.started`, `app.stopped`, `app.reclaimed`, `app.crashed`, `project.set`, `operator.set` | hub | hub UI |
 | `app.connected` | any app on connect | hub UI |
@@ -231,18 +236,20 @@ The assistant app (`assistant/app.py`, logic in `src/ai/`) combines:
 | Per-app knowledge | every `knowledge.md` named in `apps.yml`, plus `hub/knowledge.md` |
 | Facility notes | `ai_knowledge/reference/beamline/<beamline_id>.yml` |
 | Group SOPs and operator corrections | `ai_knowledge/rules/` (`sops.json`, `corrections.json`, plus the base prompt `system_prompt.md`) |
+| The experiment | the project manifest |
 | Answer traces | `logs/assistant_traces/` (`src/ai/traces.py`) |
 
 The full layout, and the order in which the model sees each part, is in
 `ai_knowledge/README.md`; every path is defined once in `src/ai/layout.py`.
-| The experiment | the project manifest |
+Every AI caller (assistant, Analyser, AI fitter, knowledge drafting, loop
+advice) logs in and picks its model through `src/ai/models.py`.
 
 Layered memory (`src/ai/memory.py`): **Layer 1** user, `~/.swaxs/memory/users/<user>/`
 (corrections, preferences, session summaries); **Layer 2** project,
 `<project>/.swaxs/memory/` (history, quality log, chat history); **Layer 3**
 facility, `ai_knowledge/reference/beamline/`; plus the group layer.
 
-The chat loop exposes 18 tools (`src/ai/assistant.py`): `generate_plot`,
+The chat loop exposes 19 tools (`src/ai/assistant.py`): `analysis_tier1`, `generate_plot`,
 `plot_metadata`, `overlay_curves`, `fit_model`, `list_saxs_models`,
 `run_analysis`, `compute_pr`, `assess_quality`, `query_manifest`, `add_note`,
 `flag_quality`, `export`, `set_preferences`, `group_sops`, `manage_corrections`,
@@ -286,22 +293,38 @@ src/
 │                            · atsas.py (autorg, datgnom, … wrappers)
 │                            · nanoparticle.py (size/PDI/confidence for the optimiser)
 │                            · guidelines.py (analysis ladder YAMLs for the assistant)
-├── fitting/                 fitter registry: ls_sphere (default), ml_regressor, llm_assisted
+│                            · features.py (model-free curve features) · fit_context.py
+│                            · model_fit.py (robust fit of one catalogue model)
+├── fitting/                 fitter registry: ls_sphere (default id), ml_regressor,
+│                            llm_assisted (llm_structure.py), catalogue_bic
+│                            · fit_knowledge.py (what the AI fitter reads)
+│                            · ai_guard.py (AI fitter circuit breaker, call budget)
+│                            · benchmark.py (tools/fitter_benchmark.py)
 ├── optimizer/               campaign.py (CampaignController, GP + EI) · space.py · gp.py
 │                            · io.py (Conditions/ file contract) · diagnostics.py · plots.py
 │                            · study.py (in-silico method comparison)
+│                            · intake_rules.py (held results, starting-recipe checks)
+│                            · guide.py (Guide tab) · ai_design.py (AI Advisor / Co-pilot / Pilot)
 │                            · methods/ (random, gp_ucb, turbo, bax, pareto_ehvi)
+├── design_knowledge/        Analyser knowledge bases (Fitter + Design loop parts):
+│                            store · cards · literature · campaigns · freeze · replay
 ├── reactor/                 controller.py (API, loop, status, shutdown) · sequence.py
 │                            · supervisor.py · collection.py · checks.py · hardware.py
 │                            · config.py · recipe.py · intake.py · drivers/Py_P_Pump.py
-├── beamline/driver.py       SPEC bServer HTTP + EPICS reads (all beamline I/O)
-├── synthesis/               instrument contract, phase 0, not used by the reactor yet
+│                            · instruments.py (X-ray instrument + heater choice)
+│                            · heater.py (separate heater; simulated only so far)
+├── beamline/                driver.py (SPEC bServer HTTP + EPICS reads)
+│                            · saxspoint.py (SAXSpoint 700, trigger only, + simulated SAXSdrive)
+│                            · saxspoint_transfer.py (its files into 2D/SAXS: local or SFTP, read only)
+├── synthesis/               instrument contract, phase 0 (the reactor uses only its check types)
 ├── simulator/               ground_truth · pattern · writer · collector (mock 2D data)
 ├── watchdog/                policy · settings · transport · messages · expectations
 │                            · probes · diagnose
 ├── notify/                  legacy (slack, email, multi); no app imports it
+├── term_banner.py           the hub's terminal banner
 └── ai/                      assistant · knowledge · memory · hints · plots
-                             · code_exec · loop_advice
+                             · code_exec · loop_advice · layout (knowledge paths)
+                             · traces (answer traces) · models (one login + model default)
 ```
 
 What does **not** exist, though older docs described it: `src/export/` (PDF

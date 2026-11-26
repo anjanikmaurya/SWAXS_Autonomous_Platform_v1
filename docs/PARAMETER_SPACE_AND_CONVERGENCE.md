@@ -22,7 +22,7 @@ larger budget and more replicates to match. Run it bare and the numbers will not
 be these.
 
 The same renderer (`src/optimizer/plots.py`) backs the analyzer's live
-**Parameter space** panel, so what you watch during beamtime and what appears
+**Parameter space & convergence** card (Report tab), so what you watch during beamtime and what appears
 here cannot diverge.
 
 Everything below describes the **default** optimiser, `gp_ei`
@@ -30,7 +30,14 @@ Everything below describes the **default** optimiser, `gp_ei`
 `length_scale = 0.3`, expected improvement). Since October 2026 the analyzer
 can also run `random`, `gp_ucb`, `turbo`, `bax` and `pareto_ehvi`
 (`src/optimizer/methods/`) and compare them in silico (`src/optimizer/study.py`);
-see [AUTOFIT_REDESIGN.md](AUTOFIT_REDESIGN.md).
+see [AUTOFIT_REDESIGN.md](AUTOFIT_REDESIGN.md). Three later additions change
+what reaches the GP, not how it works: the AI levels (Advisor, Co-pilot, Pilot,
+`src/optimizer/ai_design.py`) wrap one of these optimisers and fall back to its
+pick; a knowledge base's past campaigns can warm-start the model (scored against
+the new target, no budget used); and a fit that is not the expected shape (by
+default sphere only) is **held**: it uses its budget slot but stays out of the
+GP until the operator accepts it (`src/optimizer/intake_rules.py`). The
+figures below use none of these.
 
 ---
 
@@ -391,8 +398,10 @@ Ordered by expected value per unit of work.
 
 ## 8. Reading the live panel during beamtime
 
-The analyzer's **Parameter space** card serves the same three views from the live
-campaign. During a run, look at:
+The analyzer's **Parameter space & convergence** card (Report tab) serves the
+same views from the live campaign (**Surrogate**, **Convergence**,
+**Trajectory**, plus **Level set** and **Pareto** for those goals). During a run,
+look at:
 
 - **slice (d)** — is the target contour a point or a ridge? If a ridge, whatever
   recipe you accept is one of many, and reproducibility claims need item 2 above.

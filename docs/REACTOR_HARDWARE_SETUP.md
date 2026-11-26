@@ -1,7 +1,8 @@
 # Reactor hardware setup: fluidics, temperature and beamline
 
 **What this is for.** The physical rig behind the Autonomous Synthesis app (pumps,
-flow sensors, heated reactor, flow cell, beamline components) and which
+flow sensors, heated reactor, flow cell, X-ray instrument: beamline 1-5 or the lab
+SAXSpoint 700) and which
 `reactor/config.yml` setting controls each part. Use it when building or checking
 the rig before a beamtime. Software setup: [REACTOR_SETUP.md](REACTOR_SETUP.md);
 code locations: [REACTOR_MAP.md](REACTOR_MAP.md). Items marked **⚠ confirm on rig**
@@ -92,8 +93,9 @@ flow through it) — `Py_P_Pump.tare` / `tare_flow`, exposed as
 `PumpBank.tare(name, kind="pressure"|"flow"|"both")`.
 
 Do it **from the reactor app**: **Instruments → 2 · Pumps → Tare** has per-pump
-**Pressure / Flow / Both** buttons. They work only when the reactor is idle, ready
-or E-stopped, so a tare can never land mid-run. One pump at a time; wait for it to
+**Pressure / Flow / Both** buttons (Hardware only: there is nothing to tare in
+Simulation). They work only when the reactor is idle, ready or E-stopped, so a
+tare can never land mid-run. One pump at a time; wait for it to
 return to IDLE.
 
 Only use the console tools (`tools/tare_probe.py`, or `P_pump(...).tare()` then
@@ -116,8 +118,20 @@ how to verify them are in **`docs/PUMP_FLOW_CALIBRATION.md`**.
 
 ## 2. Temperature (heated reactor)
 
-The reactor coil/cell is heated; temperature is **commanded and read through SPEC**,
-not over a separate cable to the control PC:
+Which line heats is chosen in the app (**Instruments → 1 · Setup → Heater**):
+
+| Heater | How | Status |
+|---|---|---|
+| **Through the beamline (SPEC)** (default) | `csettemp` / `CTEMP`, below | beamline 1-5 only |
+| **Separate controller** | the reactor app talks to the heater itself (`src/reactor/heater.py`) | **simulated only**: no driver until the controller's model and manual are in `manuals/Heater_controller/`; Hardware refuses it |
+| **None** | no setpoint is ever sent; recipes above `heater.room_max_c` (40 °C) are refused | use timed arming |
+
+With the SAXSpoint 700 the SPEC option does not exist: its trigger interface cannot
+set or read a temperature. Whatever heats, set the controller's own high-limit
+alarm on the device: it works even when the PC does not.
+
+Through the beamline, temperature is **commanded and read through SPEC**, not over a
+separate cable to the control PC:
 
 - **Set:** `csettemp <T>` (config `spec.set_temp_cmd`) — sent when a run arms and for
   the ramp to the next condition during the flush, and the cooldown
@@ -127,9 +141,8 @@ not over a separate cable to the control PC:
     `ct 0.1` (`spec.read_refresh_cmd`) before each read.
   - `"epics"` (recommended): `caget` on `spec.epics_pvs.temperature` — no SPEC
     remote control, no `ct`, and it keeps reading during a data collection.
-- There is **no independent heater control in the app** — it relies on the beamline's
-  temperature controller behind `csettemp`/`CTEMP`. **⚠ confirm** the controller
-  (e.g. Linkam/hot-stage) is in SPEC/remote mode and that `CTEMP` reads the sample.
+- **⚠ confirm** the beamline's temperature controller (e.g. Linkam/hot-stage) is in
+  SPEC/remote mode and that `CTEMP` reads the sample.
 
 **⚠ On `read_source: "spec"` the temperature reading, and with it the
 over-temperature interlock, goes dark for the whole of every 2D acquisition.** A
@@ -213,6 +226,20 @@ flush → **background** shot on the clean cell → arm → synthesis → **samp
 → post-run flush. Both shots share one `recipe_id`, which is how the background app
 pairs them.
 
+## 4b. SAXSpoint 700 (lab, trigger only)
+
+| Part | What | Config |
+|---|---|---|
+| SAXSdrive Command Interface | TCP on the SAXSpoint PC; open only while the operator's Automatic Experiment runs (Trigger sequence first) | `saxspoint.host` / `port` (`192.168.100.1` / `12345`) |
+| Network | this PC on the SAXSpoint switch with a fixed IP in `192.168.100.x` (not 30 to 40) | ⚠ confirm on site |
+| Measurement | exposure, frames, sample position and temperature are set by the operator in SAXSdrive, never by the platform | `saxspoint.expected_measure_s` = how long it takes |
+| Data files | NeXus, named with the postfix `<recipe_id>_<keyword>`, copied into `<project>/2D/SAXS` from a local folder or by SFTP, read only on the SAXSpoint PC | `saxspoint.transfer.*` |
+
+The commands, the data copy rules and the bring-up order:
+[SAXSPOINT_COMMANDS.md](SAXSPOINT_COMMANDS.md); vendor facts:
+[manuals/SAXSpoint700/README.md](../manuals/SAXSpoint700/README.md). The pipeline does
+not read the NeXus files yet.
+
 ## 5. Machines & data path (topology)
 
 - **Control PC** — runs the hub + reactor app, USB to the pumps, HTTP to the bServer.
@@ -244,8 +271,13 @@ app stopped, then come back here.
 6. Detectors calibrated — `poni` files + masks present for the reduction step.
 7. Beamline runbook passed (`tools/BEAMLINE_TESTING.md`), including `read_source`
    decided and verified.
-8. Then: reactor app → **Hardware** → **Run all checks** (Instruments tab) → one
-   **Collect now** → confirm the pipeline sees it.
+8. Then the reactor app's **Instruments** tab, steps 1 to 5, in Hardware
+   ([AUTONOMOUS_RUN_STEPS.md](AUTONOMOUS_RUN_STEPS.md) §3), including one test shot
+   in step 3, and confirm the pipeline sees it.
+
+SAXSpoint instead of items 4 and 7: the operator's Automatic Experiment is running,
+`tools/saxspoint_ping.py` answers and one `tools/saxspoint_trigger_test.py`
+measurement arrives in `2D/SAXS` ([SAXSPOINT_COMMANDS.md](SAXSPOINT_COMMANDS.md)).
 
 Safety review: `docs/audits/BEAMLINE_SAFETY_AUDIT.md`. Readiness:
 `docs/audits/PRE_BEAMTIME_READINESS.md`. Bench runbook: `tools/BEAMLINE_TESTING.md`.

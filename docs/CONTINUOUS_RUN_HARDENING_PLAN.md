@@ -4,7 +4,14 @@
 restart, a transient read failure, or a concurrent operator click corrupting
 the run or silently stalling it.
 
-**Status (checked against the code, 2026-10-14):** N1, N2, N3, N4 and N7 are
+**Status (November 2026): unchanged since October; re-checked against the code
+on 2026-11-25.** N5 (average still uses the shared `_avg_monitoring` bool and
+ends its loop in `time.sleep(interval)`), the N6 residual (`_overrides` in
+`quality/app.py` still unlocked), N16 (average and background still have no bus
+subscription) and O3 (reduction still calls `update_manifest` per frame;
+`save_dict` still re-syncs every row) are all still open as described below.
+
+**Earlier status (checked against the code, 2026-10-14):** N1, N2, N3, N4 and N7 are
 **done**; N6 is **mostly done**; N5, N16 and O3 are **open**. The register of
 record is [audits/OPEN_DEFECTS.md](audits/OPEN_DEFECTS.md); this document says
 how each item was or will be closed, and which test proves it.

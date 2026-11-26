@@ -92,10 +92,10 @@ All in `should_send()` in `src/watchdog/policy.py`, checked in this order:
 
 | Category | Events |
 |---|---|
-| `safety` | `reactor.estop`, `reactor.safety` (fault), `reactor.vent` (fault if an E-stop was latched, else info) |
+| `safety` | `reactor.estop`, `reactor.safety` (fault; the checks, including "SAXSpoint measurement failed" and "X-ray shot overran", are listed in `docs/NOTIFICATIONS.md`), `reactor.vent` (fault if an E-stop was latched, else info) |
 | `stalls` | Stall diagnoses from the stall checker |
 | `results` | `fit.complete` (fault if the fit is flagged suspect) |
-| `progress` | `reactor.run_start`, `reactor.run_complete`, `reactor.backend` (Simulation/Hardware switch), and any unmapped event such as `reactor.run_abandoned` (sent as a fault) |
+| `progress` | `reactor.run_start`, `reactor.run_complete`, `reactor.backend` (Simulation/Hardware switch), `reactor.instrument` (X-ray instrument or heater changed), and any unmapped event such as `reactor.run_abandoned` (sent as a fault) |
 | `campaign` | `average.skipped` (fault: a batch was consumed with no average), `file.skipped` (info: reduction gave up on a frame) |
 
 High-frequency events (`file.reduced`, `file.averaged`, `file.subtracted`,

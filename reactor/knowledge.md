@@ -5,9 +5,10 @@
 The Autonomous Synthesis app (port 5108) is the **execution layer** for the
 5-pump continuous-flow nanoparticle reactor (Fong et al., J. Chem. Phys. 154,
 224201, 2021: Dolomite Mitos P-pumps with LG16 flow sensors). It takes an
-already-chosen recipe, sets the reactor temperature through SPEC, drives the
-pumps, triggers the 2D SAXS acquisitions (sample and background), and flushes
-the line between conditions. It does **not** choose recipes or analyse data:
+already-chosen recipe, sets the reactor temperature (through SPEC or a separate
+heater), drives the pumps, triggers the 2D SAXS acquisitions (sample and
+background) on the chosen X-ray instrument (beamline 1-5 or the SAXSpoint 700),
+and flushes the line between conditions. It does **not** choose recipes or analyse data:
 the Analyzer app (port 5107) owns the Bayesian optimizer and writes the
 conditions this app runs.
 
@@ -50,24 +51,26 @@ conditions this app runs.
 
 ### Page layout
 
-- **Top bar**: **Simulation | Hardware** toggle (switches pumps AND beamline
-  together; allowed only when idle, ready or in E-stop, and not during a
-  collection), the project folder, and a link back to the hub.
+- **Top bar**: **Simulation | Hardware** toggle (switches pumps, X-ray
+  instrument and heater together; allowed only when idle, ready or in E-stop,
+  with autonomous mode off and no collection running; Hardware asks first), the
+  project folder, and a link back to the hub.
 - **Left column**: synthesis route (Flow reactor; Liquid handling robot and
   Syringe well plate are placeholders) and the **Pump controls**, visible from
   every tab: **Start**, **Stop → flush**, **Flush now**, **Vent all pumps**,
   **Reset**, **EMERGENCY STOP**. While arming, Start becomes "Start pumps now"
   (skips the wait, asks for confirmation) with the arming progress above it.
-- **Tabs**: **Instruments** (was Hardware test), **Autonomous setup**, **Live plots**.
-- **Activity log**: docked under the tabs, always visible.
+- **Tabs**: **Instruments**, **Autonomous setup**, **Live plots**.
+- **Activity log**: docked under the tabs, always visible. Errors from the left
+  column buttons show on every tab.
 
 ### Step by step
 
 1. **Pick the backend.** Simulation (the default) runs simulated pumps,
    temperature and synthetic 2D data. Hardware opens the pump serial ports and
-   connects to the SPEC bServer (close the Dolomite GUI first).
-2. **Instruments tab** (was Hardware test), five steps, each card with a ✓ or
-   "to do" chip:
+   connects to the chosen instrument (close the Dolomite GUI first).
+2. **Instruments tab**, five steps, each card with a ✓ or "to do" chip (the
+   operator procedure: `docs/AUTONOMOUS_RUN_STEPS.md` §3):
    - **1 · Setup**: the mode (Simulation | Hardware, the same switch as the top
      bar), the X-ray instrument (Beamline 1-5 or SAXSpoint 700) and the heater
      (through SPEC, separate controller, None). Idle, empty queue, autonomous off.
@@ -83,16 +86,23 @@ conditions this app runs.
      the temperature (temperature arming) or start after a fixed wait (timed).
    - **5 · Readiness checks (go / no-go)**: **Run all checks**, read only (pumps,
      pressure, temperature, I0/bstop, instrument and heater ready). Run it last; it
-     says which mode it tested, is cleared when the mode changes, and each failed
-     line links to its step (`src/reactor/checks.py`).
-3. **Autonomous setup tab.**
+     says which mode it tested, is cleared when the mode, instrument or heater
+     changes, expires after 10 min, and each failed line links to its step
+     (`src/reactor/checks.py`).
+3. **Autonomous setup tab.** Opens with a summary: **Measuring with**,
+   **Heater**, **Checks** ("ready ✓" only when nothing is left to do and step 5
+   passed for this setup) and **Change in Instruments**.
    - **1 · Recipe source: conditions folder**: set the watched folder (must
      exist). Persisted in `reactor_settings.json` and reloaded on start.
    - **2 · Timing**: start the pumps "after a fixed wait of N s" (timed) or
      when "reactor reaches temperature"; **Synthesis duration (s)**,
      **Flush rate (µL/min)**, **Flush duration (s)**, **Flush pump**.
-   - **3 · Data collection**: Exposure (s per frame), Number of frames,
-     Sample keyword, Background keyword, Trigger before end (s), Save folder (SPEC).
+   - **3 · Data collection**: Sample keyword, Background keyword, Trigger before
+     end (s), and for the beamline Exposure (s per frame), Number of frames, Save
+     folder (SPEC). For the SAXSpoint: SAXSdrive address and port, measurement
+     time, timeout margin, Local folder or SFTP, the SAXSdrive data folder, **Save
+     SAXSpoint settings** (kept until the app restarts; the password is never
+     saved) and **Test the data source (read only)**.
    - **4 · Run**: manual recipe (T_reac, F_tot, x_ODE, x_TOP, x_oley) with
      **Add to queue**, and **Run autonomously** (the auto-run toggle).
 4. **Live plots tab**: flow rate, chamber pressure, beamline (temperature,
@@ -102,11 +112,13 @@ conditions this app runs.
 ### Run lifecycle
 
 States: `idle`, `arming`, `running`, `flushing`, `ready`, `estop`.
-Normal path: `idle → arming → running → flushing → ready`.
+Normal path with `background_when: "before"` (shipped): `idle → flushing
+(background) → arming → running → flushing → ready`.
 
-- **Arming**: temperature is commanded through SPEC (`spec.set_temp_cmd`,
-  `csettemp {T}`) and read back from the `CTEMP` counter, or from EPICS when
-  `spec.read_source: "epics"`.
+- **Arming**: with the SPEC heater, temperature is commanded through SPEC
+  (`spec.set_temp_cmd`, `csettemp {T}`) and read back from the `CTEMP` counter,
+  or from EPICS when `spec.read_source: "epics"`. A separate heater is commanded
+  and read by the app; with heater None nothing is sent (use timed arming).
 - **Running**: pumps flow at the recipe setpoints. The sample acquisition fires
   `spec.spec_lead_s` (180 s) before the run end.
 - **Ending a run**: the run ends when a new SAXS averaged file for the current
@@ -117,6 +129,11 @@ Normal path: `idle → arming → running → flushing → ready`.
   keeps flowing until the next condition is queued, then flushes and advances,
   but not before `run.min_dwell_s` (60 s) and not before its 2D collection has
   fired.
+- **Shot in flight**: a run or flush whose shot is still being taken is held
+  (flow unchanged) until the shot returns, and reagents never start while a
+  background shot runs. The hold is bounded (the instrument's own timeout plus a
+  margin); past it the reactor goes on, logs an error, raises `reactor.safety`
+  and marks `shot_overran` in the run record.
 - **Background timing** (`spec.background_when`): `"before"` (default) flushes,
   collects the blank on the clean capillary tagged with the **upcoming**
   recipe_id, then runs the synthesis. If the line is already clean from the
@@ -145,9 +162,9 @@ blank.
 
 ### X-ray instrument and heater (Nov 2026)
 
-Two independent choices on the **Instruments** tab (card 3 and 3b), changed only
-when idle, with an empty queue and autonomous mode off; every run record keeps
-`instrument` and `heater`. The **Simulation | Hardware** switch still makes
+Two independent choices on **Instruments → 1 · Setup**, changed only when idle,
+with an empty queue and autonomous mode off (a change cools the old heater first
+and clears the checks); every run record keeps `instrument` and `heater`. The **Simulation | Hardware** switch still makes
 everything real or simulated at once.
 
 - **X-ray instrument**: **Beamline 1-5** (SPEC, as before) or **SAXSpoint 700**
@@ -170,8 +187,13 @@ everything real or simulated at once.
   cannot go to Hardware until its driver exists. The instrument choice survives a
   restart; auto-run never resumes into a different backend or instrument.
 - **Before Start** (summary at the top of Autonomous setup): separate heater
-  tested; SAXSpoint pinged, no fault, data folder set, and "Trigger before end"
-  at least the measurement time. The defaults add no new check.
+  tested; heater None only with timed arming; SAXSpoint pinged, no fault, data
+  folder set, and "Trigger before end" at least the measurement time. Until then
+  Start is refused and no condition starts (a blocked start cools down and turns
+  autonomous mode off). The defaults add no new check. The step 5 checks are
+  shown in the summary but not enforced.
+- **Recipe ids** are letters, digits, `_` and `-`, at most 64, and must not
+  contain a role word (`sample`, `bkg`, `water`, …), on every instrument.
 
 ## 4. Settings and defaults (`reactor/config.yml`)
 
@@ -211,6 +233,11 @@ A recipe (`T_reac`, `F_tot`, `x_ODE`, `x_TOP`, `x_oley`) becomes:
 | `spec.data_dir_from_hub` / `hub_path_map` | true | Follow the hub folder, Windows to Linux prefix swap |
 | `spec.mock_data_dir` | blank | Simulation save folder (blank = hub folder) |
 | `spec.simulator.*` | enabled | Synthetic 2D frames, Simulation only |
+| `instrument.measure` / `heater` | beamline / instrument | Startup instrument and heater (a choice saved for the project wins) |
+| `heater.room_max_c` / `max_setpoint_c` | 40 °C / `safety.T_max` | Heater None limit; separate heater setpoint ceiling (refused above, never clamped) |
+| `saxspoint.host` / `port` | 192.168.100.1 / 12345 | SAXSdrive Command Interface |
+| `saxspoint.expected_measure_s` / `measure_margin_s` / `sim_measure_s` | 300 / 120 / 20 s | Measurement time, our timeout margin, simulated measurement |
+| `saxspoint.transfer.mode` / `settle_s` / `arrive_timeout_s` | local / 3 s / 120 s | How files reach `2D/SAXS` |
 | `poll_interval` | 3.0 s | Conditions folder polling |
 
 ### Arming modes
@@ -244,7 +271,13 @@ applies from the next flush.
   old. A banner says whether they were restored or lost (back on config
   defaults). A blank field is ignored, not reset.
 - The backend toggle is session-only; set `SWAXS_REACTOR_BACKEND=real` to start
-  in Hardware mode.
+  in Hardware mode. The instrument and heater choice is kept in `.swaxs_state/`
+  (up to 30 days) and restored; auto-run is never resumed into a different
+  backend or instrument.
+- SAXSpoint settings saved in the app last until the app restarts; permanent
+  values go in `reactor/config.yml` `saxspoint:`.
+- Switching project starts from the config defaults, then loads that project's
+  saved settings; it is refused unless idle with autonomous mode off.
 
 ## 5. Safety notes
 
@@ -256,7 +289,10 @@ applies from the next flush.
   `safety.flow_fault_estop`), a pump that should be idle but keeps flowing for
   `bad_flow_s` warns, and one that exceeds its `volume_limit` while idle E-stops.
 - **EMERGENCY STOP** idles every pump at once and latches state `estop`;
-  only **Reset** clears it. **Vent all pumps** releases pressure from any state
+  only **Reset** clears it (a backend switch does not). A run in progress is
+  closed on the record as E-stopped and its condition file retired, so it does
+  not run again after a restart. The heater stays at its setpoint; the
+  temperature is still watched and alerted on. **Vent all pumps** releases pressure from any state
   but does not clear an E-stop. **Stop → flush** ends the run and flushes.
 - **Auto-run is not resumed after a restart** (`run.resume_auto_run: false`): a
   power blip must not start reagents into a hot reactor unattended. The app
@@ -271,8 +307,12 @@ applies from the next flush.
   pause during each collection.
 - The simulator exists only in the mock backend: Hardware mode can never write
   synthetic data.
-- When the hub stops the app it first calls `/api/shutdown` to idle the pumps
-  and release SPEC.
+- When the hub stops the app it first calls `/api/shutdown` to idle the pumps,
+  cool a separate heater and release SPEC; after that every POST answers 503.
+- A POST from another site (Origin or Referer not this machine) is refused.
+- **SAXSpoint**: only `ping`, `start`, `stop`; `stop` only on **Send stop**. A
+  failed, canceled or missing measurement pauses autonomous mode
+  (`docs/SAXSPOINT_COMMANDS.md`).
 
 ## 6. Troubleshooting
 
@@ -282,7 +322,11 @@ applies from the next flush.
 | Recipe rejected at intake | A pump setpoint outside `[sensor_min, max_flow]`, out-of-bounds recipe, or a bad `arm_mode`. The log names the field. |
 | Data-collection fields greyed out | Auto-run is on or a run is active. Turn **Run autonomously** off, let the condition finish, edit, re-arm. |
 | Queue not advancing after flush | Auto-run is off (paused with queue). Press **Run autonomously** or **Start**. |
-| Can't switch Simulation/Hardware | Only allowed when idle, ready or estop and no collection is running. |
+| Can't switch Simulation/Hardware | Only allowed when idle, ready or estop, with autonomous mode off and no collection running. A separate heater is refused in Hardware (no driver yet). |
+| Start refused, "Before Start: …" | The setup is not ready: see the summary on Autonomous setup and §3 "Before Start". |
+| SAXSpoint: no pong | The operator must start the Automatic Experiment (Trigger sequence first); check `saxspoint.host` / `port` and the network. |
+| SAXSpoint paused autonomous mode | A measurement failed or its file did not arrive. Operator restarts the experiment, **Ping**, then **Run autonomously**. |
+| Run or flush "end held" | A shot is still being taken; normal. Raise "Trigger before end" if it happens every time. |
 | Temperature / bstop frozen during a collection | Expected with `read_source: "spec"`; use `"epics"` (test PVs with `tools/beamline_epics_test.py`). |
 | Wrong save folder on the rig | Check `spec.hub_path_map` prefixes, or set **Save folder (SPEC)**. |
 | Did a condition actually collect? | `logs/reactor.log` has a simulator line per acquisition (frames written, peak counts, non-zero pixels) and all warnings/errors from the run. |

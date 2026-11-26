@@ -19,6 +19,13 @@ across edits) — search the file for the name.
 | Collection writes to wrong folder | `config.yml spec.data_dir`; `collection._fire_spec_collection` (builds path) |
 | Files not named `<id>_sample`/`<id>_bkg` | `collection._fire_spec_collection`; `config.yml spec.sample_tag/bkg_tag` |
 | Sample/background shot fires at wrong time | `controller._tick_once` (uses `spec_lead`, `_spec_fired`/`_bkg_fired`); `config.yml spec.background_when`; `sequence._enter_flush` (`_flush_kind`, `_bkg_recipe_id`: empty = no background collected) |
+| Run or flush "end held" in the log | `collection._hold_for_shot` (a shot is in flight, `shots_in_flight`; bounded by `_shot_hold_limit`, then `shot_overran` in the run record) |
+| Start refused / "Before Start: …" in the summary | `controller.readiness` (separate heater untested, heater None with temperature arming, SAXSpoint ping / fault / data folder / lead); checked in `start`, `set_auto_run`, `sequence._begin_next` |
+| Instrument or heater change refused | `controller.set_instruments` (idle, empty queue, autonomous off), `instruments.check_pair` (SAXSpoint + SPEC heater is not allowed) |
+| SAXSpoint ping / trigger / stop | `src/beamline/saxspoint.py` `SaxspointDriver` (`ping`, `_do_collect`, `stop_experiment`, `_recv_until`); `controller.saxspoint_ping` / `saxspoint_stop` |
+| SAXSpoint file not copied, or the wrong one | `src/beamline/saxspoint_transfer.py` `DataTransfer` (`snapshot`, `wait_for`, `matches`); `config.yml saxspoint.transfer` |
+| SAXSpoint failure paused autonomous mode | `collection._fire_spec_collection` (sets `_sp_fault`, raises `reactor.safety`); cleared by a successful Ping |
+| Separate heater refused in Hardware / heater test fails | `src/reactor/heater.py make_heater` (no real driver yet), `controller.test_heater` |
 | Pumps won't start / arming stuck | `sequence._begin_next` → `_start_recipe`, `controller._tick_once` (arming block); `config.yml arming` (`temperature`\|`timed` only) |
 | E-stop / Stop behaviour | `controller.estop` (pumps only; also sets `auto_run = False`), `abort` |
 | Nothing runs after an E-stop + Reset | `controller.estop` disabled auto-run — re-arm **▶ Run autonomously** |
@@ -27,7 +34,7 @@ across edits) — search the file for the name.
 | Simulation/Hardware toggle issues | `controller.switch_backend`; `app.py /api/backend` |
 | SPEC still "held" after quitting | `controller.shutdown` + `atexit` in `app.py` |
 | Pump on wrong COM / not found | `src/reactor/hardware.py RealPump`, `PumpBank`; serial matching |
-| A "Run all checks" line fails | `src/reactor/checks.py` (`_pumps_present`, `_pumps_healthy`, `_pressure`, `_temperature`, `_beamline`); each failure carries its fix hint |
+| A "Run all checks" line fails | `src/reactor/checks.py` (`_pumps_present`, `_pumps_healthy`, `_pressure`, `_temperature`, `_beamline`, `_instrument`); each failure carries its fix hint |
 | UI field not applying | `templates/index.html` `pushSpec()` / `pushRunSettings()` → matching `/api/*` route |
 
 ---
@@ -50,7 +57,7 @@ preserve** (current recipe, pending queue, auto-run).
 
 | Button (label) | Endpoint | Controller method | Valid in states | Effect | Intended use |
 |---|---|---|---|---|---|
-| ＋ Run manually (add to queue) | `/api/recipe` | `submit()` | any (queues) | Validates + enqueues one recipe. Auto-starts **only** if Auto-run is on and system is idle/ready. | Hand-enter a single condition to run. |
+| ＋ Add to queue | `/api/recipe` | `submit()` | any (queues) | Validates + enqueues one recipe. Auto-starts **only** if Auto-run is on and system is idle/ready. | Hand-enter a single condition to run. |
 | ▶ Run autonomously (toggle) | `/api/auto_run` | `set_auto_run()` | any | Flips auto-run; when on, the next queued/dropped recipe starts automatically. | Hand the reactor to the folder/ML loop. |
 | Start / ⏩ Start pumps now | `/api/start` **or** `/api/start_now` | `start()` / `start_now()` | idle/ready → `start`; arming → `start_now` | Begins the next queued recipe; **during arming** the same button skips the remaining arming wait and starts the pumps now. Relabels automatically. | Begin a run; or override the arming wait. |
 | ■ Stop → flush | `/api/abort` | `abort()` | arming, running, flushing | arming/running → stop reagents and go to **flush**; **flushing → idle** (stops the flush, despite the label). | Cleanly end the current run and flush the line. |
@@ -61,6 +68,10 @@ preserve** (current recipe, pending queue, auto-run).
 | 🗑 Clear queue | `/api/queue/clear` | `clear_queue()` | any | Empties pending recipes (does not touch a running one). | Drop queued conditions. |
 | Tare — Pressure / Flow / Both (per pump) | `/api/tare` | `tare_pump()` | idle, ready, estop | Zeroes the pump's pressure (`R0`) and/or flow sensor (`R1`). | Calibrate a pump while stopped. |
 | Apply limits (per pump) | `/api/pumps` | `set_pump_limits()` | any | Updates per-pump min/max flow used for validation + dashboard bars, and `cal ×`. | Constrain a pump's allowed flow range. |
+| Collect now (Instruments, step 3, beamline) | `/api/collect_now` | `collect_now()` | idle, ready, estop | One test shot (`manual_<time>`), asks first in Hardware. | Check the collection path. |
+| Ping / Test trigger / Send stop (step 3, SAXSpoint) | `/api/saxspoint/ping`, `/api/collect_now`, `/api/saxspoint/stop` | `saxspoint_ping()`, `collect_now()`, `saxspoint_stop()` | ping: not during a measurement; trigger and stop: idle, ready, estop | Ping is read only; Test trigger sends one `start` (asks first in Hardware); Send stop ends the operator's experiment. | Bring up the SAXSpoint. |
+| Test the heater (step 4) | `/api/instruments/test_heater` | `test_heater()` | any | Read only: a fresh, plausible reading from the chosen heater. | Required before a heated run with a separate controller. |
+| Run all checks (step 5) | `/api/checks/run` | `checks.run_all()` | any | Read only, sends nothing. | Go / no-go before a run. |
 
 **Four controls call the same `idle_all()`** — E-stop, Vent, Reset, and
 Abort-during-flush. They are behaviourally distinct, but only by the resulting
@@ -90,10 +101,19 @@ Abort-during-flush. They are behaviourally distinct, but only by the resulting
   - `/api/recipes_folder` (GET+POST) → the watched conditions folder (persists in
     `reactor_settings.json`); `/api/project` → current project root
   - `/api/config` → bounds / pump names / flush defaults for the UI form
-  - `/api/checks` (GET) and `/api/checks/run` (POST) → the read-only hardware checklist
-    (`src/reactor/checks.py`, "Run all checks" on the Instruments tab; sends nothing to
-    the pumps or SPEC). There are no `/api/slack*` routes: notifications are the
-    watchdog app's (Autonomous Watch, port 5110).
+  - `/api/checks` (GET) and `/api/checks/run` (POST) → the read-only readiness checks
+    (`src/reactor/checks.py`, "Run all checks", Instruments step 5; sends nothing to
+    the pumps or the instrument). There are no `/api/slack*` routes: notifications are
+    the watchdog app's (Autonomous Watch, port 5110).
+  - `/api/instruments` (GET → `instrument_status`, POST → `set_instruments`: X-ray
+    instrument, heater, SAXSpoint settings); `/api/instruments/test_heater` →
+    `test_heater`; `/api/saxspoint/ping`, `/stop`, `/transfer_test` →
+    `saxspoint_ping`, `saxspoint_stop`, `saxspoint_transfer_test`
+  - `/api/restart_notice` (run settings restored or lost); `/api/shutdown` (make safe;
+    every POST after it answers 503)
+- `_reject_cross_site` (`before_request`): a POST whose Origin or Referer is not this machine gets a 403.
+- `_persist_instruments` / `_restore_instruments`: the instrument and heater choice in
+  `<project>/.swaxs_state/` (the Simulation | Hardware choice is not kept).
   - `/api/health` → hub health probe (state, queue length, runs completed)
   - `/api/status`, `/api/stream` (SSE, calls `_ctrl.status()` every 0.5 s)
 - Persistence helpers: `_limits_path`/`_save_limits`/`_load_limits`
@@ -102,7 +122,12 @@ Abort-during-flush. They are behaviourally distinct, but only by the resulting
 
 ## reactor/templates/index.html — UI (one file: HTML + JS)
 
-- `pushSpec()` → POSTs Autonomous setup, step 3 Data collection (exposure/frames/tags/lead/**data_dir**).
+- Instruments tab, five cards: `step1Card` … `hwCheckCard`. `pickInstr()` / `pickHeater()` →
+  `/api/instruments`; `spPing()` / `spTest()` / `spStop()`; `testHeater()`; `runChecks()`
+  (results kept per mode + instrument + heater, `_chkValid`, 10 min); `renderInstr()` fills
+  the Autonomous setup summary.
+- `pushSpec()` → POSTs Autonomous setup, step 3 Data collection (exposure/frames/tags/lead/**data_dir**);
+  `saveSp()` / `spTransferTest()` for the SAXSpoint fields.
 - `pushRunSettings()` / run-settings inputs → `/api/run_settings` (arm mode, durations, flush).
 - `collectNow()` → `/api/collect_now`. Arming UI: `armModeChange()`.
 - Live plot: `BL` buffer, `drawBeamline()`, `blLegendHTML()` (temp 2 dp, bstop/I0 4 dp),
@@ -119,9 +144,11 @@ Abort-during-flush. They are behaviourally distinct, but only by the resulting
 > `_enter_flush`, `_end_flush`, `_to_idle`, `_abandon_condition`, `_arm_progress`) ·
 > `supervisor.py` (`_safety_check`, `_check_flush_safety`) ·
 > `collection.py` (`set_spec_settings`, `default_data_dir`, `collect_now`,
-> `_fire_spec_collection`). In the symptom table a method is named with its
-> file (`sequence._end_run`); everything not listed here is in `controller.py`.
-> A read-only hardware checklist sits beside them in `checks.py`.
+> `_dispatch_shot`, `_hold_for_shot`, `_fire_spec_collection`). In the symptom table
+> a method is named with its file (`sequence._end_run`); everything not listed here
+> is in `controller.py`. Beside them: `checks.py` (read-only readiness checks),
+> `instruments.py` (instrument and heater choice, `make_saxspoint`) and `heater.py`
+> (`SimHeater`, `make_heater`).
 
 States: `idle`, `arming`, `running`, `flushing`, `ready`; `estop` from anywhere.
 With the shipped `spec.background_when: "before"` the **order is
@@ -135,7 +162,9 @@ arm (see the lifecycle below).
   background shot at `flush_deadline − spec_lead` → `_end_flush` sees
   `_flush_kind == "blank"` and calls `_start_recipe` (this is where arming actually
   happens: `temperature` or `timed`, `arm_wait_s`/`default_wait_s`) →
-  `_enter_running` (pumps on) → sample shot at `run_deadline − spec_lead` →
+  `_enter_running` (pumps on) → sample shot at `run_deadline − spec_lead` (each shot
+  runs in its own thread via `_dispatch_shot`; a phase whose shot is still in flight
+  is held by `_hold_for_shot`) →
   `_end_run` (reagents off; **ramp** to the next condition's T via `_ramp_to`, or
   `_cool_down` when none follows) → `_enter_flush` (the background waits in
   `_bkg_temperature_ready` until the reactor is at its sample's T)
@@ -155,8 +184,12 @@ arm (see the lifecycle below).
 - **Safety:** `estop` (pumps only, beamline untouched), `abort`, `reset`, `vent_all`.
 - **Live settings:** `set_run_settings`, `set_spec_settings`, `default_data_dir`,
   `set_pump_limits`, `tare_pump`.
-- **Backend:** `switch_backend` (rebuilds pumps + beamline, rewires temperature).
-- **Exit:** `shutdown` (idle pumps, stop the loop, idle again, close the pump serial ports, then close shutter and release SPEC control).
+- **Backend:** `switch_backend` (rebuilds pumps + instrument + heater via `_build_links`;
+  refused while autonomous mode is on).
+- **Instruments:** `set_instruments`, `readiness`, `instrument_status`, `test_heater`,
+  `saxspoint_ping` / `saxspoint_stop` / `saxspoint_transfer_test`, `_cool_old_link`
+  (cools the old heater before a swap).
+- **Exit:** `shutdown` (idle pumps, stop the loop, idle again, close the pump serial ports, cool a separate heater, then close shutter and release SPEC control).
 - **UI feed:** `status()` — the dict the app streams (state, pumps, temperature{current,
   bstop,i0}, spec{…}, last_collect).
 
@@ -167,6 +200,17 @@ arm (see the lifecycle below).
   guarded), `zero_pumps` (reagents at run end), `tare`, `tick`, `state`.
 - `TempController` — `set_temperature` (commands the beamline `csettemp` when wired),
   `read`, `tick` (throttled beamline read → `current`/`bstop`/`i0`), `is_stable`.
+
+## src/beamline/saxspoint.py + saxspoint_transfer.py: the SAXSpoint 700
+
+- `SaxspointDriver` (the beamline interface, trigger only): `_send` is the only socket
+  write and refuses anything but `ping` / `start` / `stop`; `ping`, `_do_collect`
+  (`start` with the postfix, waits for this postfix's `finished`, then the file),
+  `stop_experiment`; `_do_set_temperature` refuses. `SaxsdriveSim`: the simulated
+  SAXSdrive used in Simulation and by the tests.
+- `DataTransfer` (`LocalSource` / `SftpSource`): read only on the instrument side;
+  `snapshot` before a shot, `wait_for` copies only new files once their size settles.
+- Every command: `docs/SAXSPOINT_COMMANDS.md`.
 
 ## src/beamline/driver.py — the ONLY thing that talks to SPEC/bServer
 
@@ -188,7 +232,8 @@ arm (see the lifecycle below).
 ## Config & macros
 
 - `reactor/config.yml` — pumps, `arming`, `flush`, `safety`, `temperature`, `run`,
-  `folders`, `spec`. Key-by-key reference: `docs/REACTOR_SETUP.md` §5.
+  `folders`, `instrument`, `heater`, `saxspoint`, `spec`. Key-by-key reference:
+  `docs/REACTOR_SETUP.md` §3.
 - `reactor/macros/Singlesnapshot.flat.template.txt` — used by **commands** mode
   (plain action commands, values inlined).
 - `reactor/macros/Singlesnapshot.template.txt` — **qdo mode only** (SPEC variable

@@ -1,5 +1,14 @@
 # LLM-assisted structure fitting: plan
 
+> **Status (November 2026): phases 1 to 4 built; phase 5 partly built.** Built:
+> features, context, the Catalogue + BIC baseline, the benchmark and the AI
+> proposer (`src/fitting/llm_structure.py`, guarded by `src/fitting/ai_guard.py`),
+> with a per-campaign knowledge bundle (`src/fitting/fit_knowledge.py`). Phase 5:
+> the expert-cases reader exists (`fit_knowledge.expert_cases`) but
+> `ai_knowledge/cases/` holds no cases yet; WAXS pairing and Guinier reading the
+> fitter's decisions are not started. The AI score on the benchmark still has to
+> be run on the operator's machine.
+
 > **Status, 2026-10-22.** Phase 1 is built: `src/analysis/features.py` (curve
 > features incl. oscillation minima), `src/analysis/fit_context.py` (pipeline
 > context, `chemistry.yml` template), BIC/AIC and parameter errors in
@@ -23,7 +32,7 @@
 > cache, traces, fallback to Catalogue + BIC). Its benchmark score needs the AI
 > login, so it is run on the operator's machine (command in
 > `docs/benchmarks/FITTER_BENCHMARK_2026-10.md`).
-> Phase 5 is NEVER BUILT yet.
+> Phase 5 was NEVER BUILT as of October 2026 (see the November status above).
 > Knowledge, 2026-10-25: the bundle is now chosen per campaign in the Analyser
 > (`src/fitting/fit_knowledge.py`): Guinier's sources part by part, plus this
 > project's notes and judged fits, frozen at Start with a hash, with a

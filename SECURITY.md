@@ -1,9 +1,11 @@
 # AI token handling
 
 **What this is for.** Setting up the token the Guinier AI assistant (port 5109)
-needs, and keeping it safe. The other optional AI features (the Quality Gate's LLM
-check, the AI stall reading in Autonomous Watch) use the same `ANTHROPIC_*`
-variables. Everything else in the platform works without a token.
+needs, and keeping it safe. Every other optional AI feature uses the same login:
+the Autonomous Analyser's AI fitter, AI Advisor / Co-pilot / Pilot, knowledge
+drafting and loop advice (all through `src/ai/models.py`), the Quality Gate's LLM
+check and the AI stall reading in Autonomous Watch. Everything else in the
+platform works without a token.
 
 The AI features reach **SLAC-managed AI services** through the enterprise gateway
 (SLAC IT KB0015379). The token is a privileged credential: treat it like a
@@ -16,7 +18,7 @@ control.
 |---|---|---|
 | Endpoint | `https://ai-api.slac.stanford.edu` | No |
 | Auth | `ANTHROPIC_AUTH_TOKEN` (Bearer) — your SLAC API token | **Yes** |
-| Model | `us.anthropic.claude-sonnet-4-6` (gateway/Bedrock id) | No |
+| Model | `us.anthropic.claude-sonnet-4-6` (gateway/Bedrock id; the default) | No |
 | Network | SLAC onsite **or** SLAC VPN (gateway is unreachable offsite) | — |
 
 Request a token via ServiceNow:
@@ -24,7 +26,8 @@ Request a token via ServiceNow:
 
 ## How this project consumes it
 
-`src/ai/assistant.py` reads everything from the **environment** (never the repo):
+`src/ai/assistant.py`, and `src/ai/models.py` for every other AI caller, read
+everything from the **environment** (never the repo):
 
 - `ANTHROPIC_AUTH_TOKEN` → Bearer auth (preferred, SLAC gateway)
 - `ANTHROPIC_BASE_URL`   → gateway endpoint
@@ -36,6 +39,17 @@ from **`~/.claude/settings.json`** (the same file the Claude Code CLI uses) — 
 you configure the token in **one place** and both tools share it. Real
 environment variables always take precedence; the doc placeholder token is
 ignored.
+
+The gateway only accepts its own model ids (`us.anthropic.…`); a bare id such as
+`claude-sonnet-5` is rejected. The default model is, in order: an app-specific
+variable (e.g. `SWAXS_DESIGN_MODEL`), `ANTHROPIC_MODEL`, the settings file's
+`ANTHROPIC_DEFAULT_SONNET_MODEL`, then `us.anthropic.claude-sonnet-4-6`. The
+Analyser lets you pick another model and test the connection; from a terminal,
+`python tools/ai_check.py` makes one tiny real call and prints no secret.
+
+Off SLAC only, `src/ai/models.py` also reads `ANTHROPIC_API_KEY` (direct
+Anthropic API) from the project's `.env` as a last fallback. The SLAC token never
+goes there.
 
 ## Recommended setup — single source: `~/.claude/settings.json`
 
@@ -75,6 +89,16 @@ file with a text editor (the `chmod` steps do not apply).
 (e.g. from macOS Keychain: `export ANTHROPIC_AUTH_TOKEN="$(security
 find-generic-password -s slac-anthropic -w)"`). Environment variables always win
 over the settings file. Never put the token in `.env` or anywhere in the repo.
+
+## Other credentials
+
+- **Slack webhook** (Autonomous Watch): `SWAXS_SLACK_WEBHOOK_URL` in `.env`
+  (git-ignored). Anyone with the URL can post to the channel: treat it as a secret.
+- **SFTP passwords** (Calibration's data copy, SAXSpoint file transfer): typed in
+  the app and kept for the session only, never saved. For a key, only its path is
+  stored (e.g. `saxspoint.transfer.key_path`), never the key itself.
+- The hub, Guinier and the reactor refuse cross-site requests, so another web page
+  open in the same browser cannot drive the pumps or the X-ray instrument.
 
 ## Rotation & exposure
 

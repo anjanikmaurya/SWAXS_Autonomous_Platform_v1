@@ -3,13 +3,14 @@
 A local, AI-assisted toolkit for **small- and wide-angle X-ray scattering
 (SAXS/WAXS)**: from raw 2D detector images to 1D curves, background subtraction,
 structural analysis and, optionally, a closed autonomous loop that runs a flow
-reactor at the beamline. Built around the SSRL Beamline 1-5 workflow, configurable
-for other setups.
+reactor at the X-ray instrument. Built around the SSRL Beamline 1-5 workflow; the
+lab Anton Paar SAXSpoint 700 can be chosen instead, and other setups are configurable.
 
 Everything runs on your own machine as local web pages, and your data stays in the
 project folder you choose. Outbound connections are all optional: the Claude API
-(AI assistant and AI quality grading), SFTP to a beamline host (Calibration's data
-copy), HTTP to the SPEC bServer (real beamline control) and Slack (notifications).
+(Guinier, the Analyser's AI options, AI quality grading), SFTP to a beamline or
+SAXSpoint PC (data copy), HTTP to the SPEC bServer (beamline control), TCP to
+SAXSdrive (SAXSpoint trigger) and Slack (notifications).
 
 **New machine?** Go to [Quick start](#quick-start) below (about 10 minutes, macOS,
 Windows or Linux). Full guide with troubleshooting: [QUICKSTART.md](QUICKSTART.md).
@@ -30,22 +31,32 @@ normally move through them in this order:
 | <img src="assets/icons/docs/swaxs-quality.svg" width="20" height="20" alt=""> | **Quality Gate** | 5105 | AI good/bad grading of subtracted curves, sorted into `Good/` and `NeedsReview/` |
 | <img src="assets/icons/docs/swaxs-analysis.svg" width="20" height="20" alt=""> | **Data Analysis** | 5106 | Guinier, Porod, Kratky, p(r), model fitting (sasmodels), peaks |
 | <img src="assets/icons/docs/swaxs-autofit.svg" width="20" height="20" alt=""> | **Autonomous Analyser** | 5107 | Fits nanoparticle size, PDI and phase, and proposes the next synthesis conditions (Bayesian optimisation) |
-| <img src="assets/icons/docs/swaxs-synthesis.svg" width="20" height="20" alt=""> | **Autonomous Synthesis** | 5108 | Five-pump flow reactor plus SPEC beamline control (temperature, 2D collection, auto flush); starts in Simulation |
-| <img src="assets/icons/docs/swaxs-guinier-ai.svg" width="20" height="20" alt=""> | **Guinier** | 5109 | AI assistant: ask about your data, get plots and hints |
+| <img src="assets/icons/docs/swaxs-synthesis.svg" width="20" height="20" alt=""> | **Autonomous Synthesis** | 5108 | Five-pump flow reactor, its X-ray instrument (Beamline 1-5 through SPEC, or SAXSpoint 700, trigger only) and heater (through SPEC, a separate controller, or none); flushes, backgrounds at the sample's temperature; starts in Simulation |
 | <img src="assets/icons/docs/swaxs-watch.svg" width="20" height="20" alt=""> | **Autonomous Watch** | 5110 | Watches the autonomous loop for stalls and sends every platform notification (Slack) |
+| <img src="assets/icons/docs/swaxs-guinier-ai.svg" width="20" height="20" alt=""> | **Guinier** | 5109 | AI assistant: ask about your data, get plots and hints (listed last in the hub) |
 
 A typical **data** session: reduce → average → subtract → (quality gate) →
 analyse, with the assistant available throughout.
 
 ### The autonomous loop (optional)
 
-Autonomous Synthesis runs a recipe (temperature and flows) and triggers a SPEC 2D
-collection of the sample and its background, both tagged with the `recipe_id` →
+Autonomous Synthesis runs a recipe (temperature and flows) and triggers a 2D
+collection of the sample and of its background (measured at the sample's
+temperature), both tagged with the `recipe_id` →
 the data apps reduce, average and subtract it → the Autonomous Analyser fits size
-and PDI and writes the next condition → the reactor runs it. Stop and E-stop act on
-the pumps only and never interrupt an X-ray collection. Turning **Run
+and PDI and writes the next condition → the reactor runs it. A run is held (flow
+unchanged) while its shot is still being measured. Stop and E-stop never interrupt
+an X-ray collection: E-stop stops the pumps and leaves the temperature as it is;
+Stop also cools the reactor when nothing follows. Turning **Run
 autonomously** off pauses after the current condition (the queue is kept); that
 paused window is when beamline settings can be changed.
+
+Before a real run, work through the reactor's first tab, **Instruments**, in order:
+1 Setup (Simulation or Hardware, X-ray instrument, heater) · 2 Pumps · 3 X-ray
+instrument · 4 Heater and temperature · 5 Readiness checks. Start is refused until
+the chosen instrument and heater are ready. Recipe ids are letters, digits, `_` and
+`-` (at most 64), and no `_`-separated part may be a role word such as `sample` or
+`bkg`.
 
 To rehearse the whole loop on a laptop with synthetic data, see
 [docs/SIMULATED_2D_DATA.md](docs/SIMULATED_2D_DATA.md). For a real run, follow
@@ -170,7 +181,7 @@ All apps read and write inside one project folder:
 ```
 <project_root>/
 ├── 2D/
-│   ├── SAXS/                 # *.raw detector images (+ *.raw.pdi metadata)
+│   ├── SAXS/                 # *.raw detector images (+ *.raw.pdi metadata); SAXSpoint NeXus files land here too
 │   ├── WAXS/
 │   └── *.csv                 # beamline metadata, if metadata_format: "csv"
 ├── poni/                     # pyFAI calibration (*.poni) + detector masks (*.edf)
@@ -246,10 +257,12 @@ More: [QUICKSTART.md § Troubleshooting](QUICKSTART.md#troubleshooting).
 | Run an autonomous campaign at the beamline | [docs/AUTONOMOUS_RUN_STEPS.md](docs/AUTONOMOUS_RUN_STEPS.md), then [docs/audits/PRE_BEAMTIME_READINESS.md](docs/audits/PRE_BEAMTIME_READINESS.md) |
 | Set up the reactor software and rig | [docs/REACTOR_SETUP.md](docs/REACTOR_SETUP.md), [docs/REACTOR_HARDWARE_SETUP.md](docs/REACTOR_HARDWARE_SETUP.md), [docs/PUMP_FLOW_CALIBRATION.md](docs/PUMP_FLOW_CALIBRATION.md) |
 | Bench-test the SPEC/beamline link | [tools/BEAMLINE_TESTING.md](tools/BEAMLINE_TESTING.md) |
+| Use the SAXSpoint 700 | [docs/SAXSPOINT_COMMANDS.md](docs/SAXSPOINT_COMMANDS.md) (`tools/saxspoint_ping.py`, then `tools/saxspoint_trigger_test.py`); vendor manuals in `manuals/` |
 | Get Slack alerts | [docs/NOTIFICATIONS.md](docs/NOTIFICATIONS.md) |
 | Set up the AI token | [SECURITY.md](SECURITY.md) |
 | Plug in your own program (e.g. your own ML model) | [docs/INTEGRATING_YOUR_OWN_CODE.md](docs/INTEGRATING_YOUR_OWN_CODE.md) |
 | See what changed recently | [docs/CHANGELOG.md](docs/CHANGELOG.md) |
+| Find any other doc | [docs/README.md](docs/README.md) (one line per doc) |
 | Develop on the code | [CLAUDE.md](CLAUDE.md) (developer guide), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | Work on two computers | [SYNC.md](SYNC.md) |
 
@@ -312,14 +325,14 @@ The state of the code, and what is known to be unfinished:
 | What changed recently | [docs/CHANGELOG.md](docs/CHANGELOG.md) |
 | How the system is built (hub, event bus, manifest, `src/` map) | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | Known open defects, each with status and evidence | [docs/audits/OPEN_DEFECTS.md](docs/audits/OPEN_DEFECTS.md) |
-| All audits (reactor, beamline safety, assistant, autofit, watch) | [docs/audits/README.md](docs/audits/README.md) |
+| All audits (reactor, synthesis, beamline safety, assistant, analyser, watch) | [docs/audits/README.md](docs/audits/README.md) |
 | Readiness for an unattended multi-day run | [docs/CONTINUOUS_RUN_HARDENING_PLAN.md](docs/CONTINUOUS_RUN_HARDENING_PLAN.md) |
 | How σ(q) is estimated and propagated | [docs/ERROR_PROPAGATION.md](docs/ERROR_PROPAGATION.md) |
 | Optimiser parameter space and convergence | [docs/PARAMETER_SPACE_AND_CONVERGENCE.md](docs/PARAMETER_SPACE_AND_CONVERGENCE.md) |
 | Plans not yet built (modular Synthesis app, autopilot) | [docs/design/](docs/design/) |
 
-Tests: `python -m pytest` from the activated environment (about 1600 tests, a
-few minutes; no hardware or network needed). The reactor runs in **Simulation**
+Tests: `python -m pytest` from the activated environment (about 1600 test
+functions, a few minutes; no hardware or network needed). The reactor runs in **Simulation**
 by default, and [docs/SIMULATED_2D_DATA.md](docs/SIMULATED_2D_DATA.md) rehearses
 the closed loop on synthetic data, so the whole platform can be tried on a
 laptop without beam or hardware.
