@@ -629,7 +629,7 @@ select{background:var(--surface2);border:1px solid var(--border-strong);border-r
         <span id="collectBadge" style="display:none;margin-left:auto;font-size:var(--fs-xs);font-weight:700;padding:2px 10px;border-radius:999px;background:var(--err-lt);color:var(--err-text)"></span></div>
       <canvas id="blChart" style="width:100%;height:190px;display:block"></canvas>
       <div id="blLegend" style="margin-top:8px;line-height:2"></div>
-      <div class="muted" style="margin-top:4px">Temperature (left axis) with bstop &amp; I₀ counts (right axis). Dashed <svg class="ico" aria-hidden="true"><use href="#swaxs-ui-collect"/></svg> markers show when a SPEC 2D collection was triggered.</div>
+      <div class="muted" style="margin-top:4px"><span id="liveBlNote">Temperature (left axis) with bstop &amp; I₀ counts (right axis).</span> Dashed <svg class="ico" aria-hidden="true"><use href="#swaxs-ui-collect"/></svg> markers show when an X-ray collection was triggered.</div>
     </div>
           <div class="card">
       <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-bars"/></svg> Run status</div>
@@ -1066,7 +1066,11 @@ function blLegendHTML(st){
   const T=st.temperature||{};
   const item=(c,l,v)=>`<span style="display:inline-flex;align-items:center;gap:5px;margin-right:14px;font-size:12px">
     <i style="width:10px;height:10px;border-radius:2px;background:${c}"></i>${l}: <b>${v}</b></span>`;
-  return item('#d44a55','temperature', T.current!=null?T.current.toFixed(2)+' °C':'—')
+  const tl = item('#d44a55','temperature', T.current!=null?T.current.toFixed(2)+' °C':'—');
+  // the SAXSpoint reports no bstop / I₀ through its trigger interface: do not
+  // show two legend entries that can only ever read "—"
+  if((window._ins||{}).measure==='saxspoint') return tl;
+  return tl
        + item('#3a7bd5','bstop', T.bstop!=null?Number(T.bstop).toFixed(4):'—')
        + item('#00838F','I₀', T.i0!=null?Number(T.i0).toFixed(4):'—');
 }
@@ -1203,6 +1207,10 @@ function renderInstr(st){
   }
   $('dcWhat').textContent = sp ? 'SAXSpoint 700, trigger only' : 'Beamline 1-5, SPEC';
   const lt=$('liveBlTitle'); if(lt) lt.textContent = sp ? 'Live temperature (the SAXSpoint has no live bstop / I₀)' : 'Live beamline: temperature, bstop, I₀';
+  const ln=$('liveBlNote'); if(ln) ln.textContent = sp
+    ? (I.heater==='separate' ? 'Temperature from the separate heater (left axis).'
+       : 'No heater chosen: no temperature reading.')
+    : 'Temperature (left axis) with bstop & I₀ counts (right axis).';
   const idle=['idle','ready','estop'].includes(st.state);
   document.querySelectorAll('#spCard .btn').forEach(b=>{ if(/Test trigger/.test(b.textContent)) b.disabled=!idle; });
   // RU12: the choice buttons say which one is chosen
