@@ -88,3 +88,24 @@ try:  # pragma: no cover - environment-dependent
     import pandas           # noqa: F401
 except Exception:
     pass
+
+
+# The reactor app, imported with no project selected, makes its watched folders
+# (1D/SAXS/Conditions, …/done) relative to the working directory, i.e. in the
+# code folder. Remove that tree at the end of the session if the session made it
+# and it holds no files (never touches a 1D/ that was already there or has data).
+_STRAY_1D = _ROOT / "1D"
+_STRAY_1D_EXISTED = _STRAY_1D.exists()
+
+
+def pytest_sessionfinish(session, exitstatus):  # pragma: no cover - cleanup only
+    if _STRAY_1D_EXISTED or not _STRAY_1D.is_dir():
+        return
+    try:
+        if any(p.is_file() for p in _STRAY_1D.rglob("*")):
+            return
+        for d in sorted(_STRAY_1D.rglob("*"), key=lambda p: len(p.parts), reverse=True):
+            d.rmdir()
+        _STRAY_1D.rmdir()
+    except OSError:
+        pass

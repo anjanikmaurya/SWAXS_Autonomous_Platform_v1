@@ -32,8 +32,11 @@ APPS = ["hub", "calibration", "reduction", "average", "background", "quality",
 
 @pytest.mark.skipif(NODE is None, reason="node not installed")
 @pytest.mark.parametrize("app_id", APPS)
-def test_every_inline_script_parses(app_id, monkeypatch):
+def test_every_inline_script_parses(app_id, monkeypatch, tmp_path):
     monkeypatch.setenv("SWAXS_NO_RESUME", "1")
+    # A throwaway project, so an app that makes its folders on import (the
+    # reactor's 1D/SAXS/Conditions) does not make them in the code folder.
+    monkeypatch.setenv("SWAXS_PROJECT", str(tmp_path))
     monkeypatch.setenv("SWAXS_REACTOR_BACKEND", "mock")
     monkeypatch.setenv("SWAXS_SLACK_WEBHOOK_URL", "")     # never notify from a test
     mod = importlib.import_module(f"{app_id}.app")
