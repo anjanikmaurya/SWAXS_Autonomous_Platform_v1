@@ -72,7 +72,9 @@ None in §3.
    Hardware asks first), the **X-ray instrument** (**Beamline 1-5** or **SAXSpoint
    700**) and the **Heater** (**Through the beamline (SPEC)**, **Separate
    controller** or **None**). Changeable only when idle and with
-   autonomous mode off; queued conditions are re-checked for the new setup; a change clears the checks. Hardware refuses a separate
+   autonomous mode off; queued conditions are re-checked for the new setup, and the X-ray
+   instrument does not change while Analyser conditions are queued (Pause or Abort
+   the campaign first: one campaign, one instrument); a change clears the checks. Hardware refuses a separate
    heater until its driver exists.
 2. **2 · Pumps**: **Tare** per pump (**Pressure** with the air disconnected,
    **Flow** with no flow through the sensor, or **Both**; Hardware, idle only), then

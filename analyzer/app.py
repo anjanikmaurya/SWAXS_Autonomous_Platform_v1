@@ -704,12 +704,27 @@ def _advance_campaign() -> None:
     if _campaign.status_str == "running":
         if _paused:
             return                      # Pause: hold back the next condition
+        why = _instrument_mismatch()
+        if why:
+            # never write a condition the campaign cannot learn from
+            _set_paused_for_instrument(why)
+            return
         if _is_ai(_campaign) and _campaign.wants_ai_pick():
             _kick_ai("pick")            # the AI chooses in the background
             return
         _advance_sync()
         return
     _report_end()
+
+
+def _set_paused_for_instrument(why: str) -> None:
+    """Lock held. Pause the campaign because the X-ray instrument changed."""
+    global _paused
+    if not _paused:
+        _paused = True
+        _emit(f"⏸ campaign paused: {why}. No new condition is written. Abort it and "
+              f"start a new campaign for the new instrument, or switch the reactor "
+              f"back and press Resume.", "warn")
 
 
 def _advance_sync() -> None:
@@ -1452,7 +1467,8 @@ def _continue_run() -> dict:
     meta_keys = ("objective", "started_at", "operator", "run_no", "run_tag",
                  "goal", "spec_units", "optimiser", "optimiser_requested",
                  "size_range", "fitter", "method_params", "expected_shape", "seeds",
-                 "seed_kinds", "knowledge", "prior", "ai", "fit_knowledge", "told")
+                 "seed_kinds", "knowledge", "prior", "ai", "fit_knowledge", "told",
+                 "instrument")
     cfg = {k: rec[k] for k in cfg_keys if k in rec}
     meta = {k: rec[k] for k in meta_keys if k in rec}
     campaign_id = str(rec.get("campaign_id") or "")
@@ -1582,7 +1598,7 @@ def _accept_late_result(name: str, res: dict) -> bool:
     sz = res.get("size") or {}
     size, pdi, conf = sz.get("radius"), res.get("pdi"), res.get("confidence", 0.0)
     model = res.get("model") or "polydisperse_sphere"
-    held = held_reason(model, _expected_shape())
+    held = _held_for(rid, model)
     try:
         rec = _campaign.replace_failed(rid, size, pdi, conf, held=held, model=model)
     except Exception as exc:
@@ -1676,7 +1692,7 @@ def _tell_recipe(rid: str, name: str, it: dict, note: str = "") -> None:
         # A fit of another structure than the campaign expects is HELD: it uses
         # its budget slot but does not steer the search until the operator
         # accepts it (src/optimizer/intake_rules.py).
-        held = held_reason(model, _expected_shape())
+        held = _held_for(rid, model)
         try:
             _campaign.tell(params, size, pdi, conf, recipe_id=rid, held=held, model=model)
             _campaign.history[-1]["source_file"] = name
@@ -1694,7 +1710,13 @@ def _tell_recipe(rid: str, name: str, it: dict, note: str = "") -> None:
               f"(loss={_campaign.history[-1]['loss']:.3f})" + (f" [{note}]" if note else ""), "info")
         if _is_ai(_campaign) and _campaign.review_due():
             _kick_ai("review")
-        if held:
+        if held == "instrument":
+            _got = _run_instrument(rid) or "?"
+            _emit(f"⏸ {rid} was measured on {_INSTRUMENT_NAMES.get(_got, _got)}, not on "
+                  f"{_INSTRUMENT_NAMES.get(_campaign_instrument(), '?')} like this campaign: "
+                  f"HELD (counts against the budget, does not steer the search). Accept "
+                  f"it in Fitting only if the data are comparable.", "warn")
+        elif held:
             _emit(f"⏸ {rid} fitted as {model}, not the expected shape: HELD (counts "
                   f"against the budget, does not steer the search). Accept it in "
                   f"Fitting if it should count.", "warn")
@@ -2820,6 +2842,8 @@ def _campaign_status() -> dict:
     st["paused"] = bool(_paused)
     st["ai_busy"] = dict(_ai_busy)
     st["expected_shape"] = _expected_shape()
+    st["instrument"] = _campaign_instrument()            # what this campaign learns from
+    st["instrument_mismatch"] = _instrument_mismatch()
     _k = (_campaign_meta or {}).get("knowledge") or {}
     if _k:
         st["knowledge"] = {"set_id": _k.get("set_id"), "name": _k.get("name"),
@@ -2932,6 +2956,70 @@ def _expected_shape() -> str:
     """The running campaign's expected shape. A campaign started before this
     setting existed has none recorded and keeps its old behaviour: any shape."""
     return str((_campaign_meta or {}).get("expected_shape") or "any")
+
+
+# ── one campaign, one X-ray instrument (Nov 2026) ────────────────────────────
+# Beamline 1-5 and the SAXSpoint 700 differ in flux, q-range, resolution and
+# background, so a campaign learns from one of them only. It records the
+# reactor's instrument when it starts; a result measured on another one is HELD
+# (like a wrong shape: counts against the budget, does not steer the search,
+# Accept lets it count), and no new condition is written while the reactor is
+# set to another instrument (the campaign pauses).
+_INSTRUMENT_NAMES = {"beamline": "Beamline 1-5", "saxspoint": "SAXSpoint 700"}
+
+
+def _reactor_instrument() -> str | None:
+    """The reactor's chosen X-ray instrument ("beamline" | "saxspoint"), from the
+    state file it keeps in this project, or None when unknown."""
+    if not _project_root:
+        return None
+    try:
+        from src.runstate import load_state                 # noqa: PLC0415
+        st = load_state(_project_root, "reactor_instruments", honour_no_resume=False)
+        m = str((st or {}).get("measure") or "").strip().lower()
+        return m if m in _INSTRUMENT_NAMES else None
+    except Exception:                                       # noqa: BLE001
+        return None
+
+
+def _run_instrument(rid: str) -> str | None:
+    """Which instrument measured this condition: the reactor's run record
+    (<rid>.done.json), else the reactor's current choice (a run that has not
+    ended cannot have changed instrument). None when unknown."""
+    try:
+        p = _feedback_dir() / f"{rid}.done.json"
+        if p.is_file():
+            m = str(json.loads(p.read_text(encoding="utf-8")).get("instrument") or "").lower()
+            if m in _INSTRUMENT_NAMES:
+                return m
+    except Exception:                                       # noqa: BLE001
+        pass
+    return _reactor_instrument()
+
+
+def _campaign_instrument() -> str | None:
+    return (_campaign_meta or {}).get("instrument") or None
+
+
+def _held_for(rid: str, model: str | None) -> str | None:
+    """Why this result is held, or None: 'instrument' (measured on another X-ray
+    instrument than the campaign's), else the shape rule."""
+    want = _campaign_instrument()
+    if want:
+        got = _run_instrument(rid)
+        if got and got != want:
+            return "instrument"
+    return held_reason(model, _expected_shape())
+
+
+def _instrument_mismatch() -> str | None:
+    """A message when the reactor is now set to another instrument than the
+    running campaign's, else None."""
+    want, now = _campaign_instrument(), _reactor_instrument()
+    if want and now and now != want:
+        return (f"the reactor now measures with {_INSTRUMENT_NAMES[now]}, but this "
+                f"campaign learns from {_INSTRUMENT_NAMES[want]} data")
+    return None
 
 
 def _cold_start_request(b: dict, space, cfg: dict) -> tuple[int, list, list, str, dict]:
@@ -3135,6 +3223,10 @@ def api_campaign_start():
                 _campaign_meta["size_range"] = _size_range
             # what steers the search, recorded so resume and Continue keep it
             _campaign_meta["expected_shape"] = _shape
+            # the X-ray instrument it learns from (one campaign, one instrument)
+            _ins_now = _reactor_instrument()
+            if _ins_now:
+                _campaign_meta["instrument"] = _ins_now
             if _settle_req is not None:
                 _campaign_meta["batch_settle_s"] = _settle_req
             if _ai:

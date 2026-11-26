@@ -73,7 +73,7 @@ conditions this app runs.
    operator procedure: `docs/AUTONOMOUS_RUN_STEPS.md` §3):
    - **1 · Setup**: the mode (Simulation | Hardware, the same switch as the top
      bar), the X-ray instrument (Beamline 1-5 or SAXSpoint 700) and the heater
-     (through SPEC, separate controller, None). Idle, autonomous off; queued conditions are re-checked for the new setup.
+     (through SPEC, separate controller, None). Idle, autonomous off; queued conditions are re-checked for the new setup, and the X-ray instrument never changes while Conditions-folder (Analyser campaign) conditions are queued.
    - **2 · Pumps**: **Tare** (Hardware only: pressure with the air disconnected,
      flow with no flow) and **Limits and calibration (µL/min)**: Min, Max and
      **Cal ×** per pump, then **Apply limits** (saved to `reactor_limits.json`).

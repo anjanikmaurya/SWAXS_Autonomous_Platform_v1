@@ -539,6 +539,18 @@ but is left out of the GP (and the Pareto front, and TuRBO's trust region), and
 cannot be the best or the hit, until `POST /api/campaign/accept`. Held and model
 are in `history.csv`.
 
+**One campaign, one X-ray instrument** (Nov 2026): Beamline 1-5 and the SAXSpoint
+700 give different data (flux, q-range, resolution, background), so a campaign
+learns from one only. At **Start** it records the reactor's instrument (meta
+`instrument`, read from the reactor's `.swaxs_state/reactor_instruments`). A
+result whose run record (`<recipe_id>.done.json`, `instrument`) shows another
+instrument is held with `held: "instrument"` (Accept only if the data are
+comparable). While the reactor is set to another instrument the campaign pauses
+and writes no new condition (status `instrument_mismatch`); switch the reactor
+back and **Resume**, or **Abort** and start a new campaign. The reactor itself
+refuses to change instrument while Conditions-folder conditions are queued.
+Campaigns started before this have no `instrument` and hold nothing for it.
+
 **Pause**: while paused no new condition is written; a result for an issued
 condition is still told to the optimiser; Resume writes the next condition if
 none is pending. The pause state survives a restart.
@@ -643,7 +655,7 @@ campaign per design-loop method (fit accuracy, no stall, gets near the target);
 | `POST /api/analyze_existing` | backfill of unfitted profiles |
 | `GET /api/stream` | SSE: first frame up to 200 newest rows, then only new rows, log lines and campaign status |
 | `GET/POST /api/methods` | list and select fitting method and search strategy |
-| `GET /api/campaign` | status, `pending` recipe ids, conditions folder, goal, `paused`, `held`, `expected_shape`, `confidence_min`, `n_held`, `runs` (the last 40, with who chose them and the verdict), `knowledge`, `ai` |
+| `GET /api/campaign` | status, `pending` recipe ids, conditions folder, goal, `paused`, `held`, `expected_shape`, `instrument`, `instrument_mismatch`, `confidence_min`, `n_held`, `runs` (the last 40, with who chose them and the verdict), `knowledge`, `ai` |
 | `POST /api/campaign/start` | start a campaign (body keys above) |
 | `POST /api/campaign/abort` | operator abort |
 | `POST /api/campaign/pause` | `{paused: true|false}`; 409 when no campaign is running |

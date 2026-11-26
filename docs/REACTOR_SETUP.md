@@ -69,7 +69,10 @@ file, restart the app.
 
 **X-ray instrument and heater** are two more choices, on **Instruments → 1 ·
 Setup**, changed only when idle and with autonomous mode off; queued conditions are
-re-checked for the new setup and the change is refused if one cannot run there:
+re-checked for the new setup and the change is refused if one cannot run there.
+The X-ray instrument is never changed while conditions from the Conditions folder
+(the Analyser campaign) are queued: one campaign learns from one instrument; the
+Analyser also holds results from another instrument and pauses:
 
 | Choice | Options (config value) | Notes |
 |---|---|---|

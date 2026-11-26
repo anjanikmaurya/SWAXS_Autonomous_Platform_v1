@@ -770,6 +770,7 @@ if _project_root:
     _restore_run_settings()
     _restore_spec_settings()
     _restore_instruments()
+    _persist_instruments()     # the analyser reads which instrument measures (campaign check)
     _restore_auto_run()
 
 
@@ -1002,6 +1003,7 @@ def set_project():
         _watch_lastsig.clear()
         _load_limits()          # pick up saved per-pump flow limits
         _load_recipes_folder()  # pick up saved conditions-folder override
+        _persist_instruments()  # the analyser reads it from this project
     return jsonify({"ok": True})
 
 

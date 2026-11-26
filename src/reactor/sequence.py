@@ -726,6 +726,8 @@ class SequenceMixin:
             "reason": reason,
             "status": "abandoned",
             "backend": self.backend,                # mock | real (OPEN_DEFECTS R8)
+            "instrument": getattr(self, "measure", "beamline"),
+            "heater": getattr(self, "heater_mode", "instrument"),
         }
         self.history.append(record)
         try:

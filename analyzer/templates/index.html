@@ -969,7 +969,7 @@ function _isSphere(m){ return _SPHERES.includes(_baseModel(m)); }
 function scoredOf(r){
   const c=_camp; if(!c || c.status==='idle') return '';
   const held=(c.held||[]).find(h=>h.recipe_id && r.name.includes(h.recipe_id));
-  if(held) return '<span class="scored-held" title="fitted as '+(held.model||'?')+', not the expected shape">held</span>';
+  if(held) return '<span class="scored-held" title="'+(held.reason==='instrument'?'measured on another X-ray instrument than this campaign':'fitted as '+(held.model||'?')+', not the expected shape')+'">held</span>';
   if(c.confidence_min!=null && (+r.confidence||0) < +c.confidence_min) return '<span class="scored-weak">weak</span>';
   return 'yes';
 }
@@ -1978,7 +1978,9 @@ function renderHeldBox(name){
   const h=(_camp&&_camp.held||[]).find(x=>x.recipe_id && name && name.includes(x.recipe_id));
   if(!h){ box.style.display='none'; box.innerHTML=''; return; }
   box.style.display='block';
-  box.innerHTML=`<b>Held:</b> fitted as ${esc(h.model||'?')}, not the expected shape. It counts against the budget but does not steer the search. `
+  box.innerHTML=(h.reason==='instrument'
+      ? `<b>Held:</b> measured on another X-ray instrument than this campaign. It counts against the budget but does not steer the search. Accept only if the data are comparable. `
+      : `<b>Held:</b> fitted as ${esc(h.model||'?')}, not the expected shape. It counts against the budget but does not steer the search. `)
     +`<button class="btn btn-ghost btn-sm" type="button" onclick="acceptHeld('${esc(h.recipe_id)}')">Accept: let it count</button>`;
 }
 async function acceptHeld(rid){
@@ -2132,10 +2134,11 @@ function renderCampaign(c){
     // will ever run. Say so in the status line, not only in the log.
     txt += ` · WARNING: conditions go to ${c.conditions_folder} but the reactor watches ${c.conditions_folder_reactor}`;
   }
-  if(c.paused) txt += ' · PAUSED: no new recipe is issued until Resume (Report tab)';
+  if(c.paused) txt += ' · PAUSED: no new recipe is issued until Resume (Setup tab)';
   if(c.ai_busy && c.ai_busy.pick) txt += ' · the AI is choosing the next recipe';
   const nh=(c.held||[]).length;
   if(nh) txt += ` · ${nh} held result(s) waiting in Fitting`;
+  if(c.instrument_mismatch) txt += ` · PAUSED: ${c.instrument_mismatch}`;
   (c.collecting||[]).forEach(b=>{ txt += ` · ${b.recipe_id}: ${b.n} batch(es), best conf ${num(b.best_conf,2)}, `
     + (!(c.batch_settle_s>0) ? 'waiting for its AI fit'
        : b.run_done ? `learns when no batch comes for ${Math.round((c.batch_settle_s||0)/60)} min` : 'waiting for the run to end'); });

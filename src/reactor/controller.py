@@ -886,6 +886,20 @@ class ReactorController(SequenceMixin, SupervisorMixin, CollectionMixin):
             if self._pending is not None:
                 return False, ("a condition is staged behind its blank: wait for it to start, "
                                "or clear the queue")
+            # Conditions from the Conditions folder are (usually) the Analyser's
+            # campaign, which learns from one instrument: they never move to
+            # another one. Typed conditions are re-checked below.
+            if m != self.measure:
+                camp = [r.recipe_id for r, _ in self.queue
+                        if str(getattr(r, "source", "")).startswith("folder:")]
+                if camp:
+                    more = f" (and {len(camp) - 3} more)" if len(camp) > 3 else ""
+                    return False, (
+                        f"not changed: {len(camp)} queued condition(s) came from the Conditions "
+                        f"folder, i.e. the Analyser campaign, which learns from "
+                        f"{_ins.MEASURE_NAMES.get(self.measure, self.measure)} data: "
+                        + ", ".join(camp[:3]) + more + ". Pause or Abort the campaign in "
+                        "the Analyser (Setup tab) and let the queue finish, or Clear queue.")
             # Queued conditions stay queued if they pass the same checks a new
             # condition would get on the new instrument and heater; otherwise the
             # change is refused and the queue is left exactly as it was.

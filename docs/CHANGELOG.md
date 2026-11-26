@@ -7,6 +7,16 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## November 2026
 
+### One campaign, one X-ray instrument
+
+- Reactor: the X-ray instrument does not change while conditions from the
+  Conditions folder (the Analyser campaign) are queued; typed conditions are only
+  re-checked. Abandoned run records now carry the instrument and heater too.
+- Analyser: a campaign records the reactor's instrument at Start. A result
+  measured on another instrument is held (`held: "instrument"`, Accept lets it
+  count), and the campaign pauses instead of writing a condition while the
+  reactor is set to another instrument. Tests: `tests/test_campaign_one_instrument.py`.
+
 ### Analyser: Pause and Abort next to Start
 
 - **Pause** / **Resume** and **Abort** moved from the Report tab to the Setup tab,
