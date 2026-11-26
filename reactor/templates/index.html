@@ -931,10 +931,14 @@ function pushHist(st){
   }
   STATE.push([t,st.state]); while(STATE.length&&STATE[0][0]<cutoff) STATE.shift();
   const T=st.temperature||{};
-  if(T.current!=null) BL.temp.push([t,+T.current]);
+  // No temperature source wired (heater None, or nothing connected): the value
+  // is a fixed default, not a reading, so it is not plotted as one.
+  const tWired = T.via!=='mock' && T.source!=='mock' && T.via!=='unwired';
+  if(T.current!=null && tWired) BL.temp.push([t,+T.current]);
   if(T.bstop!=null)   BL.bstop.push([t,+T.bstop]);
   if(T.i0!=null)      BL.i0.push([t,+T.i0]);
   for(const k of ['temp','bstop','i0']){ const a=BL[k]; while(a.length&&a[0][0]<cutoff) a.shift(); }
+  window._collectingNow = st.spec ? !!st.spec.collecting : null;
   const lc=st.last_collect;
   if(lc && lc.t && lc.t!==window._lastCollectT){
     window._lastCollectT=lc.t; window._collectInfo={role:lc.role,recipe:lc.recipe_id,clientT:t};
@@ -1048,10 +1052,14 @@ function drawBeamline(canvas){
   const [tmin,tmax]=rng([BL.temp]);           const YT=v=>mT+(1-(v-tmin)/(tmax-tmin||1))*h;
   const [cmin,cmax]=rng([BL.bstop,BL.i0]);    const YC=v=>mT+(1-(v-cmin)/(cmax-cmin||1))*h;
   ctx.font='11px system-ui'; ctx.textBaseline='middle';
+  // axis labels only for traces that have data: no made-up 0 to 1 scale
+  const hasT=BL.temp.length>0, hasC=(BL.bstop.length+BL.i0.length)>0;
   for(let i=0;i<=4;i++){ const y=mT+h*i/4;
     ctx.strokeStyle=muted; ctx.globalAlpha=.22; ctx.beginPath(); ctx.moveTo(mL,y); ctx.lineTo(mL+w,y); ctx.stroke(); ctx.globalAlpha=1;
-    ctx.textAlign='right'; ctx.fillStyle='#d44a55'; ctx.fillText((tmax-(tmax-tmin)*i/4).toFixed(0), mL-6, y);
-    ctx.textAlign='left';  ctx.fillStyle='#3a7bd5'; ctx.fillText(fmtCounts(cmax-(cmax-cmin)*i/4), mL+w+6, y); }
+    if(hasT){ ctx.textAlign='right'; ctx.fillStyle='#d44a55'; ctx.fillText((tmax-(tmax-tmin)*i/4).toFixed(0), mL-6, y); }
+    if(hasC){ ctx.textAlign='left';  ctx.fillStyle='#3a7bd5'; ctx.fillText(fmtCounts(cmax-(cmax-cmin)*i/4), mL+w+6, y); } }
+  if(!hasT && !hasC){ ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillStyle=muted;
+    ctx.fillText('No live readings for this setup', mL+w/2, mT+h/2); ctx.textBaseline='top'; }
   ctx.textAlign='center'; ctx.textBaseline='top'; ctx.fillStyle=muted;
   for(let m=0;m<=10;m+=2){ const x=X(t1-m*60); ctx.fillText(m===0?'now':('-'+m+'m'), x, mT+h+4); }
   drawPhases(ctx,X,mT,h,t0);
@@ -1066,7 +1074,8 @@ function blLegendHTML(st){
   const T=st.temperature||{};
   const item=(c,l,v)=>`<span style="display:inline-flex;align-items:center;gap:5px;margin-right:14px;font-size:12px">
     <i style="width:10px;height:10px;border-radius:2px;background:${c}"></i>${l}: <b>${v}</b></span>`;
-  const tl = item('#d44a55','temperature', T.current!=null?T.current.toFixed(2)+' °C':'—');
+  const wired = T.via!=='mock' && T.source!=='mock' && T.via!=='unwired';
+  const tl = item('#d44a55','temperature', !wired?'— (no heater reading)':(T.current!=null?T.current.toFixed(2)+' °C':'—'));
   // the SAXSpoint reports no bstop / I₀ through its trigger interface: do not
   // show two legend entries that can only ever read "—"
   if((window._ins||{}).measure==='saxspoint') return tl;
@@ -1079,7 +1088,10 @@ function updateCollectBadge(){
   if(!ci){ b.style.display='none'; return; }
   const ago=Math.max(0, Date.now()/1000 - ci.clientT);
   b.style.display='';
-  setIco(b,'collect',(ago<8?'Collecting':'Last')+' '+(ci.role||'')+', '+fmtDur(ago)+' ago');
+  // "Collecting" for as long as the instrument says so (a SAXSpoint shot or a
+  // SPEC collection can take minutes), not just the first seconds
+  const on = window._collectingNow!=null ? window._collectingNow : ago<8;
+  setIco(b,'collect',(on?'Collecting ':'Last ')+(ci.role||'')+(on?', started ':', ')+fmtDur(ago)+' ago');
 }
 
 async function setBackend(mode){
