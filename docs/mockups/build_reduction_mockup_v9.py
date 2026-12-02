@@ -1,0 +1,465 @@
+"""
+docs/mockups/build_reduction_mockup_v9.py: the Reduction app with an instrument
+choice on the left, runnable without the app (November 2026, brainstorm).
+
+Layout (as in the reactor): the LEFT column chooses the instrument,
+**SSRL BL 1-5** or **SAXSpoint 700**; the horizontal tabs are **Setup** and
+**Run & monitor** for that instrument.
+
+* SSRL BL 1-5 is the REAL page (reduction/templates/index.html), unchanged, with
+  its backend stubbed out: nothing in the beamline path changes.
+* v9: every function of v2 to v8 (processing order strip; read and file contents;
+  masks in one card; frames and counting error; detector flags; geometry with the
+  beamline parameter fit and q check; normalisation per term with volume and mass units,
+  T check, self-absorption; integration with 2D / 1D rebinning; panorama 1D and 2D
+  outputs; merge and output with exports; literature), cards in the correction order of
+  Pauw et al. 2017; Run & monitor with samples, files, last-file image / beam / T / 1D
+  (your LaB6 files), corrections used, comparison with SAXSanalysis, report, log.
+* v8: v7 without the 'After reduction' card: background subtraction and the analysis
+  tools stay in the Background and Analysis apps, as for the beamline.
+* v7: v6 without the Sample & beam card (the lab files carry flux and transmission): the
+  source sits in the Detector and beam card, the Φ/T fallback in Advanced, thickness and
+  background per sample in Run & monitor, composition and density only in the analysis rows
+  that need them.
+* v6: v5 plus every remaining SAXSanalysis option in its card (beamline parameter fit,
+  align image, zero point by click, binning 2D / 1D, resampling, Phi/T fallback, matrix,
+  WAXS-module merge, NeXus / Born Again export, desmear, absolute-scale check), an
+  'After reduction' card for the SAXSanalysis tools that run in other apps, and in Run &
+  monitor the files / background / thickness table, the beam and T check and the report.
+* v5 (Dec 2026, after v4): SAXSpoint 700 now has exactly the beamline page's
+  cards, order and controls (Directories, Calibration & mask files, Detector +
+  Sample & beam, Processing options, Detector positions, pyFAI integration,
+  Advanced, Save/load; Run & monitor: Controls + Live log). Every SAXSpoint and
+  SAXSanalysis option sits inside the matching card; the reference data
+  (Data_local/SAXSpoint700) give the defaults and the test input only.
+* (v1 text) SAXSpoint 700 is new: every reduction and correction step of Anton Paar's
+  SAXSanalysis (manual D21IB012EN-H, chapters 6.2 and 8) as numbered steps, with a
+  simulated EIGER2 R 1M image and 1D preview, and a Run & monitor tab. The output
+  is the same 1D .dat as the beamline, so the rest of the pipeline is unchanged.
+  SAXSanalysis tools that belong to other apps (background subtraction, Guinier,
+  Porod, size distribution, ...) are listed with where they live.
+
+Where values sit inside a SAXSdrive file is NOT in the manuals: the mockup shows
+them as "from the file" and the real file will fix the paths.
+
+    python docs/mockups/build_reduction_mockup_v9.py  ->  docs/mockups/reduction_mockup_v9.html
+"""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+TPL = ROOT / "reduction" / "templates"
+OUT = Path(__file__).with_name("reduction_mockup_v9.html")
+PROJECT = "/Users/akmaurya/Desktop/Data_local/Auto_Run"
+
+# ── stand-in backend for the real beamline page (no Flask) ───────────────────
+FAKE = r"""
+<script>
+(function(){
+  var P='%PROJECT%';
+  var ans={'/api/project':{project_root:P},'/api/monitor/status':{monitoring:false}};
+  window.fetch=function(u){var k=String(u).split('?')[0];
+    var b=ans[k]||{ok:true,message:'mockup: nothing is saved or run'};
+    return Promise.resolve({ok:true,status:200,json:function(){return Promise.resolve(b);},
+                            text:function(){return Promise.resolve(JSON.stringify(b));}});};
+  window.EventSource=function(){this.close=function(){};};
+})();
+</script>
+""".replace("%PROJECT%", PROJECT)
+
+# ── layout additions (instrument rail + top tabs) ─────────────────────────────
+CSS = r"""
+<style>
+/* mockup: instrument rail on the left, Setup | Run & monitor on top */
+#main .toptabbar{flex:none;padding:0 22px 0 48px}
+.inst-sub{display:block;font-size:12px;font-weight:400;opacity:.8;margin-top:1px}
+.mk-ribbon{background:#1d4ed8;color:#fff;font-size:13px;text-align:center;padding:3px 8px;flex:none}
+/* SAXSpoint panels */
+.sp-wrap{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:18px;align-items:start}
+.sp-side{position:sticky;top:0;display:flex;flex-direction:column;gap:18px;max-width:460px}
+@media (max-width:1250px){.sp-wrap{grid-template-columns:1fr}.sp-side{position:static}}
+.sp-steps{font-size:14px;color:var(--muted);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px}
+.sp-steps b{color:var(--txt)}
+.stepno{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;
+  background:var(--accent);color:#fff;font-size:12px;margin-right:6px;letter-spacing:0}
+.fromfile{font-family:var(--mono);font-size:13px;color:var(--txt);background:var(--surface2);border:1px dashed var(--border-strong);
+  border-radius:6px;padding:5px 9px}
+.tagsrc{align-self:flex-start;display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;border:1px solid var(--ok);color:var(--ok);margin:3px 0 0 6px;letter-spacing:0;text-transform:none}
+.tagsrc.todo{border-color:var(--warn);color:var(--warn)}
+.fromfile{align-self:flex-start}
+.sp-tbl{width:100%;border-collapse:collapse;font-size:14px}
+.sp-tbl th{text-align:left;font-weight:600;color:var(--muted);border-bottom:1px solid var(--border);padding:6px 6px}
+.sp-tbl td{border-bottom:1px solid var(--border);padding:6px 6px;vertical-align:top}
+.sp-tbl td.mono{font-family:var(--mono);font-size:13px}
+.sp-chk{display:flex;flex-wrap:wrap;gap:6px 18px;padding-top:6px}
+.sp-chk label{display:inline-flex;gap:6px;align-items:center;font-size:15px;color:var(--txt);font-weight:500;cursor:pointer}
+.sp-eq{font-family:var(--mono);font-size:14px;background:var(--surface2);border-radius:6px;padding:8px 10px;margin-top:8px;color:var(--txt)}
+.sp-sub{display:none;margin-top:8px}
+.sp-sub.on{display:block}
+canvas.sp-cv{width:100%;display:block;border-radius:8px;background:#000}
+.sp-legend{font-size:13px;color:var(--muted);margin-top:6px;line-height:1.7}
+.sp-legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 10px;vertical-align:-1px}
+.chain{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border-strong);border-radius:999px;padding:3px 10px 3px 4px;font-size:13px;color:var(--txt);background:var(--surface2);cursor:pointer}
+.chip .n{width:20px;height:20px;border-radius:50%;background:var(--accent);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700}
+.where{font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px;margin-left:8px;letter-spacing:0;text-transform:none;vertical-align:2px;border:1px solid}
+.w2d{color:#7c3aed;border-color:#7c3aed}.w1d{color:#0e7490;border-color:#0e7490}
+.sp-tbl input{width:100%;padding:6px 9px;font-size:14px}
+.sp-logbox{flex:1;min-height:220px;font-family:var(--mono);font-size:13px;line-height:1.7;overflow:auto;background:var(--surface2);border-radius:8px;padding:10px 12px}
+.sp-logbox .lg-ok{color:var(--ok)} .sp-logbox .lg-dim{color:var(--muted)}
+.st-done{color:var(--ok);font-weight:700}.st-run{color:var(--warn);font-weight:700}.st-rev{color:var(--err);font-weight:700}
+details.sp-more{margin-top:6px}details.sp-more summary{cursor:pointer;font-weight:600;color:var(--txt)}
+</style>
+"""
+
+SIDEBAR = r"""
+<nav id="sidebar">
+  <div class="nav-section-label">Instrument</div>
+  <button class="nav-btn active" data-inst="bl" onclick="pickInst('bl')"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-beam"/></svg></span>
+    <span>SSRL BL 1-5<span class="inst-sub">SPEC · .raw + CSV/PDI</span></span></button>
+  <button class="nav-btn" data-inst="sp" onclick="pickInst('sp')"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-flask"/></svg></span>
+    <span>SAXSpoint 700<span class="inst-sub">SAXSdrive · .h5z (NeXus)</span></span></button>
+  <div style="padding:14px 16px;font-size:13px;line-height:1.5;color:rgba(var(--sf),.75)">
+    Follows the reactor's instrument (Instruments tab). Both write the same 1D .dat to
+    <code>1D/SAXS/Reduction</code>, so Average, Background, Quality and Analysis work the same.</div>
+</nav>
+"""
+
+TOPTABS = r"""
+  <div class="toptabbar">
+    <button class="toptab active" data-t="setup" onclick="pickTab('setup')">Setup</button>
+    <button class="toptab" data-t="run" onclick="pickTab('run')">Run &amp; monitor</button>
+    <span id="instNote" style="margin-left:auto;align-self:center;font-size:13px;color:var(--muted)">SSRL BL 1-5</span>
+  </div>
+"""
+
+# ── SAXSpoint 700: Setup ──────────────────────────────────────────────────────
+
+# ── v5: SAXSpoint 700 laid out exactly like the BL 1-5 page ───────────────────
+# Same cards, same order, same form grid (.fg label | cell), same controls; the
+# SAXSpoint options sit inside the matching card. Defaults are taken from the
+# reference data (Data_local/SAXSpoint700, Ni zeolites, Oct-Nov 2026).
+EXP = "/Users/akmaurya/Desktop/Data_local/SAXSpoint700/Ozge_Anjani/Ni_zeolites_10292026"
+
+
+def ico(n):
+    return f'<svg class="ico" aria-hidden="true"><use href="#swaxs-{n}"/></svg>'
+
+
+def row(label, cell, note=""):
+    n = f'<span class="fnote">{note}</span>' if note else ""
+    return f'<label>{label}</label>\n        <div class="cell">{cell}{n}</div>\n'
+
+
+def ir(inner):
+    return f'<div class="ir">{inner}</div>'
+
+
+def tog(id_, on, text):
+    return (f'<div class="tog-wrap"><label class="tog"><input type="checkbox" id="{id_}"{" checked" if on else ""}>'
+            f'<span class="tog-sl"></span></label><span style="font-size:14px;color:var(--muted);">{text}</span></div>')
+
+
+
+# ── v9: everything from v2-v8, in the order of the literature, beamline layout ─
+# Card order = correction order of Pauw et al. 2017 (DS read, MK mask, PU counting
+# error, DT/DC/FL detector, geometry, TI/FF/TR/SA/PO normalisation, integration,
+# combine, TH thickness), with the SAXSanalysis tool names (D21IB012EN-H).
+DATA_SP = Path(__file__).with_name("data") / "saxspoint_preview.json"
+
+
+def card(n, icon, title, code, body, cid=""):
+    tag = {"2d": '<span class="where w2d">on 2D</span>', "21": '<span class="where w2d">2D → 1D</span>',
+           "1d": '<span class="where w1d">on 1D</span>', "": ""}[code]
+    num = f'<span class="stepno">{n}</span>' if n else ""
+    return (f'\n    <div class="card"{f" id={chr(34)}{cid}{chr(34)}" if cid else ""}>\n      <div class="card-hd">{ico(icon)} {num}{title}{tag}</div>\n'
+            f'      <div class="fg">\n{body}      </div>\n    </div>\n')
+
+
+def chk(lbl, on=True, extra=""):
+    return f'<label class="inline" style="gap:6px"><input type="checkbox"{" checked" if on else ""}{extra}><span>{lbl}</span></label>'
+
+
+ORDER = """
+    <div class="card"><div class="card-hd">{ico} Processing order</div>
+      <div class="fnote" style="margin-bottom:8px">Each card below is one step, in the correction order of Pauw et al. (<i>J. Appl. Cryst.</i> 50, 1800, 2017) with the SAXSanalysis tool it replaces. Pixel corrections run on the 2D image before integration; combining and scaling run on 1D. Click a step to go to its card.</div>
+      <div class="chain" id="spChain"></div></div>
+""".replace("{ico}", ico("ui-bars"))
+
+S1 = (row('Data directory (2D)', ir(f'<input type="text" value="{EXP}"><button class="btn btn-ghost btn-sm">Browse…</button>'),
+          'SAXSdrive .h5z files, searched in subfolders (frames/&lt;sample&gt;/&lt;configuration&gt;/). Unpacked to a temporary copy (the .h5z is a zip); the original is never changed.')
+      + row('Output directory (1D)', ir('<input type="text" placeholder="Blank = 1D/ of the hub project">'), '1D/SAXS/Reduction and 1D/WAXS/Reduction, as for the beamline.')
+      + row('PONI directory', ir('<input type="text" placeholder="Blank = poni/ of the hub project"><button class="btn btn-ghost btn-sm">Browse…</button>'))
+      + row('Files', ir('<input type="text" value="*_frames*.h5z"><input type="text" value="exclude: *averaged*, *_1D_*.dat, *.sasf*">'),
+            'SAXSanalysis averaged files, exports and sessions are not raw data and are skipped.')
+      + row('Experiment protocol', ir('<select><option>Use when present (sample names, sequence, T per measurement)</option><option>Ignore</option></select>'),
+            '*.Protocol.xml / *.Experiment.xml / Samples.xml; else names and positions from the folder names.')
+      + row('What is read from a file', '<button class="btn btn-ghost btn-sm" type="button" onclick="document.getElementById(\'rfBox\').classList.toggle(\'on\')">Show the paths</button>'
+            '<div id="rfBox" class="sp-sub"><div class="ir" style="margin:6px 0"><select id="rfSel" onchange="rfShow()" style="flex:1"></select></div>'
+            '<table class="sp-tbl" id="rfMeta"></table><span class="fnote">Text fields are UTF-16 and are decoded; the beam images are stored upside down and are flipped.</span></div>'))
+
+S2 = (row('Applied', '<div class="sp-chk">' + chk('Detector module gaps') + chk('Dead and hot pixels (pixel_mask from the file)') +
+          chk('Pixels with value −1 (also flagged by SAXSdrive)') + chk('Beamstop shadow') + chk('Region mask file', False) + chk('Threshold', True) + '</div>')
+      + row('Beamstop radius', ir('<input type="number" value="1.5" step="0.1" style="width:110px"><span class="hint">mm on the detector (file: beamstop 3 mm Ni or 1 mm W)</span>'))
+      + row('Region mask file', ir('<input type="text" placeholder="per distance in step 4, or one for all"><button class="btn btn-ghost btn-sm">Browse…</button>'),
+            'Boxes, pies, polygons (SAXSanalysis 6.2.5.1); draw in the Calibration app.')
+      + row('Threshold', ir('<span class="hint">keep</span><input type="number" value="0" style="width:100px"><span class="hint">&lt; I &lt;</span><input type="number" value="1e100" style="width:120px">'),
+            'SAXSanalysis 6.2.5.2; the values of the reference template.')
+      + row('Direct beam in a panorama tile', ir('<select><option>Mask it (beam off the beamstop)</option><option>Leave the tile out</option></select>')))
+
+S3 = (row('Counting error', '<span class="fromfile">σ² = counts, per pixel, from the raw counts</span>', 'Computed first and carried through every step (Pauw "PU").')
+      + row('Combine frames', ir('<select><option>Average all</option><option>Average + median over N</option><option>Selected frames</option></select><input type="text" placeholder="N or frames, e.g. 1-8" style="width:150px">'),
+            'SAXSanalysis frame averager (median 0 in the reference template).')
+      + row('Reject outlier frames', ir('<input type="checkbox" checked style="flex:none"><span class="hint">total counts more than</span><input type="number" value="5" style="width:70px"><span class="hint">× MAD from the median</span>'))
+      + row('Error bar', ir('<select><option>Larger of Poisson and frame spread</option><option>Poisson</option><option>Frame spread</option></select>'), 'The larger of the two, as Pauw advises.')
+      + row('Per frame', tog('sp-perframe', False, 'also write each frame as its own .dat (time series)')))
+
+S4 = (row('Dead time, flat field, pixel mask', '<span class="fromfile">applied by the detector (countrate / flatfield / pixel_mask _applied = 1)</span>', 'Read from each file; never applied twice. Dark current: none for a photon-counting EIGER2.')
+      + row('Model', '<span class="fromfile">EIGER2 R 1M · 1062 × 1028 · 75 µm · Si 450 µm</span>')
+      + row('Source', '<span class="fromfile">from each file: Cu Kα 0.15418 nm · Mo Kα 0.07107 nm</span>'))
+
+S5 = (row('Geometry from', ir('<select><option>Calibration per distance (.poni)</option><option>SAXSanalysis calibration (.xml), imported</option><option>File geometry + offset</option><option>File geometry as stored</option></select>'),
+          'The stored distance was 11.8 mm short at 59 and 478 mm (SAXSanalysis calibration files, LaB6 fit), so a calibration is the default.')
+      + row('Calibration per distance', '''<table class="sp-tbl"><tr><th>Stored distance</th><th>Configuration</th><th>PONI</th><th>Mask</th></tr>
+          <tr><td>1598 mm</td><td>SAXS · Cu</td><td><input value="SP700_SDD1598mm.poni"></td><td><input placeholder="blank = none"></td></tr>
+          <tr><td>478 mm</td><td>WAXS · Cu</td><td><input value="SP700_SDD478mm.poni"></td><td><input placeholder="blank = none"></td></tr>
+          <tr><td>59 mm</td><td>Extreme WAXS · Cu / Mo</td><td><input value="SP700_SDD59mm.poni"></td><td><input placeholder="blank = none"></td></tr></table>''')
+      + row('Beamline parameter fit', ir('<select style="width:200px"><option>Silver behenate (AgBeh)</option><option>LaB6</option><option>Corundum (Al₂O₃)</option><option>Silicon (Si)</option></select><span class="hint">points n₀</span><input type="number" value="20" style="width:70px"><span class="hint">opening angle</span><input type="number" value="360" style="width:70px"><span class="hint">°</span><button class="btn btn-ghost btn-sm">Open in Calibration app</button>'),
+            'SAXSanalysis 6.2.7: distance and meridional angle fitted to the rings (n = q·n₀ points per ring). Standards found: AgBeh 98, 525, 1645 mm; LaB6 478, 59 mm.')
+      + row('Import SAXSanalysis calibration', ir('<input type="text" value="LaB6_4x5_Stage_Calibration_WAXS.xml, …_Extreme_WAXS.xml"><button class="btn btn-ghost btn-sm">Browse…</button>'), '478.34 → 490.10 mm, 58.84 → 70.65 mm.')
+      + row('Between calibrated distances', tog('sp-interp', True, 'interpolate linearly with the stored distance (SAXSanalysis 6.2.7)'))
+      + row('Distance offset', ir('<input type="number" value="11.8" step="0.1" style="width:110px"><span class="hint">mm, only for "File geometry + offset"</span>'))
+      + row('Beam centre', ir('<select><option>From the file (detector position)</option><option>Refine by moments (box ± 9 mm)</option><option>Set by click</option><option>Manual (x, y)</option></select>'),
+            'SAXSanalysis 6.2.4; the reference template refines by moments. x = −x_translation/px, y = −height/px.')
+      + row('Tilt and rotation', '<span class="fromfile">meridional angle from the file (0.65 mrad)</span>' + '<div style="margin-top:6px">' + tog('sp-align', False, 'align image to beam: fit the rotation of a line-shaped beam (6.2.1); not needed for point collimation') + '</div>')
+      + row('q check', ir('<select><option>Check against the calibration standard (ring positions)</option><option>Off</option></select><input type="number" value="0.5" style="width:70px"><span class="hint">% limit</span>'),
+            'ISO 17867 asks for a calibrated q scale; the deviation is written to the report.'))
+
+S6 = (row('Normalise by', '''<div class="norm-pills sp-pills" data-name="spnorm">
+            <button type="button" class="norm-pill none-pill" data-v="none" title="Raw counts, as in the SAXSanalysis exports">None</button>
+            <button type="button" class="norm-pill active" data-v="rel" title="I / (t I0 T dOmega)">I₀ · T · t (relative)</button>
+            <button type="button" class="norm-pill" data-v="vol" title="also / thickness: cm-1">Absolute, volume (cm⁻¹)</button>
+            <button type="button" class="norm-pill" data-v="mass" title="/ (t_eff rho): cm2/g">Absolute, mass (cm²/g)</button></div>
+          <div class="sp-chk" style="margin-top:6px">''' + chk('÷ exposure t') + chk('÷ flux I₀') + chk('÷ transmission T') + chk('÷ solid angle ΔΩ') + '''</div>
+          <div class="norm-eq-block" style="margin-top:6px">
+            <div class="norm-eq-row" data-eq="none"><span class="eq-title">None</span>: <code class="eq-formula">I = counts</code> <span class="eq-desc">for comparison with SAXSanalysis exports only</span></div>
+            <div class="norm-eq-row eq-active" data-eq="rel"><span class="eq-title">Relative</span> (default): <code class="eq-formula">I = counts / (t · I₀ · T · ΔΩ)</code> <span class="eq-desc">sample and Blank on one scale (SAXSanalysis 8.1)</span></div>
+            <div class="norm-eq-row" data-eq="vol"><span class="eq-title">Volume</span>: <code class="eq-formula">I = counts / (t · I₀ · T · ΔΩ · d)</code> <span class="eq-desc">d per sample in Run &amp; monitor; without d the file stays relative</span></div>
+            <div class="norm-eq-row" data-eq="mass"><span class="eq-title">Mass</span>: <code class="eq-formula">I = counts / (t · I₀ · T · ΔΩ · ρ · t_eff),  t_eff = −ln T / µ</code> <span class="eq-desc">composition and density per sample; µ from xraydb at the file's energy (SAXSanalysis 8.1.2)</span></div></div>''')
+      + row('Transmission check', ir('<span class="hint">T over the beam spot varies by more than</span><input type="number" value="5" style="width:60px"><span class="hint">% · file T vs beam images</span><input type="number" value="1" style="width:60px"><span class="hint">% · I₀ vs recent files</span><input type="number" value="3" style="width:60px"><span class="hint">% · T between distances</span><input type="number" value="2" style="width:60px"><span class="hint">%</span>'),
+            'From the two beam images in every file (Run &amp; monitor shows them). A failed check sends the file to Needs review.')
+      + row('Self-absorption', ir('<input type="checkbox" checked style="flex:none"><span class="hint">above 2θ =</span><input type="number" value="5" style="width:70px"><span class="hint">°</span><select style="width:170px"><option>flat sample (holder)</option><option>capillary (as flat)</option></select>'),
+            'Pauw "SA", after T: matters for Extreme WAXS.')
+      + row('Polarization factor <i>p</i>', ir('<input type="number" placeholder="Blank = off (lab source)" step="0.01">'))
+      + row('If a file has no Φ or T', ir('<input type="text" placeholder="Φ (photons/s)" style="width:150px"><input type="text" placeholder="T (0 to 1)" style="width:120px">'), 'SAXSanalysis 6.2.9; flagged in the report. Normally empty.')
+      + row('Absolute-scale check', ir('<select style="width:270px"><option>None</option><option>Water, 20 °C (≈ 0.0163 cm⁻¹)</option><option>Glassy carbon (NIST SRM 3600)</option></select><input type="text" placeholder="file of the standard">'), 'Orthaber 2000; Allen 2017. Warns above 5 %.'))
+
+S7 = (row('Rebin the image first', ir('<select><option>No</option><option>2 × 2 (sum)</option><option>2 × 2 (average)</option><option>4 × 4 (sum)</option><option>Custom</option></select>'), 'SAXSanalysis Binning 2D, sequential.')
+      + row('Integration mode', ir('<select><option>Radial I(q)</option><option>Sectors I(q), parallel / perpendicular</option><option>Azimuthal I(χ)</option><option>Vertical cut</option><option>Horizontal cut</option></select>'), 'SAXSanalysis 6.2.6. Radial for the closed loop.')
+      + row('Output unit', ir('<select><option selected>q (nm⁻¹)</option><option>q (Å⁻¹)</option><option>2θ (degrees)</option></select>'))
+      + row('Bins', ir('<input type="number" value="1000" style="width:110px"><select style="width:150px"><option>linear</option><option>logarithmic</option></select>'), '1000, as in the reference template.')
+      + row('Solid angle correction', tog('sp-sa', True, 'cos³θ pixel solid angle (part of the normalisation in step 5). Leave on.'))
+      + row('q range (min / max)', ir('<input type="number" placeholder="auto" style="width:110px"><span style="color:var(--muted);font-size:13px;padding:0 4px;">to</span><input type="number" placeholder="auto" style="width:110px">'), 'Clip axis 1D (6.1.9), per configuration.')
+      + row('Azimuthal range χ', ir('<input type="number" placeholder="auto" style="width:110px"><span style="color:var(--muted);font-size:13px;padding:0 4px;">to</span><input type="number" placeholder="auto" style="width:110px"><span class="hint">°</span>'))
+      + row('Dummy value', ir('<input type="number" value="-1" style="width:120px"><span class="hint">±</span><input type="number" value="0" style="width:100px">'))
+      + row('Rebin the 1D', ir('<select><option>No</option><option>Binning 1D (fewer points)</option><option>Resampling 1D (display only)</option></select><input type="number" placeholder="points" style="width:110px">'), 'SAXSanalysis 6.1.10, 6.1.11.'))
+
+S8 = (row('Gapless pairs', tog('sp-gapless', True, 'integrate the two shifted shots together'))
+      + row('Panorama → 1D', tog('sp-pano1d', True, 'all tiles of a measurement into one I(q), each with its own geometry (pyFAI MultiGeometry)'), 'Tiles grouped by name (…_Pano00 to …_Pano22): every configuration in the reference data is a 3 × 3 panorama.')
+      + row('Panorama → 2D', '<div class="sp-chk">' + chk('stitched image + σ + coverage map', False) + chk('2D q-map (qx, qy, I, σ)', False) + chk('cake I(q, χ)', False) + '</div>',
+            'SAXSanalysis Binning 2D combiner (100 × 100 bins, sum, in the reference template). The 1D never comes from the stitched image.')
+      + row('Seam check', ir('<span class="hint">flag when overlapping tiles differ by more than</span><input type="number" value="3" style="width:60px"><span class="hint">σ</span>'))
+      + row('SAXS + WAXS module', tog('sp-waxsmod', False, 'merge a simultaneous WAXS-module image (SAXSanalysis 6.1.18)')))
+
+S9 = (row('Output files', ir('''<select id="sp-split" onchange="spSplit()"><option value="split" selected>SAXS and WAXS, split at q</option><option value="ranges">Several q ranges</option>
+              <option value="single">One merged curve</option><option value="sdd">One file per distance</option><option value="source">One file per source (Cu, Mo)</option><option value="sep">Each configuration separate</option></select>'''),
+          '<span id="sp-split-note">Below the split: 1D/SAXS/Reduction/&lt;sample&gt;_SAXS.dat; above: 1D/WAXS/Reduction/&lt;sample&gt;_WAXS.dat.</span>')
+      + '        <label class="sp-q">Split at q (nm⁻¹)</label><div class="cell sp-q">' + ir('<input type="number" value="7" step="0.5" style="width:120px">') + '<span class="fnote">Default 7 nm⁻¹.</span></div>\n'
+      + '        <label class="sp-r" style="display:none">q boundaries (nm⁻¹)</label><div class="cell sp-r" style="display:none">' + ir('<input type="text" value="2, 7, 20" style="width:180px">') + '</div>\n'
+      + row('Mo source', ir('<select><option>Its own file (&lt;sample&gt;_WAXS_Mo.dat)</option><option>Merged with Cu on q</option></select>'))
+      + row('Also keep', tog('sp-keep', True, 'each configuration (distance and source) as its own .dat'))
+      + row('Merge weights', ir('<select><option>1/σ², by counts (SAXSanalysis 8.4)</option></select><span class="hint">overlap check</span><input type="number" value="10" style="width:60px"><span class="hint">% → Needs review, never rescaled silently</span>'))
+      + row('Names and record', '<span class="fromfile">&lt;sample&gt;_SAXS.dat … · q, I, σ + metadata footer (the beamline format)</span>',
+            'Every value used goes to the manifest and the reduction report (ISO 17867: method and settings reported).')
+      + row('Also export', '<div class="sp-chk">' + chk('PDH (SAXSquant, GIFT)', False) + chk('ATSAS', False) + chk('NeXus (.h5)', False) + chk('2D ASCII', False) + chk('Born Again (GISAXS)', False) + '</div>', 'SAXSanalysis 6.1.15.')
+      + row('Background', '<span class="fnote" style="padding-top:8px;display:block">Next, in the Background app on 1D: Blank per sample (Run &amp; monitor); both are already ÷ their own T. For dispersions above about 1 vol %, the solvent is scaled by its volume share (Pauw 2017).</span>'))
+
+S10 = (row('Compare with SAXSanalysis', tog('sp-cmp', True, 'when a SAXSanalysis 1D export of the same measurement is found, compare (Run &amp; monitor)'))
+       + row('Desmear (line collimation)', ir('<select><option>Off (point collimation)</option><option>Lake: length profile</option><option>Lake: length + width profile</option></select><input type="text" placeholder="beam profile file">'), 'SAXSanalysis 6.1.13, 6.1.14; Lake 1967. Also for USAXS.'))
+
+LIT = """
+    <div class="card"><div class="card-hd">{ico} Literature and standards this follows</div>
+      <table class="sp-tbl">
+        <tr><td>Correction order</td><td>B. R. Pauw et al., <i>J. Appl. Cryst.</i> 50, 1800 (2017)</td></tr>
+        <tr><td>Corrections, errors</td><td>B. R. Pauw, Everything SAXS, <i>J. Phys.: Condens. Matter</i> 25, 383201 (2013); docs/ERROR_PROPAGATION.md</td></tr>
+        <tr><td>Integration</td><td>G. Ashiotis et al., pyFAI, <i>J. Appl. Cryst.</i> 48, 510 (2015)</td></tr>
+        <tr><td>Absolute scale</td><td>D. Orthaber, A. Bergmann, O. Glatter, <i>J. Appl. Cryst.</i> 33, 218 (2000) (water); A. J. Allen et al., <i>J. Appl. Cryst.</i> 50, 462 (2017) (glassy carbon)</td></tr>
+        <tr><td>q calibration</td><td>AgBeh: T. C. Huang et al., <i>J. Appl. Cryst.</i> 26, 180 (1993); LaB6: NIST SRM 660 series</td></tr>
+        <tr><td>Desmearing</td><td>J. A. Lake, <i>Acta Cryst.</i> 23, 191 (1967)</td></tr>
+        <tr><td>Standards</td><td>ISO 17867:2020 (particle size by SAXS); ISO 20804:2022, ISO 23484:2023 (used by SAXSanalysis)</td></tr>
+        <tr><td>Vendor</td><td>SAXSanalysis D21IB012EN-H; SAXSpoint 700 Reference Guide D21IB025EN-B; SAXSdrive Command Interface r05</td></tr></table></div>
+""".replace("{ico}", ico("ui-book") if False else ico("ui-drive"))
+
+SAVE = f"""
+    <div class="card">
+      <div class="card-hd">{ico('ui-drive')} Save or load config (YAML)</div>
+      <div class="fg">{row('Config file path', ir('<input type="text" placeholder="/path/to/config.yml"><button class="btn btn-ghost btn-sm">Browse…</button>'), 'The saxspoint: section of the same config.yml as the beamline settings.')}</div>
+      <div style="margin-top:14px;" class="btn-grp"><button class="btn btn-primary">Save as YAML</button><button class="btn btn-ghost">Load from YAML</button><button class="btn btn-ghost">Start from a SAXSanalysis template (.sast)…</button></div>
+    </div>
+"""
+
+SP_SETUP = ('\n  <div id="tab-sp-setup" class="tab-panel">\n' + ORDER
+            + card(1, 'ui-folder', 'Directories and files', '2d', S1, 'c1')
+            + card(2, 'calibration', 'Masks', '2d', S2, 'c2')
+            + card(3, 'ui-settings', 'Frames and counting error', '2d', S3, 'c3')
+            + card(4, 'ui-ruler', 'Detector and beam (from the file)', '2d', S4, 'c4')
+            + card(5, 'calibration', 'Geometry, beam centre and q calibration', '2d', S5, 'c5')
+            + card(6, 'ui-settings', 'Normalisation and transmission', '2d', S6, 'c6')
+            + card(7, 'ui-ruler', 'pyFAI integration', '21', S7, 'c7')
+            + card(8, 'ui-ruler', 'Detector positions (panorama, gapless)', '21', S8, 'c8')
+            + card(9, 'ui-settings', 'Merge and output', '1d', S9, 'c9')
+            + card(0, 'ui-wrench', 'Advanced (keep defaults if unsure)', '', S10)
+            + LIT + SAVE + '\n  </div><!-- /tab-sp-setup -->\n')
+
+SP_RUN = """
+  <div id="tab-sp-run" class="tab-panel">
+    <div class="card">
+      <div class="card-hd">Controls</div>
+      <div id="run-bar">
+        <button class="btn btn-primary" onclick="spRun()"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-start"/></svg> Run now</button>
+        <span id="spBadge" class="badge b-green">Ready</span><div class="vdiv"></div>
+        <select style="width:200px"><option>Manual: the files below</option><option>Autonomous: from the reactor</option></select><div class="vdiv"></div>
+        <div class="tog-wrap"><label class="tog"><input type="checkbox" id="spMon" onchange="spMonitor()"><span class="tog-sl"></span></label><span style="font-weight:600;">Watch for new files</span></div>
+        <div class="inline"><span class="hint">every</span><input type="number" value="10" min="1" style="width:60px;padding:5px 8px;"><span class="hint">seconds</span></div>
+        <div class="vdiv"></div><label class="inline" style="gap:6px;"><input type="checkbox"><span class="hint">Reprocess existing files</span></label>
+        <div style="margin-left:auto;" class="btn-grp"><button class="btn btn-ghost btn-sm" onclick="document.getElementById('spLog').innerHTML='Waiting for run…'">Clear log</button><button class="btn btn-ghost btn-sm">↻ Retry failed</button></div>
+      </div></div>
+
+    <div class="card"><div class="card-hd">Samples, background and thickness</div>
+      <table class="sp-tbl"><tr><th>Use</th><th>Sample</th><th>Configurations found</th><th>Role</th><th>Background</th><th>Thickness (mm)</th><th>Composition, density</th></tr>
+        <tr><td><input type="checkbox" checked></td><td>FAU_C1</td><td>SAXS Cu · WAXS Cu · XWAXS Cu · XWAXS Mo (9 tiles each)</td><td><select><option>sample</option></select></td><td><select><option>Blank_C4</option></select></td><td><input placeholder="blank = relative"></td><td><input placeholder="only for mass units"></td></tr>
+        <tr><td><input type="checkbox" checked></td><td>NiFAU_D1</td><td>4 configurations</td><td><select><option>sample</option></select></td><td><select><option>Blank_C4</option></select></td><td><input placeholder="blank = relative"></td><td><input placeholder="only for mass units"></td></tr>
+        <tr><td><input type="checkbox" checked></td><td>Blank_C4</td><td>4 configurations</td><td><select><option>background</option></select></td><td>—</td><td>—</td><td>—</td></tr>
+        <tr><td><input type="checkbox"></td><td>Lab6</td><td>478 mm, 59 mm</td><td><select><option>calibrant</option></select></td><td>—</td><td>—</td><td>—</td></tr>
+        <tr><td colspan="7" class="fnote">… one row per sample folder (13 in the reference experiment); names from the protocol when present.</td></tr></table></div>
+
+    <div class="card"><div class="card-hd">Files</div>
+      <table class="sp-tbl" id="spFiles"><tr><th>Measurement</th><th>Tiles</th><th>Distance (calibrated)</th><th>I₀</th><th>T</th><th>Checks</th><th>Output</th><th>Status</th></tr></table></div>
+
+    <div class="card"><div class="card-hd">Last file: image, beam and transmission <span class="where w2d">your LaB6 files</span></div>
+      <div class="ir" style="margin-bottom:8px"><select id="lfSel" onchange="lfShow()" style="flex:1"></select></div>
+      <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start">
+        <div><div class="fnote">scattering image (log; grey = masked; + beam centre)</div><img id="lfImg" style="width:300px;border-radius:8px"></div>
+        <div><div class="fnote">empty beam · through sample · T per pixel</div><div style="display:flex;gap:6px"><img id="lfD" style="width:96px;border-radius:6px"><img id="lfT" style="width:96px;border-radius:6px"><img id="lfM" style="width:96px;border-radius:6px"></div>
+          <table class="sp-tbl" id="lfChk" style="margin-top:8px;width:auto;min-width:300px"></table></div>
+        <div><div class="fnote">1D: stored distance (grey) vs calibrated (green); red = standard's rings</div><canvas id="lf1d" class="sp-cv" width="420" height="240" style="background:var(--surface)"></canvas></div></div></div>
+
+    <div class="card"><div class="card-hd">Corrections used (last file)</div><table class="sp-tbl" id="lfMeta"></table></div>
+
+    <div class="card"><div class="card-hd">Compare with SAXSanalysis</div>
+      <div class="fnote">For every measurement with a SAXSanalysis export (26 of 48 configurations in the reference experiment): ours ÷ theirs against q, in counts mode for a like-for-like check; within ±2 % over the trusted range = the reduction agrees. The worst deviations are listed here and in the report.</div>
+      <table class="sp-tbl" style="margin-top:6px"><tr><th>Measurement</th><th>Their export</th><th>Ratio (median)</th><th>Largest deviation</th></tr>
+        <tr><td colspan="4" class="muted">Filled by a run.</td></tr></table></div>
+
+    <div class="card"><div class="card-hd">Reduction report</div>
+      <div class="btn-grp"><button class="btn btn-ghost btn-sm">Open the report of the last sample</button><button class="btn btn-ghost btn-sm">Save as PDF</button><button class="btn btn-ghost btn-sm">Save as text</button></div>
+      <span class="fnote" style="display:block;margin-top:6px">Per sample, in processing order: files and tiles, masks, frames kept and rejected, detector flags, calibration and q check, I₀ / T / t and checks, integration, panorama seams, merge overlaps, units, outputs, comparison with SAXSanalysis.</span></div>
+
+    <div class="card" style="flex:1; display:flex; flex-direction:column;"><div class="card-hd" style="margin-bottom:10px;">Live log</div><div id="spLog" class="sp-logbox">Waiting for run…</div></div>
+  </div><!-- /tab-sp-run -->
+"""
+
+JS = r"""
+<script>
+/* mockup only */
+var INST='bl', TAB='setup';
+function pickInst(i){INST=i; document.querySelectorAll('#sidebar .nav-btn').forEach(function(b){b.classList.toggle('active',b.dataset.inst===i);});
+  document.getElementById('instNote').textContent = i==='bl'?'SSRL BL 1-5':'SAXSpoint 700'; show();}
+function pickTab(t){TAB=t; document.querySelectorAll('.toptab').forEach(function(b){b.classList.toggle('active',b.dataset.t===t);}); show();}
+function show(){var id=INST==='bl'?('tab-'+TAB):('tab-sp-'+TAB); document.querySelectorAll('.tab-panel').forEach(function(p){p.classList.toggle('active',p.id===id);});}
+window.switchTab=function(n){pickTab(n);};
+/* processing order strip */
+(function(){var S=[['Read','DS','2D'],['Mask','MK','2D'],['Frames, counting error','PU','2D'],['Detector flags','DT DC FL','2D'],['Geometry, q','calibration','2D'],
+  ['Normalise, T','TI FF TR SA PO','2D'],['Integrate','pyFAI','2D→1D'],['Panorama, gapless','MultiGeometry','2D→1D'],['Merge, output','8.4, TH','1D']], c=document.getElementById('spChain'); if(!c) return;
+  S.forEach(function(s,i){var e=document.createElement('span'); e.className='chip'; e.innerHTML='<span class="n">'+(i+1)+'</span>'+s[0]+' · <b>'+s[2]+'</b> <span class="muted" style="font-size:11px">'+s[1]+'</span>';
+    e.onclick=function(){document.getElementById('c'+(i+1)).scrollIntoView({behavior:'smooth',block:'start'});}; c.appendChild(e);});
+  var b=document.createElement('span'); b.className='chip'; b.innerHTML='<span class="n" style="background:var(--muted)">→</span>Background app · <b>1D</b> <span class="muted" style="font-size:11px">BG</span>'; c.appendChild(b);})();
+document.querySelectorAll('.sp-pills').forEach(function(g){g.querySelectorAll('.norm-pill').forEach(function(b){b.onclick=function(){
+  g.querySelectorAll('.norm-pill').forEach(function(x){x.classList.toggle('active',x===b);});
+  document.querySelectorAll('#tab-sp-setup .norm-eq-row').forEach(function(r){r.classList.toggle('eq-active',r.dataset.eq===b.dataset.v);});};});});
+function spSplit(){var v=document.getElementById('sp-split').value;
+  document.querySelectorAll('.sp-q').forEach(function(e){e.style.display=v==='split'?'':'none';}); document.querySelectorAll('.sp-r').forEach(function(e){e.style.display=v==='ranges'?'':'none';});
+  var N={split:'Below the split: 1D/SAXS/Reduction/&lt;sample&gt;_SAXS.dat; above: 1D/WAXS/Reduction/&lt;sample&gt;_WAXS.dat.',ranges:'One file per q range: &lt;sample&gt;_q0.dat, _q1.dat …; ranges below 7 nm⁻¹ in 1D/SAXS, the others in 1D/WAXS.',
+    single:'One curve over the whole range: 1D/SAXS/Reduction/&lt;sample&gt;_SWAXS.dat.',sdd:'One file per distance: &lt;sample&gt;_1598mm.dat (1D/SAXS), _478mm.dat and _59mm.dat (1D/WAXS).',
+    source:'&lt;sample&gt;_Cu.dat (all Cu distances merged) and &lt;sample&gt;_Mo.dat.',sep:'No merge: one file per configuration.'};
+  document.getElementById('sp-split-note').innerHTML=N[v];}
+/* real files (window.__SP: the two LaB6 files) */
+(function(){var D=window.__SP||[]; ['rfSel','lfSel'].forEach(function(id){var s=document.getElementById(id); if(!s) return;
+  D.forEach(function(r,i){var o=document.createElement('option'); o.value=i; o.textContent=r.name; s.appendChild(o);});}); rfShow(); lfShow();})();
+function rfShow(){var r=(window.__SP||[])[+document.getElementById('rfSel').value]; if(!r) return;
+  document.getElementById('rfMeta').innerHTML='<tr><th>Value</th><th>Path in the file</th><th>In this file</th></tr>'+r.meta.map(function(m){return '<tr><td>'+m[0]+'</td><td class="mono">'+m[1]+'</td><td>'+m[2]+'</td></tr>';}).join('');}
+function lfShow(){var r=(window.__SP||[])[+document.getElementById('lfSel').value]; if(!r) return;
+  document.getElementById('lfImg').src=r.img; document.getElementById('lfD').src=r.beam_direct; document.getElementById('lfT').src=r.beam_trans; document.getElementById('lfM').src=r.tmap;
+  var c=r.check, fl=function(b){return b?'<span class="st-rev">⚠</span>':'<span class="st-done">✓</span>';}, dT=Math.abs(c.T_images-c.T_file)/c.T_file;
+  document.getElementById('lfChk').innerHTML='<tr><td>T file / images</td><td>'+c.T_file.toFixed(3)+' / '+c.T_images.toFixed(3)+'</td><td>'+fl(dT>0.01)+'</td></tr>'+
+    '<tr><td>T over the spot</td><td>'+c.spot_min.toFixed(2)+' to '+c.spot_max.toFixed(2)+'</td><td>'+fl(c.spread>0.05)+'</td></tr>'+
+    '<tr><td>T left / right</td><td>'+c.left.toFixed(2)+' / '+c.right.toFixed(2)+'</td><td>'+fl(Math.abs(c.left-c.right)>0.05)+'</td></tr>'+
+    '<tr><td>Verdict</td><td colspan="2">'+(c.spread>0.05?'<span class="st-rev">Needs review: beam partly blocked or sample uneven</span>':'<span class="st-done">T can be used</span>')+'</td></tr>';
+  document.getElementById('lfMeta').innerHTML='<tr><th>Value</th><th>Path in the file</th><th>Used</th></tr>'+r.meta.map(function(m){return '<tr><td>'+m[0]+'</td><td class="mono">'+m[1]+'</td><td>'+m[2]+'</td></tr>';}).join('')
+    +(r.fit?'<tr><td>Distance used</td><td class="mono">calibration (LaB6)</td><td><b>'+r.fit.L_mm+' mm</b> (stored '+r.sdd_mm+' mm)</td></tr>':'<tr><td>Distance used</td><td class="mono">calibration</td><td>needs AgBeh at this distance</td></tr>');
+  var cv=document.getElementById('lf1d'), g=cv.getContext('2d'), W=cv.width, H=cv.height, m={l:40,r:8,t:8,b:24}; g.clearRect(0,0,W,H);
+  var all=[].concat(r.curves.file[1], r.curves.fit?r.curves.fit[1]:[]).filter(function(v){return v>0;}), hi=Math.log10(Math.max.apply(null,all)), lo=Math.max(Math.log10(Math.max(1e-3,Math.min.apply(null,all))),hi-2.5), qm=r.qmax;
+  var X=function(q){return m.l+q/qm*(W-m.l-m.r);}, Y=function(v){return m.t+(1-(Math.log10(Math.max(v,1e-3))-lo)/(hi-lo||1))*(H-m.t-m.b);};
+  var mut=getComputedStyle(document.body).getPropertyValue('--muted')||'#888'; g.font='11px system-ui'; g.fillStyle=mut; for(var k=0;k<=4;k++){g.fillText((qm*k/4).toFixed(0),X(qm*k/4)-6,H-6);} g.fillText('q (nm⁻¹)',W-54,H-6);
+  r.lab6_q.forEach(function(q){if(q<qm){g.globalAlpha=.5; g.strokeStyle='#e11d48'; g.setLineDash([3,3]); g.beginPath(); g.moveTo(X(q),m.t); g.lineTo(X(q),H-m.b); g.stroke(); g.setLineDash([]); g.globalAlpha=1;}});
+  var line=function(c,col,w){g.strokeStyle=col; g.lineWidth=w; g.beginPath(); c[0].forEach(function(q,i){var x=X(q),y=Y(c[1][i]); i?g.lineTo(x,y):g.moveTo(x,y);}); g.stroke();};
+  line(r.curves.file,'#94a3b8',1.1); if(r.curves.fit) line(r.curves.fit,'#16a34a',1.4);}
+/* simulated run on the reference names */
+var RUN=[['FAU_C1 · SAXS Cu','9','1598 mm (cal. pending)','SAXS'],['FAU_C1 · WAXS Cu','9','490.1 mm','WAXS'],['FAU_C1 · Extreme WAXS Cu','9','70.65 mm','WAXS'],['FAU_C1 · Extreme WAXS Mo','9','70.65 mm','WAXS_Mo'],
+  ['Blank_C4 · SAXS Cu','9','1598 mm (cal. pending)','SAXS'],['Blank_C4 · WAXS Cu','9','490.1 mm','WAXS']], spT=null, spI=0;
+function spLog(s,c){var b=document.getElementById('spLog'); if(b.textContent==='Waiting for run…') b.innerHTML=''; b.innerHTML+='<div'+(c?' class="'+c+'"':'')+'>['+new Date().toTimeString().slice(0,8)+'] '+s+'</div>'; b.scrollTop=1e9;}
+function spRow(i,st){var t=document.getElementById('spFiles'), r=RUN[i], e=document.getElementById('spr'+i); if(!e){e=t.insertRow(-1); e.id='spr'+i;}
+  e.innerHTML='<td>'+r[0]+'</td><td>'+r[1]+'</td><td>'+r[2]+'</td><td>from file</td><td>from file</td><td>—</td><td class="mono">'+r[0].split(' ')[0]+'_'+r[3]+'.dat</td><td>'+st+'</td>';}
+function spStep(){if(spI>=RUN.length){clearInterval(spT); spT=null; var bd=document.getElementById('spBadge'); bd.textContent='Ready'; bd.className='badge b-green';
+    spLog('✓ FAU_C1 merged at q = 7 nm⁻¹ → 1D/SAXS/Reduction/FAU_C1_SAXS.dat, 1D/WAXS/Reduction/FAU_C1_WAXS.dat, FAU_C1_WAXS_Mo.dat (simulated)','lg-ok'); return;}
+  spRow(spI,'<span class="st-run">reducing</span>'); spLog('▶ '+RUN[spI][0]+': 9 tiles · mask · frames · flags · geometry '+RUN[spI][2]+' · I₀ · T check · integrate · panorama'); var i=spI; setTimeout(function(){spRow(i,'<span class="st-done">✓</span>');},500); spI++;}
+function spRun(){if(spT) return; spI=0; var bd=document.getElementById('spBadge'); bd.textContent='Running…'; bd.className='badge b-orange'; spT=setInterval(spStep,900); spStep();}
+function spMonitor(){if(document.getElementById('spMon').checked){spLog('Watching the data directory every 10 s'); spRun();} else spLog('Watching stopped');}
+</script>
+"""
+
+
+def main() -> None:
+    page = (TPL / "index.html").read_text(encoding="utf-8")
+    part = lambda n: (TPL / n).read_text(encoding="utf-8")
+    tokens = (ROOT / "assets" / "icons" / "swaxs-tokens.css").read_text(encoding="utf-8")
+
+    html = page.replace('<link rel="stylesheet" href="/static/swaxs-tokens.css">', f"<style>{tokens}</style>", 1)
+    html = re.sub(r'\s*<link rel="icon" href="/app-icon">[^\n]*', "", html, count=1)
+    for name in ("_theme_boot.html", "_icon_sprite.svg", "_app_mark.svg"):
+        html = html.replace('{%% include "%s" %%}' % name, part(name))
+    html = html.replace('{% include "_icon_helpers.html" %}', FAKE + part("_icon_helpers.html"), 1)
+    assert "{%" not in html, "an include was left unresolved"
+
+    # the left column: instrument, not Setup / Run
+    i = html.index('<nav id="sidebar">'); j = html.index("</nav>", i) + len("</nav>")
+    html = html[:i] + SIDEBAR + html[j:]
+    # top tabs, then the SAXSpoint panels after the beamline ones
+    html = html.replace('<div id="main">', '<div id="main">' + TOPTABS, 1)
+    html = html.replace("</div><!-- /main -->", SP_SETUP + SP_RUN + "</div><!-- /main -->", 1)
+    html = html.replace("</head>", CSS + "</head>", 1)
+    sp = DATA_SP.read_text(encoding="utf-8") if DATA_SP.is_file() else "[]"
+    html = html.replace("</body>", f"<script>window.__SP={sp};</script>" + JS + "</body>", 1)
+    html = html.replace("<title>Reduction & Correction · SWAXS</title>",
+                        "<title>Reduction · instruments (mockup v9)</title>", 1)
+    ribbon = ('<div class="mk-ribbon">Mockup v9 · Reduction with an instrument choice · SSRL BL 1-5 is the real page; '
+              'SAXSpoint 700: every function of v2 to v8 in processing order, beamline layout; previews from your LaB6 files, the run is simulated, nothing is saved</div>')
+    html = html.replace('<body class="swaxs-shell">', '<body class="swaxs-shell">\n' + ribbon, 1)
+    OUT.write_text(html, encoding="utf-8")
+    print(f"wrote {OUT.relative_to(ROOT)} ({len(html) // 1024} kB)")
+
+
+if __name__ == "__main__":
+    main()
