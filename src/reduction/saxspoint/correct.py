@@ -1,0 +1,233 @@
+"""Masks, frame combination, error bars and the angle-dependent corrections
+for SAXSpoint 700 images (all on 2D, before integration).
+
+Beamstop: on the SAXSpoint the stop moves with the detector (checked on the reference
+panoramas: the shadow sits on the same pixels in every tile), so its mask is one set of
+detector pixels: a disc where the beam meets the detector in the centre tile, plus the arm
+to the detector edge. A tile whose beam falls near or on the detector beside the stop gets
+a disc masked round the direct beam.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from .reader import Measurement
+
+ARM_DIRECTIONS = ("up", "down", "left", "right")
+
+
+# ── masks ─────────────────────────────────────────────────────────────────────
+@dataclass
+class MaskOptions:
+    beamstop: bool = True
+    beamstop_radius_mm: float | None = None    # None: half the stop in the file + margin
+    margin_mm: float = 0.3
+    arm: str = "auto"                           # auto / up / down / left / right / none
+    threshold: tuple[float, float] = (0.0, 1e100)   # keep min <= I <= max (zero counts are data)
+    direct_beam_radius_mm: float = 2.0          # disc round the direct beam in a tile beside the stop
+    user_mask: np.ndarray | None = None         # True = masked, same shape as the detector
+    shadow: str = "auto"                        # auto (isotropic samples) / off
+    shadow_ratio: float = 0.8                   # masked where < this x the bright end of the ring
+    shadow_smooth_px: int = 31
+
+
+def detect_arm(image: np.ndarray, stop_rc, radius_px: float) -> str:
+    """The direction in which a strip as wide as the stop is darkest, if clearly dark."""
+    rows, cols = image.shape
+    r0, c0 = int(round(stop_rc[0])), int(round(stop_rc[1]))
+    w = int(np.ceil(radius_px))
+    span = int(4 * radius_px)
+    strips = {
+        "up": image[max(0, r0 - span - w):max(0, r0 - w), max(0, c0 - w // 2):c0 + w // 2],
+        "down": image[r0 + w:r0 + w + span, max(0, c0 - w // 2):c0 + w // 2],
+        "left": image[max(0, r0 - w // 2):r0 + w // 2, max(0, c0 - span - w):max(0, c0 - w)],
+        "right": image[max(0, r0 - w // 2):r0 + w // 2, c0 + w:c0 + w + span],
+    }
+    ring = image[max(0, r0 - 3 * w):r0 + 3 * w, max(0, c0 - 3 * w):c0 + 3 * w]
+    ref = np.nanmedian(ring) if ring.size else np.nan
+    med = {k: (np.nanmedian(v) if v.size and np.isfinite(v).any() else np.inf) for k, v in strips.items()}
+    best = min(med, key=med.get)
+    return best if np.isfinite(ref) and ref > 0 and med[best] < 0.2 * ref else "none"
+
+
+def beamstop_mask(shape, stop_rc, radius_px: float, arm: str) -> np.ndarray:
+    R, C = np.indices(shape)
+    m = np.hypot(R - stop_rc[0], C - stop_rc[1]) <= radius_px
+    r0, c0 = stop_rc
+    if arm == "up":
+        m |= (R <= r0) & (np.abs(C - c0) <= radius_px)
+    elif arm == "down":
+        m |= (R >= r0) & (np.abs(C - c0) <= radius_px)
+    elif arm == "left":
+        m |= (C <= c0) & (np.abs(R - r0) <= radius_px)
+    elif arm == "right":
+        m |= (C >= c0) & (np.abs(R - r0) <= radius_px)
+    return m
+
+
+def build_masks(tiles, geoms, opt: MaskOptions) -> tuple[list[np.ndarray], dict]:
+    """One mask per tile (True = masked) and what was masked."""
+    ref_i = min(range(len(tiles)), key=lambda i: _off(geoms[i].beam_rc, tiles[i].shape))
+    ref, g = tiles[ref_i], geoms[ref_i]
+    py = ref.pixel_size_m[0]
+    r_mm = opt.beamstop_radius_mm if opt.beamstop_radius_mm is not None else \
+        (ref.beamstop_size_m * 1e3 / 2 if ref.beamstop_size_m > 0 else 1.5) + opt.margin_mm
+    r_px = r_mm * 1e-3 / py
+    stop_rc = g.beam_rc                       # the stop sits on the beam at the centre position
+    arm = opt.arm
+    if opt.beamstop and arm == "auto":
+        arm = detect_arm(np.nanmean(ref.frames, axis=0), stop_rc, r_px)
+    stop = beamstop_mask(ref.shape, stop_rc, r_px, arm) if opt.beamstop else np.zeros(ref.shape, bool)
+    db_px = opt.direct_beam_radius_mm * 1e-3 / py
+    masks, beside = [], []
+    R, C = np.indices(ref.shape)
+    for i, (m, gt) in enumerate(zip(tiles, geoms)):
+        mk = m.pixel_mask.copy() | stop
+        if opt.user_mask is not None:
+            mk |= opt.user_mask.astype(bool)
+        mean = np.nanmean(m.frames, axis=0)
+        lo, hi = opt.threshold
+        mk |= ~((mean >= lo) & (mean <= hi))          # also catches nan
+        if i != ref_i and _off(gt.beam_rc, m.shape) <= db_px:
+            mk |= np.hypot(R - gt.beam_rc[0], C - gt.beam_rc[1]) <= db_px
+            beside.append(i)
+        masks.append(mk)
+    info = {"beamstop_radius_mm": round(r_mm, 3), "arm": arm, "direct_beam_masked_tiles": beside}
+    if opt.shadow == "auto":
+        imgs = [np.nanmean(m.frames, axis=0) for m in tiles]
+        sh, sinfo = shadow_masks(imgs, [g.two_theta() for g in geoms], masks, n_frames=tiles[0].frames.shape[0],
+                                 ratio=opt.shadow_ratio, smooth_px=opt.shadow_smooth_px)
+        masks = [m | s for m, s in zip(masks, sh)]
+        info.update(sinfo)
+    info["masked_fraction"] = [round(float(x.mean()), 4) for x in masks]
+    return masks, info
+
+
+def shadow_masks(images, two_thetas, masks, *, ratio: float = 0.8, bin_deg: float = 0.5,
+                 smooth_px: int = 31, percentile: float = 90.0, n_frames: int = 1,
+                 min_2theta_deg: float = 10.0) -> tuple[list[np.ndarray], dict]:
+    """Shadows of the sample holder or cell: regions darker than the bright part of their ring.
+
+    At one 2theta every pixel of a flat detector normal to the beam has the same solid angle,
+    so for an isotropic sample the counts are the same round the ring. A shadow is graded
+    and can cover most of a ring at high angles (the reference Extreme WAXS panoramas lose
+    up to 98 % above 2theta ~ 35 deg in the upper tiles), so the reference is the bright end
+    of the ring (``percentile`` of the smoothed image), not its median. Smoothing is a mean
+    over ``smooth_px`` so few counts per pixel still give a stable value. Masked where
+    smoothed < ``ratio`` x reference by more than 3 sigma of counting noise, and only above
+    ``min_2theta_deg`` (10 deg: no holder shadow was seen below it, and at small angles the
+    noise of weak high-q SAXS data would otherwise be masked). Not for oriented samples."""
+    from scipy.ndimage import uniform_filter                      # noqa: PLC0415
+    tth = [np.degrees(t) for t in two_thetas]
+    sm = []
+    for im, m in zip(images, masks):
+        ok = (~m & np.isfinite(im)).astype(float)
+        num = uniform_filter(np.where(ok > 0, im, 0.0), size=smooth_px, mode="constant")
+        den = uniform_filter(ok, size=smooth_px, mode="constant")
+        sm.append(np.where((den > 0.3) & (ok > 0), num / np.maximum(den, 1e-12), np.nan))
+    npx = [uniform_filter((~m).astype(float), size=smooth_px, mode="constant") * smooth_px ** 2 for m in masks]
+    allt = np.concatenate([t[np.isfinite(v)] for t, v in zip(tth, sm)])
+    allv = np.concatenate([v[np.isfinite(v)] for v in sm])
+    if allt.size == 0:
+        return [np.zeros_like(m) for m in masks], {"shadow_fraction": 0.0}
+    edges = np.arange(np.floor(allt.min()), np.ceil(allt.max()) + bin_deg, bin_deg)
+    idx = np.clip(np.digitize(allt, edges) - 1, 0, len(edges) - 2)
+    ref = np.full(len(edges) - 1, np.nan)
+    for b in np.unique(idx):
+        v = allv[idx == b]
+        if v.size >= 50:
+            ref[b] = np.percentile(v, percentile)
+    out, n_sh, n_ok = [], 0, 0
+    for v, t, m, n in zip(sm, tth, masks, npx):
+        b = np.clip(np.digitize(t, edges) - 1, 0, len(edges) - 2)
+        r = ref[b]
+        sig = np.sqrt(np.clip(v, 0, None) / np.maximum(n * max(n_frames, 1), 1))
+        sh = np.isfinite(v) & np.isfinite(r) & (r > 0) & (v + 3 * sig < ratio * r) & (t >= min_2theta_deg)
+        out.append(sh)
+        n_sh += int(sh.sum()); n_ok += int((~m).sum())
+    return out, {"shadow_fraction": round(n_sh / max(n_ok, 1), 4), "shadow_ratio": ratio}
+
+
+def _off(rc, shape) -> float:
+    r, c = rc
+    rows, cols = shape
+    return float(np.hypot(max(0.0, -r, r - (rows - 1)), max(0.0, -c, c - (cols - 1))))
+
+
+# ── frames and error bars ─────────────────────────────────────────────────────
+@dataclass
+class FrameOptions:
+    mode: str = "average"            # average / median / frames
+    frames: list[int] | None = None  # 0-based indices for mode 'frames'
+    reject_outliers: bool = True
+    mad_limit: float = 5.0
+    error: str = "max"               # max / poisson / spread
+    min_frames_for_spread: int = 5
+
+
+@dataclass
+class Combined:
+    image: np.ndarray                # counts per frame (mean frame)
+    variance: np.ndarray             # variance of that mean
+    count_time: float                # s per frame
+    used: list[int] = field(default_factory=list)
+    rejected: list[int] = field(default_factory=list)
+    error_from: str = "poisson"
+
+
+def combine_frames(m: Measurement, opt: FrameOptions = FrameOptions()) -> Combined:
+    f = m.frames
+    n = f.shape[0]
+    idx = list(range(n)) if opt.mode != "frames" or not opt.frames else [i for i in opt.frames if 0 <= i < n]
+    rejected = []
+    if opt.reject_outliers and len(idx) >= 3:
+        tot = np.array([np.nansum(f[i]) for i in idx])
+        med = np.median(tot)
+        mad = 1.4826 * np.median(np.abs(tot - med))
+        if mad > 0:
+            keep = np.abs(tot - med) <= opt.mad_limit * mad
+            rejected = [i for i, k in zip(idx, keep) if not k]
+            idx = [i for i, k in zip(idx, keep) if k]
+    sel = f[idx]
+    k = len(idx)
+    img = np.nanmedian(sel, axis=0) if opt.mode == "median" else np.nanmean(sel, axis=0)
+    var_p = np.clip(np.nansum(sel, axis=0), 0, None) / k ** 2           # Poisson: var of the mean
+    error_from = "poisson"
+    var = var_p
+    if opt.error in ("max", "spread") and k >= opt.min_frames_for_spread:
+        var_s = np.nanvar(sel, axis=0, ddof=1) / k
+        var = np.maximum(var_p, var_s) if opt.error == "max" else var_s
+        error_from = "max(poisson, spread)" if opt.error == "max" else "spread"
+    if opt.mode == "median":
+        var = var * (np.pi / 2)                                             # median of k is noisier
+    ct = float(np.nanmean(m.count_time[idx])) if m.count_time.size >= n else float(np.nanmean(m.count_time))
+    return Combined(img, var, ct, idx, rejected, error_from)
+
+
+# ── angle-dependent corrections ───────────────────────────────────────────────
+def detector_efficiency(two_theta: np.ndarray, m: Measurement) -> np.ndarray:
+    """Absorbed fraction in the sensor at each pixel, relative to the forward direction.
+    I0 is measured with the same detector at 2theta = 0, so the forward efficiency cancels:
+    Cu ~1 everywhere; Mo 0.50 at 0 deg -> 0.87 at 70 deg, i.e. up to x1.74."""
+    import xraydb                                                    # noqa: PLC0415
+    energy_eV = 12398.42 / (m.wavelength_m * 1e10)
+    mat = m.sensor_material or "Si"
+    mu = xraydb.material_mu(mat, energy_eV, density=xraydb.get_material(mat)[1]
+                            if xraydb.get_material(mat) else 2.33)      # 1/cm
+    d_cm = (m.sensor_thickness_m or 0.00045) * 100
+    eff = 1 - np.exp(-mu * d_cm / np.cos(two_theta))
+    return eff / (1 - np.exp(-mu * d_cm))
+
+
+def self_absorption_flat(two_theta: np.ndarray, T: float) -> np.ndarray:
+    """Flat sample normal to the beam: path-length change with angle, relative to 2theta = 0
+    (already divided out through T). 1 at 2theta = 0; < 1 at large angles for T < 1."""
+    if not (0 < T < 1):
+        return np.ones_like(two_theta)
+    x = -np.log(T)
+    c = 1.0 / np.cos(two_theta)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        f = (np.exp(-x * c) - np.exp(-x)) / (x * (1 - c)) / np.exp(-x)
+    return np.where(np.abs(c - 1) < 1e-9, 1.0, f)
