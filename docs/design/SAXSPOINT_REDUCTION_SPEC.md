@@ -1,5 +1,7 @@
 # SAXSpoint 700 reduction: what to build
 
+> **Status: NEVER BUILT (yet).** A build plan: the `src/reduction/saxspoint/` modules below do not exist until the integration is done. Move this out of `design/` once they do.
+
 Build spec for the SAXSpoint 700 side of the Reduction app, from mockup v23
 (`docs/mockups/reduction_mockup_v23.html`, final audit December 2026). The SSRL BL 1-5
 path does not change.
