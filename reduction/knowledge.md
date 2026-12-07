@@ -265,6 +265,33 @@ beamline: {type: "1-5", data_format: raw}   # data_format = frame file extension
 `dark_files`/`flat_files` are 2D frames applied pixel by pixel; they are
 unrelated to the scalar `i0_offset`/`bstop_offset` diode corrections.
 
+## SAXSpoint 700 (Anton Paar, SAXSdrive .h5z files)
+
+Choose **SAXSpoint 700** in the sidebar (Instrument). Setup then shows the SAXSpoint steps; Run & monitor
+is the same tab (Run now = one pass over the folder; Watch for new files = a pass every N seconds).
+
+- **Data**: the SAXSdrive experiment folder (or the project's 2D/SAXS when the reactor copies files).
+  Sample names come from the measurement folders, e.g. `frames/FAU_C1/FAU_C1_000_SAXS_CuSource/` gives
+  `FAU_C1`; the file's own sample field is the experiment name. A `2nd measurement` subfolder is a repeat
+  (index 0002). Folders or files matching `*LaB6*`, `*AgBeh*` are standards and are not reduced.
+- **Calibration**: one entry per stored distance and source (Cu / Mo), in
+  `poni/saxspoint_calibration.json`: a distance, or an offset added to the stored distance (the
+  SAXSanalysis calibrations give +11.76 mm at 478 mm and +11.81 mm at 59 mm). Missing = refused.
+- **Normalisation**: I = counts / (t · I₀ · T · ΔΩ) with ΔΩ absolute, so distances agree; detector
+  efficiency (matters for Mo), flat-sample self-absorption, polarisation p = 0. Relative units only;
+  absolute units come after the Blank is subtracted.
+- **Masks**: the beamstop moves with the detector (one shadow, disc + arm, on the same pixels in every
+  tile); the direct beam is masked in a tile it falls next to; the sample-holder shadow at high angles
+  is found automatically (isotropic samples; switch off for oriented ones) and the data are cut where it
+  covers most of the ring (2θ = 44° on the reference Extreme WAXS panoramas).
+- **Output**: `1D/SAXS/Reduction/<sample>_0001_SAXS.dat` (q < 7 nm⁻¹), `1D/WAXS/Reduction/<sample>_0001_WAXS.dat`,
+  `<sample>_Mo_0001_WAXS.dat`; each configuration in `Reduction/extra/`; reports in `1D/reports/`. In an
+  overlap the finest configuration (longest distance) is used; a mismatch is flagged, never rescaled.
+- **Background app**: choose **Fixed scale = 1.0** for these files (its default, auto, would rescale
+  data that are already divided by I₀ and T).
+- Routes: `/api/instrument`, `/api/saxspoint/settings`, `/calibration`, `/scan`, `/test` (one
+  measurement, writes nothing), `/run`, `/monitor/start|stop|status`.
+
 ## Troubleshooting
 
 | Symptom | Cause and fix |

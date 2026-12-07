@@ -160,3 +160,19 @@ def test_finished_without_a_file_is_reported(tmp_path):
         d.close()
     finally:
         sim.close()
+
+
+def test_subfolders_are_kept_because_they_carry_the_sample_name(tmp_path):
+    """The SAXSdrive file's sample field is the experiment name; the sample is the folder
+    (frames/<sample>/<config>/). Copying flat lost it and renamed clashes to __2."""
+    src, dst = tmp_path / "SAXSdrive", tmp_path / "proj" / "2D" / "SAXS"
+    name = "20261029_Exp_Cu_BSNi3mm_SDD1598mm_Pano11_frames_Run4_r013_sample.h5z"
+    for s in ("FAU_C1", "MFI_A3"):
+        d = src / "frames" / s / f"{s}_000_SAXS_CuSource"
+        d.mkdir(parents=True)
+        (d / name).write_bytes(s.encode() * 100)
+    t = DataTransfer(_fast({"mode": "local", "source_dir": str(src), "dest_dir": str(dst)}))
+    got = sorted(t.wait_for("Run4_r013_sample"))
+    assert [p.relative_to(dst).as_posix() for p in got] == [
+        f"frames/FAU_C1/FAU_C1_000_SAXS_CuSource/{name}", f"frames/MFI_A3/MFI_A3_000_SAXS_CuSource/{name}"]
+    assert not list(dst.rglob("*__2*"))

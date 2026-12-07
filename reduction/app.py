@@ -887,6 +887,9 @@ def monitor_start():
         # (src/runstate.monitor_alive).
         if monitor_alive(_monitoring, _monitor_thread):
             return jsonify({"ok": False, "error": "Already monitoring"})
+        _spw = globals().get("_sp_watcher")
+        if _spw is not None and _spw.alive:
+            return jsonify({"ok": False, "error": "the SAXSpoint 700 watcher is running: stop it first"})
         # Q6: a one-shot Run now shares the cached Experiment (single-threaded
         # pyFAI integrator) and the same `.part` files. /api/run already refuses
         # while Watch runs; this is the other direction.
@@ -1420,6 +1423,205 @@ def _boot_resume_monitor() -> None:
         _emit(f"⚠  auto-processing resume failed: {exc}", "warn")
 
 
+# ─────────────────────────────────────────────────────────────────────────────
+# SAXSpoint 700 (src/reduction/saxspoint; spec docs/design/SAXSPOINT_REDUCTION_SPEC.md)
+# The BL 1-5 routes above are unchanged. Same live log (/api/stream) for both.
+# ─────────────────────────────────────────────────────────────────────────────
+from src.reduction.saxspoint.settings import (SaxspointWatcher, load_settings,   # noqa: E402
+                                              save_settings, settings_from_dict, settings_to_dict)
+from src.reduction.saxspoint import geometry as _sp_geo                         # noqa: E402
+
+_sp_watcher = SaxspointWatcher()
+_SP_MON_APP = "reduction_saxspoint"
+_INSTR_STATE = "reduction_instrument"
+
+
+def _sp_project() -> str:
+    root = _state_root()
+    if not root:
+        raise ValueError("no project folder: choose one in the hub first")
+    return root
+
+
+def _sp_err(e: Exception, code: int = 400):
+    return jsonify({"ok": False, "error": str(e)}), code
+
+
+@app.route("/api/instrument", methods=["GET", "POST"])
+def api_instrument():
+    """Which instrument the page shows: 'bl15' (SSRL BL 1-5) or 'saxspoint'."""
+    root = _state_root()
+    if request.method == "POST":
+        inst = (request.get_json(silent=True) or {}).get("instrument", "bl15")
+        if inst not in ("bl15", "saxspoint"):
+            return _sp_err(ValueError(f"unknown instrument {inst!r}"))
+        if root:
+            save_state(root, _INSTR_STATE, {"instrument": inst})
+        return jsonify({"ok": True, "instrument": inst})
+    st = load_state(root, _INSTR_STATE, honour_no_resume=False) if root else None
+    return jsonify({"instrument": (st or {}).get("instrument", "bl15")})
+
+
+@app.route("/api/saxspoint/settings", methods=["GET", "POST"])
+def sp_settings():
+    try:
+        root = _sp_project()
+        if request.method == "POST":
+            s = settings_from_dict(request.get_json(force=True) or {}, root)
+            path = save_settings(s)
+            return jsonify({"ok": True, "path": str(path), "settings": settings_to_dict(s)})
+        return jsonify({"ok": True, "settings": settings_to_dict(load_settings(root))})
+    except Exception as e:                                   # noqa: BLE001
+        return _sp_err(e)
+
+
+@app.route("/api/saxspoint/calibration", methods=["GET", "POST", "DELETE"])
+def sp_calibration():
+    """GET the table; POST one entry {sdd_mm, source, distance_m | offset_m, origin} or
+    {xml: path, sdd_mm, source} to import a SAXSanalysis file; DELETE {sdd_mm, source}."""
+    try:
+        s = load_settings(_sp_project())
+        path = s.poni_dir / _sp_geo.CAL_FILE
+        t = _sp_geo.CalibrationTable.load(path)
+        if request.method in ("POST", "DELETE"):
+            b = request.get_json(force=True) or {}
+            sdd, src = int(b["sdd_mm"]), str(b["source"])
+            if request.method == "DELETE":
+                t.entries.pop((sdd, src), None)
+            elif b.get("xml"):
+                t.add(_sp_geo.calibration_from_saxsanalysis_xml(b["xml"], sdd, src))
+            else:
+                if b.get("distance_m") in (None, "") and b.get("offset_m") in (None, ""):
+                    raise ValueError("give a distance or an offset")
+                t.add(_sp_geo.Calibration(
+                    sdd, src,
+                    distance_m=float(b["distance_m"]) if b.get("distance_m") not in (None, "") else None,
+                    offset_m=float(b["offset_m"]) if b.get("offset_m") not in (None, "") else None,
+                    origin=str(b.get("origin", "typed"))))
+            path.parent.mkdir(parents=True, exist_ok=True)
+            t.save(path)
+        rows = [{"sdd_mm": c.sdd_mm, "source": c.source, "distance_m": c.distance_m, "offset_m": c.offset_m,
+                 "origin": c.origin} for c in sorted(t.entries.values(), key=lambda c: (-c.sdd_mm, c.source))]
+        return jsonify({"ok": True, "path": str(path), "calibrations": rows})
+    except Exception as e:                                   # noqa: BLE001
+        return _sp_err(e)
+
+
+@app.route("/api/saxspoint/scan")
+def sp_scan():
+    """What is in the data folder: measurements, readiness, missing calibrations."""
+    try:
+        from src.reduction.saxspoint.pipeline import SaxspointPipeline   # noqa: PLC0415
+        s = load_settings(_sp_project())
+        if not Path(s.data_directory).is_dir():
+            raise ValueError(f"data directory not found: {s.data_directory}")
+        pipe = SaxspointPipeline(s)
+        ms, skipped = pipe.measurements()
+        t = _sp_geo.CalibrationTable.load(s.poni_dir / _sp_geo.CAL_FILE)
+        out = []
+        for m in sorted(ms, key=lambda m: (m.sample, m.config, m.source)):
+            ok, why = pipe.ready(m)
+            k = json.dumps(list(m.key))
+            out.append({"sample": m.sample, "config": m.config, "source": m.source, "sdd_mm": m.sdd_mm,
+                        "repeat": m.repeat, "tiles": len(m.files), "ready": ok, "why": why,
+                        "done": pipe.state["done"].get(k, {}).get("signature") == m.signature(),
+                        "key": list(m.key)})
+        missing = t.missing({(m.sdd_mm, m.source) for m in ms})
+        return jsonify({"ok": True, "measurements": out, "skipped": skipped,
+                        "missing_calibrations": [{"sdd_mm": d, "source": src} for d, src in missing],
+                        "samples": sorted({m.sample for m in ms})})
+    except Exception as e:                                   # noqa: BLE001
+        return _sp_err(e)
+
+
+@app.route("/api/saxspoint/test", methods=["POST"])
+def sp_test():
+    """Reduce one measurement without writing anything; returns the curve (thinned) and
+    what was done. Body: {key: [...]} from /scan, or nothing for the first one."""
+    try:
+        from src.reduction.saxspoint.pipeline import SaxspointPipeline   # noqa: PLC0415
+        from src.reduction.saxspoint.reader import read_measurement     # noqa: PLC0415
+        from src.reduction.saxspoint.integrate import reduce_measurement  # noqa: PLC0415
+        s = load_settings(_sp_project())
+        ms, _ = SaxspointPipeline(s).measurements()
+        key = (request.get_json(silent=True) or {}).get("key")
+        m = next((x for x in ms if list(x.key) == key), None) if key else (ms[0] if ms else None)
+        if m is None:
+            raise ValueError("no measurement found")
+        cal = _sp_geo.CalibrationTable.load(s.poni_dir / _sp_geo.CAL_FILE).get(m.sdd_mm, m.source)
+        tiles = [read_measurement(f.path) for f in m.files]
+        c = reduce_measurement(tiles, cal, frames=s.frames, masks=s.masks, opts=s.integration)
+        step = max(1, len(c.q) // 600)
+        from src.reduction.saxspoint.pipeline import _jsonable                # noqa: PLC0415
+        return jsonify({"ok": True, "sample": m.sample, "config": m.config, "source": m.source,
+                        "q": c.q[::step].tolist(), "I": c.I[::step].tolist(), "sigma": c.sigma[::step].tolist(),
+                        "meta": _jsonable(c.meta), "transmittance": tiles[0].transmittance})
+    except Exception as e:                                   # noqa: BLE001
+        return _sp_err(e)
+
+
+@app.route("/api/saxspoint/run", methods=["POST"])
+def sp_run_once():
+    """One pass now (the backlog), in the request; the watcher does the same on a timer."""
+    try:
+        from src.reduction.saxspoint.pipeline import SaxspointPipeline   # noqa: PLC0415
+        if _sp_watcher.alive:
+            raise ValueError("the watcher is running: it processes the folder already")
+        s = load_settings(_sp_project())
+        s.operator = _current_user()
+        summary = SaxspointPipeline(s, log=_emit).run_once()
+        return jsonify({"ok": True, "summary": summary})
+    except Exception as e:                                   # noqa: BLE001
+        return _sp_err(e)
+
+
+@app.route("/api/saxspoint/monitor/start", methods=["POST"])
+def sp_monitor_start():
+    try:
+        root = _sp_project()
+        if _monitoring:
+            raise ValueError("the SSRL BL 1-5 watcher is running: stop it first")
+        b = request.get_json(silent=True) or {}
+        s = load_settings(root)
+        s.operator = _current_user()
+        interval = float(b.get("interval", 10))
+        if not _sp_watcher.start(s, interval, _emit):
+            return jsonify({"ok": True, "already": True})
+        save_monitor(root, _SP_MON_APP, True, {"interval": interval})
+        return jsonify({"ok": True})
+    except Exception as e:                                   # noqa: BLE001
+        return _sp_err(e)
+
+
+@app.route("/api/saxspoint/monitor/stop", methods=["POST"])
+def sp_monitor_stop():
+    _sp_watcher.stop()
+    try:
+        save_monitor(_sp_project(), _SP_MON_APP, False)
+    except Exception:                                        # noqa: BLE001
+        pass
+    return jsonify({"ok": True})
+
+
+@app.route("/api/saxspoint/monitor/status")
+def sp_monitor_status():
+    return jsonify({"monitoring": _sp_watcher.alive, "last_error": _sp_watcher.last_error,
+                    "last": {k: (len(v) if isinstance(v, list) else v)
+                             for k, v in (_sp_watcher.last_summary or {}).items()}})
+
+
+def _boot_resume_saxspoint() -> None:
+    time.sleep(2.5)
+    try:
+        params = load_monitor(_state_root(), _SP_MON_APP)
+        if params:
+            rv = app.test_client().post("/api/saxspoint/monitor/start", json=params)
+            if (rv.get_json(silent=True) or {}).get("ok"):
+                _emit("♻  SAXSpoint watch RESUMED after restart", "ok")
+    except Exception as exc:                                 # noqa: BLE001
+        _emit(f"⚠  SAXSpoint watch resume failed: {exc}", "warn")
+
+
 # N1: restore the processed set at startup, so a restart resumes where the last
 # completed cycle left off instead of re-reducing the whole experiment. Must sit
 # AFTER _state_root() is defined — an earlier call raised NameError into a
@@ -1431,6 +1633,7 @@ except Exception:                      # never block startup on bookkeeping
 
 if os.environ.get("SWAXS_NO_WATCH", "").strip().lower() not in ("1", "true", "yes"):
     threading.Thread(target=_boot_resume_monitor, daemon=True).start()
+    threading.Thread(target=_boot_resume_saxspoint, daemon=True).start()
 
 if __name__ == "__main__":
     print()

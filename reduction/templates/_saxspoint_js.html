@@ -1,0 +1,193 @@
+<script>
+// ── SAXSpoint 700 (see _saxspoint.html). The instrument choice switches the Setup tab and
+//    routes the Run & monitor buttons; the live log is the same stream for both.
+var SP = { inst: 'bl15', settings: null };
+
+function spEl(id) { return document.getElementById(id); }
+
+async function spSetInstrument(inst, save) {
+  SP.inst = inst;
+  document.querySelectorAll('.inst-btn').forEach(b => b.classList.toggle('active', b.dataset.inst === inst));
+  const note = spEl('inst-note'); if (note) note.textContent = inst === 'saxspoint' ? 'SAXSpoint 700' : 'SSRL BL 1-5';
+  ['mon-reprocess', 'btn-retry'].forEach(id => { const e = spEl(id); if (!e) return;
+    const box = id === 'mon-reprocess' ? e.closest('label') : e; if (box) box.style.display = inst === 'saxspoint' ? 'none' : ''; });
+  if (save) { try { await fetch('/api/instrument', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                                   body: JSON.stringify({instrument: inst})}); } catch (e) {} }
+  const active = document.querySelector('.nav-btn.active');
+  switchTab(active ? active.dataset.tab : 'setup');
+  if (inst === 'saxspoint' && !SP.settings) { spLoad(); }
+}
+
+// Wrap the page's tab switch: Setup shows the SAXSpoint panel when that instrument is chosen.
+(function () {
+  const orig = window.switchTab;
+  window.switchTab = function (name) {
+    orig(name);
+    const sp = spEl('tab-sp-setup'), bl = spEl('tab-setup');
+    if (name === 'setup' && SP.inst === 'saxspoint') { bl.classList.remove('active'); sp.classList.add('active'); }
+    else if (sp) { sp.classList.remove('active'); }
+  };
+})();
+
+const SP_FIELDS = [   // [element id, path in settings, kind]
+  ['sp-data', 'data_directory', 's'], ['sp-out', 'output_directory', 's'], ['sp-poni', 'poni_directory', 's'],
+  ['sp-include', 'include', 'list'], ['sp-exclude', 'exclude', 'list'], ['sp-standards', 'standards', 'list'],
+  ['sp-settle', 'file_settle_s', 'n'], ['sp-tiles', 'tiles_expected', 'i'], ['sp-wait', 'wait_tiles_s', 'min'],
+  ['sp-bs', 'masks.beamstop', 'b'], ['sp-bsr', 'masks.beamstop_radius_mm', 'nn'], ['sp-arm', 'masks.arm', 's'],
+  ['sp-thr-lo', 'masks.threshold.0', 'n'], ['sp-thr-hi', 'masks.threshold.1', 'n'],
+  ['sp-db', 'masks.direct_beam_radius_mm', 'n'], ['sp-shadow', 'masks.shadow', 's'],
+  ['sp-shr', 'masks.shadow_ratio', 'n'], ['sp-shc', 'masks.shadow_cut_fraction', 'n'],
+  ['sp-fmode', 'frames.mode', 's'], ['sp-out-rej', 'frames.reject_outliers', 'b'], ['sp-mad', 'frames.mad_limit', 'n'],
+  ['sp-err', 'frames.error', 's'], ['sp-centre', 'integration.centre', 's'], ['sp-norm', 'integration.mode', 's'],
+  ['sp-eff', 'integration.detector_efficiency', 'b'], ['sp-sa', 'integration.self_absorption', 'b'],
+  ['sp-pol', 'integration.polarization_factor', 'nn'], ['sp-k', 'integration.k_pixels_per_point', 'n'],
+  ['sp-npt', 'integration.npt', 'nn'], ['sp-minfrac', 'integration.min_pixel_fraction', 'n'],
+  ['sp-mmode', 'merge.mode', 's'], ['sp-qsplit', 'merge.q_split', 'n'], ['sp-mo', 'merge.mo', 's'],
+  ['sp-ov', 'merge.overlap', 's'], ['sp-w', 'merge.weights', 's'], ['sp-ovl', 'merge.overlap_limit', 'n'],
+];
+
+function spGet(o, path) { return path.split('.').reduce((a, k) => (a == null ? a : a[k]), o); }
+function spPut(o, path, v) { const ks = path.split('.'); let a = o;
+  ks.slice(0, -1).forEach((k, i) => { if (a[k] == null) a[k] = /^\d+$/.test(ks[i + 1]) ? [] : {}; a = a[k]; }); a[ks[ks.length - 1]] = v; }
+
+function spFill(s) {
+  SP.settings = s;
+  SP_FIELDS.forEach(([id, path, kind]) => { const e = spEl(id); if (!e) return; const v = spGet(s, path);
+    if (kind === 'b') e.checked = !!v;
+    else if (kind === 'list') e.value = (v || []).join(', ');
+    else if (kind === 'min') e.value = v == null ? '' : Math.round(v / 60);
+    else e.value = v == null ? '' : v; });
+}
+
+function spCollect() {
+  const s = JSON.parse(JSON.stringify(SP.settings || {}));
+  SP_FIELDS.forEach(([id, path, kind]) => { const e = spEl(id); if (!e) return; let v;
+    if (kind === 'b') v = e.checked;
+    else if (kind === 'list') v = e.value.split(',').map(x => x.trim()).filter(Boolean);
+    else if (kind === 'n') v = parseFloat(e.value);
+    else if (kind === 'i') v = parseInt(e.value, 10);
+    else if (kind === 'nn') v = e.value.trim() === '' ? null : parseFloat(e.value);
+    else if (kind === 'min') v = parseFloat(e.value) * 60;
+    else v = e.value.trim();
+    spPut(s, path, v); });
+  return s;
+}
+
+async function spLoad() {
+  const d = await (await fetch('/api/saxspoint/settings')).json();
+  if (!d.ok) { spEl('sp-ready').textContent = '⚠ ' + d.error; return; }
+  spFill(d.settings); spCal();
+}
+
+async function spSave() {
+  const r = await fetch('/api/saxspoint/settings', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                                   body: JSON.stringify(spCollect())});
+  const d = await r.json();
+  spEl('sp-ready').textContent = d.ok ? ('Saved to ' + d.path) : ('⚠ ' + d.error);
+  if (d.ok) { spFill(d.settings); spScan(); }
+}
+
+function spCalTable(rows) {
+  const t = spEl('sp-cal');
+  t.innerHTML = '<tr><th>Stored distance</th><th>Source</th><th>Distance used</th><th>From</th><th></th></tr>' +
+    (rows.length ? rows.map(r => `<tr><td>${r.sdd_mm} mm</td><td>${r.source}</td><td>${
+      r.distance_m != null ? (r.distance_m * 1000).toFixed(2) + ' mm' : 'stored + ' + (r.offset_m * 1000).toFixed(2) + ' mm'}</td>
+      <td class="muted">${r.origin || ''}</td><td><button class="btn btn-ghost btn-sm" onclick="spCalDel(${r.sdd_mm},'${r.source}')">✕</button></td></tr>`).join('')
+      : '<tr><td colspan="5" class="muted">none yet</td></tr>');
+}
+async function spCal() { const d = await (await fetch('/api/saxspoint/calibration')).json(); if (d.ok) spCalTable(d.calibrations); }
+async function spCalPost(body, method) {
+  const d = await (await fetch('/api/saxspoint/calibration', {method: method || 'POST',
+    headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})).json();
+  if (!d.ok) { alert(d.error); return; } spCalTable(d.calibrations); spScan();
+}
+function spCalAdd() {
+  const mm = id => spEl(id).value.trim() === '' ? null : parseFloat(spEl(id).value) / 1000;
+  spCalPost({sdd_mm: +spEl('sp-cal-sdd').value, source: spEl('sp-cal-src').value,
+             distance_m: mm('sp-cal-dist'), offset_m: mm('sp-cal-off'), origin: 'typed'});
+}
+function spCalXml() { spCalPost({sdd_mm: +spEl('sp-cal-sdd').value, source: spEl('sp-cal-src').value, xml: spEl('sp-cal-xml').value.trim()}); }
+function spCalDel(sdd, src) { spCalPost({sdd_mm: sdd, source: src}, 'DELETE'); }
+
+async function spScan() {
+  const box = spEl('sp-ready'); box.textContent = 'Scanning…';
+  const d = await (await fetch('/api/saxspoint/scan')).json();
+  if (!d.ok) { box.innerHTML = '<span class="st-rev">✗</span> ' + d.error; return; }
+  const ms = d.measurements, miss = d.missing_calibrations;
+  const done = ms.filter(m => m.done).length, ready = ms.filter(m => m.ready && !m.done).length;
+  SP.firstKey = (ms.find(m => !miss.some(x => x.sdd_mm === m.sdd_mm && x.source === m.source)) || ms[0] || {}).key;
+  box.innerHTML = `<table class="sp-tbl" style="font-size:13px">
+    <tr><td class="${ms.length ? 'st-done' : 'st-rev'}">${ms.length ? '✓' : '✗'}</td><td>Data directory</td><td class="muted">${ms.length} measurement(s), ${d.samples.length} sample(s); skipped ${JSON.stringify(d.skipped)}</td></tr>
+    <tr><td class="${miss.length ? 'st-rev' : 'st-done'}">${miss.length ? '✗' : '✓'}</td><td>Calibration per distance and source</td><td class="muted">${
+      miss.length ? 'missing: ' + miss.map(x => x.sdd_mm + ' mm ' + x.source).join(', ') + ' → card 4' : 'all present'}</td></tr>
+    <tr><td class="st-done">✓</td><td>Progress</td><td class="muted">${done} done, ${ready} ready, ${ms.length - done - ready} waiting</td></tr>
+    <tr><td class="st-run">!</td><td>Background app</td><td class="muted">set Fixed scale = 1.0 there before the run</td></tr></table>`;
+}
+
+async function spTest() {
+  spEl('sp-test').style.display = ''; spEl('sp-test-meta').textContent = 'Reducing…';
+  const d = await (await fetch('/api/saxspoint/test', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                                     body: JSON.stringify({key: SP.firstKey || null})})).json();
+  if (!d.ok) { spEl('sp-test-meta').textContent = '⚠ ' + d.error; return; }
+  spPlot(d.q, d.I);
+  const g = d.meta.geometry || {}, m = d.meta.mask || {};
+  spEl('sp-test-meta').innerHTML = `<b>${d.sample}</b> ${d.config} ${d.source}: ${d.meta.tiles} tile(s), T = ${d.transmittance.toFixed(4)},
+    distance ${(g.distance_m * 1000).toFixed(2)} mm (${g.calibration || ''}), centre ${g.centre_from} ${JSON.stringify(g.centre_shift_px)} px,
+    beamstop ${m.beamstop_radius_mm} mm + arm ${m.arm}, shadow ${((m.shadow_fraction || 0) * 100).toFixed(1)} %${
+    m.two_theta_max_deg ? ', cut at 2θ = ' + m.two_theta_max_deg + '°' : ''}, ${d.q.length} points shown. Nothing was written.`;
+}
+
+function spPlot(q, I) {
+  const c = spEl('sp-plot'), x = c.getContext('2d'), W = c.width, H = c.height, P = 40;
+  x.clearRect(0, 0, W, H);
+  const pts = q.map((v, i) => [v, I[i]]).filter(p => p[0] > 0 && p[1] > 0);
+  if (!pts.length) return;
+  const lx = pts.map(p => Math.log10(p[0])), ly = pts.map(p => Math.log10(p[1]));
+  const x0 = Math.min(...lx), x1 = Math.max(...lx), y0 = Math.min(...ly), y1 = Math.max(...ly);
+  const X = v => P + (v - x0) / (x1 - x0 || 1) * (W - 2 * P), Y = v => H - P - (v - y0) / (y1 - y0 || 1) * (H - 2 * P);
+  x.strokeStyle = getComputedStyle(document.body).getPropertyValue('--muted') || '#888';
+  x.strokeRect(P, P / 2, W - 2 * P, H - 1.5 * P);
+  x.fillStyle = x.strokeStyle; x.font = '11px sans-serif';
+  x.fillText('q (nm⁻¹), log: ' + Math.pow(10, x0).toPrecision(2) + ' to ' + Math.pow(10, x1).toPrecision(2), P, H - 8);
+  x.fillText('I, log', 4, P / 2 + 10);
+  x.strokeStyle = getComputedStyle(document.body).getPropertyValue('--accent') || '#e11d48';
+  x.beginPath(); lx.forEach((v, i) => i ? x.lineTo(X(v), Y(ly[i])) : x.moveTo(X(v), Y(ly[i]))); x.stroke();
+}
+
+// Run & monitor: route the same buttons by instrument.
+(function () {
+  const run0 = window.startRun, mon0 = window.toggleMonitor;
+  window.startRun = async function () {
+    if (SP.inst !== 'saxspoint') return run0();
+    connectSSE(); setBadge('Processing…', 'blue');
+    const d = await (await fetch('/api/saxspoint/run', {method: 'POST'})).json();
+    if (!d.ok) { appendLog('Failed: ' + d.error, 'error'); setBadge('Error', 'red'); return; }
+    const s = d.summary;
+    appendLog(`SAXSpoint pass: ${s.reduced.length} reduced, ${s.refused.length} refused, ${s.waiting.length} waiting, ${s.written.length} file(s) written`, 'ok');
+    setBadge('Ready', 'green');
+  };
+  window.toggleMonitor = async function () {
+    if (SP.inst !== 'saxspoint') return mon0();
+    const on = spEl('mon-tog').checked; connectSSE();
+    if (on) {
+      const d = await (await fetch('/api/saxspoint/monitor/start', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                       body: JSON.stringify({interval: +spEl('mon-interval').value})})).json();
+      if (d.ok) { S.monitoring = true; setBadge('Monitoring…', 'orange'); }
+      else { alert('Could not start: ' + d.error); spEl('mon-tog').checked = false; }
+    } else {
+      await fetch('/api/saxspoint/monitor/stop', {method: 'POST'}); S.monitoring = false; setBadge('Ready', 'green');
+    }
+  };
+})();
+
+window.addEventListener('DOMContentLoaded', async () => {
+  try {
+    const d = await (await fetch('/api/instrument')).json();
+    await spSetInstrument(d.instrument || 'bl15', false);
+    if (d.instrument === 'saxspoint') {
+      const st = await (await fetch('/api/saxspoint/monitor/status')).json();
+      if (st.monitoring) { spEl('mon-tog').checked = true; S.monitoring = true; setBadge('Monitoring…', 'orange'); }
+    }
+  } catch (e) {}
+});
+</script>

@@ -5,6 +5,31 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ---
 
+## December 2026
+
+### SAXSpoint 700 reduction (Reduction app)
+
+- The Reduction app has an Instrument choice in its sidebar: SSRL BL 1-5 (unchanged) or
+  SAXSpoint 700. With the SAXSpoint, Setup shows its own eight steps and Run & monitor uses
+  the same buttons and live log (`/api/saxspoint/*`). Settings: `<project>/saxspoint.yml`;
+  calibrations: `<project>/poni/saxspoint_calibration.json` (typed, or imported from a
+  SAXSanalysis LaB6 calibration .xml). A missing calibration is refused, never guessed.
+- `src/reduction/saxspoint/`: SAXSdrive `.h5z` read in memory (never changed); sample names
+  from the measurement folders; panorama tiles integrated together with their own geometry
+  (pyFAI MultiGeometry); beam centre from the direct-beam image; beamstop + arm, direct-beam
+  and holder-shadow masks; detector efficiency (Mo), self-absorption, polarisation; SAXS / WAXS
+  split at 7 nm⁻¹, Mo its own file; a later configuration rewrites the file (old one to
+  `Reduction/superseded/`); manifest entries and a report per sample.
+- Checked on the Ni-zeolite reference data (13 samples, 52 panoramas): SAXS/WAXS agree to
+  1 % in relative units; our 1598 mm curve matches SAXSanalysis's own 478 mm export in shape
+  (ratio 0.0931 vs 0.0927 expected); the FAU (111) peak at 4.475 nm⁻¹ in every Cu
+  configuration. `tools/saxspoint_check.py` repeats these checks.
+- The reactor's SAXSpoint file transfer keeps the SAXSdrive subfolders (they carry the sample
+  name); before, it copied flat and renamed clashes `__2`.
+- Not yet: the Background app still defaults to auto scale (set Fixed 1.0 for SAXSpoint files),
+  absolute units after background, and the other §4 items of
+  `docs/design/SAXSPOINT_REDUCTION_SPEC.md`.
+
 ## November 2026
 
 ### One campaign, one X-ray instrument

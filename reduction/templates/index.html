@@ -93,6 +93,15 @@ html, body {
   transition: background .15s, color .15s;
   border-left: 3px solid transparent;
 }
+/* SAXSpoint 700: instrument choice in the sidebar, tables in its Setup panel (_saxspoint.html) */
+.inst-btn { display:flex; align-items:center; gap:10px; width:100%; padding:9px 14px; background:none; border:none;
+            color:rgba(var(--sf),.72); font:inherit; font-size:15px; cursor:pointer; text-align:left; border-radius:6px; }
+.inst-btn:hover  { background: var(--sidebar-h); color: var(--sidebar-active-fg); }
+.inst-btn.active { background: var(--sidebar-active-bg); color: var(--sidebar-active-fg); font-weight:700; }
+.inst-sub { display:block; font-size:12px; opacity:.7; font-weight:400; }
+.sp-tbl { border-collapse:collapse; } .sp-tbl td, .sp-tbl th { padding:3px 8px; text-align:left; border-bottom:1px solid var(--border); }
+.st-done{color:var(--ok);font-weight:700} .st-rev{color:var(--err);font-weight:700} .st-run{color:var(--warn);font-weight:700}
+.muted{color:var(--muted)}
 .nav-btn:hover  { background: var(--sidebar-h); color: var(--sidebar-active-fg); }
 .nav-btn.active { background: var(--sidebar-active-bg); color: var(--sidebar-active-fg);
                   border-left-color: var(--accent);
@@ -453,8 +462,10 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{
 
 <!-- ── Sidebar ──────────────────────────────────────────────────────────── -->
 <nav id="sidebar">
-  
-  <div class="nav-section-label">Pipeline</div>
+  <div class="nav-section-label">Instrument</div>
+  <button class="inst-btn active" data-inst="bl15" onclick="spSetInstrument('bl15', true)"><span>SSRL BL 1-5<span class="inst-sub">SPEC · .raw + CSV/PDI</span></span></button>
+  <button class="inst-btn" data-inst="saxspoint" onclick="spSetInstrument('saxspoint', true)"><span>SAXSpoint 700<span class="inst-sub">SAXSdrive · .h5z (NeXus)</span></span></button>
+  <div class="nav-section-label">Pipeline <span id="inst-note" style="font-weight:400;opacity:.7"></span></div>
   <button class="nav-btn active" data-tab="setup" onclick="switchTab('setup')"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-settings"/></svg></span> Setup</button>
   <button class="nav-btn" data-tab="run" onclick="switchTab('run')"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-start"/></svg></span> Run &amp; monitor</button>
   
@@ -985,6 +996,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{
 
 
 
+{% include "_saxspoint.html" %}
 </div><!-- /main -->
 </div><!-- /app -->
 
@@ -1522,5 +1534,6 @@ window.addEventListener('DOMContentLoaded', () => {
   var b=document.getElementById('themeToggle');if(b)b.innerHTML='<svg class="ico" aria-hidden="true"><use href="#swaxs-ui-'+(x?'sun':'moon')+'"/></svg>';}
  ap(d);window.toggleTheme=function(){d=!d;localStorage.setItem(K,d?'dark':'light');ap(d);};})();
 </script>
+{% include "_saxspoint_js.html" %}
 </body>
 </html>

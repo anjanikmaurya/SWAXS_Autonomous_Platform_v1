@@ -1,0 +1,141 @@
+  <!-- ══════════════════════════════
+       TAB: SETUP, SAXSpoint 700  (src/reduction/saxspoint; docs/design/SAXSPOINT_REDUCTION_SPEC.md)
+       Run & monitor is the same tab as for BL 1-5; its buttons call /api/saxspoint/*.
+  ══════════════════════════════ -->
+  <div id="tab-sp-setup" class="tab-panel">
+
+    <div class="card">
+      <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-pass"/></svg> Ready to watch
+        <span style="margin-left:auto;display:flex;gap:6px">
+          <button class="btn btn-ghost btn-sm" onclick="spScan()">Scan the folder</button>
+          <button class="btn btn-primary btn-sm" onclick="spTest()">Test on one measurement</button>
+          <button class="btn btn-primary btn-sm" onclick="spSave()">Save settings</button>
+        </span></div>
+      <div id="sp-ready" class="fnote">Set the data directory, save, then scan.</div>
+      <div id="sp-test" style="display:none;margin-top:10px">
+        <canvas id="sp-plot" width="640" height="300" style="width:100%;max-width:640px;border:1px solid var(--border);border-radius:6px"></canvas>
+        <div id="sp-test-meta" class="fnote" style="margin-top:6px"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-folder"/></svg> 1 · Directories and files</div>
+      <div class="fg">
+        <label>Data directory (2D)</label>
+        <div class="cell"><div class="ir"><input type="text" id="sp-data" placeholder="SAXSdrive experiment folder, e.g. …/Ni_zeolites_10292026/frames" />
+          <button class="btn btn-ghost btn-sm" onclick="openBrowser('sp-data','dir')">Browse…</button></div>
+          <span class="fnote">Searched in subfolders. Sample names come from the measurement folders (FAU_C1/FAU_C1_000_SAXS_CuSource → FAU_C1). Files are read only, never changed.</span></div>
+        <label>Output directory (1D)</label>
+        <div class="cell"><div class="ir"><input type="text" id="sp-out" placeholder="Blank = 1D/ of the hub project" />
+          <button class="btn btn-ghost btn-sm" onclick="openBrowser('sp-out','dir')">Browse…</button></div></div>
+        <label>PONI directory</label>
+        <div class="cell"><div class="ir"><input type="text" id="sp-poni" placeholder="Blank = poni/ of the hub project (calibrations, masks)" />
+          <button class="btn btn-ghost btn-sm" onclick="openBrowser('sp-poni','dir')">Browse…</button></div></div>
+        <label>Files</label>
+        <div class="cell"><div class="ir"><input type="text" id="sp-include" style="width:180px" /><span class="hint">exclude</span><input type="text" id="sp-exclude" /></div></div>
+        <label>Calibration standards</label>
+        <div class="cell"><input type="text" id="sp-standards" /><span class="fnote">Files or folders matching these are not reduced as samples.</span></div>
+        <label>File complete</label>
+        <div class="cell"><div class="ir"><span class="hint">read a file once unchanged for</span><input type="number" id="sp-settle" min="1" style="width:70px" /><span class="hint">s</span></div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-settings"/></svg> 2 · Masks</div>
+      <div class="fg">
+        <label>Beamstop</label>
+        <div class="cell"><div class="ir"><label class="inline"><input type="checkbox" id="sp-bs" /> mask</label>
+          <span class="hint">radius</span><input type="number" id="sp-bsr" step="0.1" placeholder="auto" style="width:80px" /><span class="hint">mm (blank: half the stop in the file + 0.3 mm)</span>
+          <span class="hint">arm</span><select id="sp-arm"><option value="auto">auto</option><option>up</option><option>down</option><option>left</option><option>right</option><option value="none">none</option></select></div>
+          <span class="fnote">The stop moves with the detector: one shadow on the same pixels in every tile.</span></div>
+        <label>Threshold</label>
+        <div class="cell"><div class="ir"><span class="hint">keep</span><input type="number" id="sp-thr-lo" style="width:90px" /><span class="hint">≤ I ≤</span><input type="text" id="sp-thr-hi" style="width:110px" /></div></div>
+        <label>Direct beam in a tile</label>
+        <div class="cell"><div class="ir"><span class="hint">disc of</span><input type="number" id="sp-db" step="0.5" style="width:70px" /><span class="hint">mm round the beam when it falls on or next to a tile</span></div></div>
+        <label>Holder shadow</label>
+        <div class="cell"><div class="ir"><select id="sp-shadow"><option value="auto">auto (isotropic samples)</option><option value="off">off</option></select>
+          <span class="hint">mask below</span><input type="number" id="sp-shr" step="0.05" style="width:70px" /><span class="hint">× the bright end of the ring; cut where ≥</span><input type="number" id="sp-shc" step="0.05" style="width:70px" /><span class="hint">of the ring is shadow</span></div>
+          <span class="fnote">Only above 2θ = 10°. Switch off for oriented samples (flow, stretch, fibres).</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-settings"/></svg> 3 · Frames and error bars</div>
+      <div class="fg">
+        <label>Combine frames</label>
+        <div class="cell"><div class="ir"><select id="sp-fmode"><option value="average">average all</option><option value="median">median</option></select>
+          <label class="inline"><input type="checkbox" id="sp-out-rej" /> reject outlier frames</label><span class="hint">above</span><input type="number" id="sp-mad" style="width:60px" /><span class="hint">× MAD (3 or more frames)</span></div></div>
+        <label>Error bar</label>
+        <div class="cell"><select id="sp-err"><option value="max">larger of counting error and frame spread</option><option value="poisson">counting error</option><option value="spread">frame spread</option></select>
+          <span class="fnote">Frame spread needs 5 or more frames; with fewer, the counting error is used.</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-settings"/></svg> 4 · Geometry and q calibration</div>
+      <div class="fg">
+        <label>Calibrations</label>
+        <div class="cell"><table class="sp-tbl" id="sp-cal" style="width:100%;font-size:13px"></table>
+          <div class="ir" style="margin-top:6px"><input type="number" id="sp-cal-sdd" placeholder="stored mm" style="width:100px" />
+            <select id="sp-cal-src"><option>Cu</option><option>Mo</option></select>
+            <input type="number" id="sp-cal-dist" placeholder="distance mm" step="0.01" style="width:110px" />
+            <span class="hint">or</span><input type="number" id="sp-cal-off" placeholder="offset mm" step="0.01" style="width:100px" />
+            <button class="btn btn-ghost btn-sm" onclick="spCalAdd()">Add</button></div>
+          <div class="ir" style="margin-top:6px"><input type="text" id="sp-cal-xml" placeholder="SAXSanalysis LaB6_…_Calibration_….xml" />
+            <button class="btn btn-ghost btn-sm" onclick="openBrowser('sp-cal-xml','file')">Browse…</button>
+            <button class="btn btn-ghost btn-sm" onclick="spCalXml()">Import for the distance above</button></div>
+          <span class="fnote">One per stored distance <b>and</b> source. A missing one is refused, never guessed.</span></div>
+        <label>Beam centre</label>
+        <div class="cell"><select id="sp-centre"><option value="beam_image">moments on the direct-beam image (default)</option><option value="file">from the detector position in the file</option><option value="calibration">file + the calibration's shift</option></select></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-settings"/></svg> 5 · Normalisation and corrections</div>
+      <div class="fg">
+        <label>Normalise by</label>
+        <div class="cell"><select id="sp-norm"><option value="relative">I₀ · T · t · ΔΩ (relative, default)</option><option value="counts">none (counts, to compare with SAXSanalysis)</option></select>
+          <span class="fnote">Absolute units (cm⁻¹, cm²/g) are applied after the Blank is subtracted.</span></div>
+        <label>Corrections</label>
+        <div class="cell"><div class="ir"><label class="inline"><input type="checkbox" id="sp-eff" /> detector efficiency (matters for Mo)</label>
+          <label class="inline"><input type="checkbox" id="sp-sa" /> self-absorption (flat sample)</label>
+          <span class="hint">polarisation p</span><input type="number" id="sp-pol" step="0.1" style="width:70px" /></div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-settings"/></svg> 6 · Integration</div>
+      <div class="fg">
+        <label>Number of points</label>
+        <div class="cell"><div class="ir"><span class="hint">radial pixels ÷</span><input type="number" id="sp-k" step="0.5" style="width:60px" /><span class="hint">or fixed</span><input type="number" id="sp-npt" placeholder="auto" style="width:90px" /></div></div>
+        <label>Curve ends</label>
+        <div class="cell"><div class="ir"><span class="hint">drop bins with fewer than</span><input type="number" id="sp-minfrac" step="0.01" style="width:70px" /><span class="hint">× the median pixels per bin</span></div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-settings"/></svg> 7 · Detector positions (panorama)</div>
+      <div class="fg">
+        <label>Tiles</label>
+        <div class="cell"><div class="ir"><input type="number" id="sp-tiles" style="width:60px" /><span class="hint">per panorama; wait up to</span><input type="number" id="sp-wait" style="width:70px" /><span class="hint">min after the last tile, then reduce what is there and flag it</span></div>
+          <span class="fnote">Each tile keeps its own geometry (pyFAI MultiGeometry); nothing is stitched for the 1D.</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-settings"/></svg> 8 · Merge and output</div>
+      <div class="fg">
+        <label>Output files</label>
+        <div class="cell"><div class="ir"><select id="sp-mmode"><option value="split">SAXS and WAXS, split at q</option><option value="single">one curve</option><option value="separate">each configuration separately</option></select>
+          <input type="number" id="sp-qsplit" step="0.5" style="width:70px" /><span class="hint">nm⁻¹</span>
+          <span class="hint">Mo</span><select id="sp-mo"><option value="own">own file</option><option value="merge">merged with Cu</option></select></div>
+          <span class="fnote">&lt;sample&gt;_0001_SAXS.dat, _WAXS.dat, &lt;sample&gt;_Mo_0001_WAXS.dat; each configuration also in Reduction/extra/. A later configuration rewrites the file; the old one goes to Reduction/superseded/.</span></div>
+        <label>Overlaps</label>
+        <div class="cell"><div class="ir"><select id="sp-ov"><option value="finest">finest configuration wins (default)</option><option value="weighted">weighted average (SAXSanalysis)</option></select>
+          <select id="sp-w"><option value="F">weights ∝ I/σ²</option><option value="iv">1/σ²</option></select>
+          <span class="hint">flag above</span><input type="number" id="sp-ovl" step="0.01" style="width:70px" /></div>
+          <span class="fnote">A mismatch is reported, never rescaled. In the Background app choose <b>Fixed scale = 1.0</b> for these files.</span></div>
+      </div>
+    </div>
+
+  </div><!-- /tab-sp-setup -->

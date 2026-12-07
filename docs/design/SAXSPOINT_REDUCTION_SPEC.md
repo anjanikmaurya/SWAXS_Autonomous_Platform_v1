@@ -1,6 +1,6 @@
 # SAXSpoint 700 reduction: what to build
 
-> **Status: NEVER BUILT as an app feature yet.** Steps 1 to 3 are built and tested in `src/reduction/saxspoint/` (reader, naming, geometry, correct, integrate, merge, pipeline; `tools/saxspoint_check.py`). Not built yet: the Reduction app wiring (step 4) and the changes in other apps (§4). Move this out of `design/` once the app uses it.
+> **Status: NEVER BUILT as an app feature yet.** Steps 1 to 3 are built and tested in `src/reduction/saxspoint/` (reader, naming, geometry, correct, integrate, merge, pipeline; `tools/saxspoint_check.py`). Step 4 is built too: the Reduction app's Instrument choice, SAXSpoint Setup panel and `/api/saxspoint/*` routes, and §4.1 (the transfer keeps subfolders). Not built yet: §4.2 to §4.6 (Background fixed-scale hint and Mo pairing, merge after background, fit_context, backlog window, absolute units after background). Move this out of `design/` once the app uses it.
 
 Build spec for the SAXSpoint 700 side of the Reduction app, from mockup v23
 (`docs/mockups/reduction_mockup_v23.html`, final audit December 2026). The SSRL BL 1-5

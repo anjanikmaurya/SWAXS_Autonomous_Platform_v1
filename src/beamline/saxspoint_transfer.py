@@ -77,7 +77,9 @@ class LocalSource:
         return f"local folder {self.folder}"
 
     def list(self) -> list[tuple[str, str, int]]:
-        """[(id, name, size)] for every file under the folder."""
+        """[(id, name, size, mtime, relative path)] for every file under the folder. The
+        relative path keeps SAXSdrive's subfolders (frames/<sample>/<config>/), which carry
+        the sample name: the file's own sample field is the experiment name."""
         out = []
         if not self.folder.is_dir():
             return out
@@ -86,7 +88,7 @@ class LocalSource:
                 p = Path(root) / f
                 try:
                     st = p.stat()
-                    out.append((str(p), f, st.st_size, st.st_mtime))
+                    out.append((str(p), f, st.st_size, st.st_mtime, p.relative_to(self.folder).as_posix()))
                 except OSError:
                     pass
         return out
@@ -128,7 +130,11 @@ class SftpSource:
                 if a.st_mode is not None and _stat.S_ISDIR(a.st_mode):
                     stack.append(rp)
                 else:
-                    out.append((rp, a.filename, int(a.st_size or 0), float(a.st_mtime or 0)))
+                    try:
+                        rel = PurePosixPath(rp).relative_to(PurePosixPath(self.remote)).as_posix()
+                    except ValueError:
+                        rel = a.filename
+                    out.append((rp, a.filename, int(a.st_size or 0), float(a.st_mtime or 0), rel))
         return out
 
     def fetch(self, ident: str, local_tmp: Path) -> None:
@@ -198,9 +204,10 @@ class DataTransfer:
             self._baseline = None
 
     def _copy(self, ident: str, name: str, size: int) -> Path:
-        self.dest.mkdir(parents=True, exist_ok=True)
+        """``name`` may be a relative path (subfolders are kept under the destination)."""
         out = self.dest / name
-        tmp = self.dest / (name + ".part")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        tmp = out.parent / (out.name + ".part")
         try:
             self.source.fetch(ident, tmp)
             if tmp.stat().st_size != size:
@@ -212,11 +219,11 @@ class DataTransfer:
                     return out
                 # same name, different data: keep the earlier file, never overwrite
                 # it, and never assume name + size means the same data (RX2)
-                stem, dot, ext = name.partition(".")
+                stem, dot, ext = out.name.partition(".")
                 n = 2
-                while (self.dest / f"{stem}__{n}{dot}{ext}").exists():
+                while (out.parent / f"{stem}__{n}{dot}{ext}").exists():
                     n += 1
-                out = self.dest / f"{stem}__{n}{dot}{ext}"
+                out = out.parent / f"{stem}__{n}{dot}{ext}"
             tmp.replace(out)                              # atomic: never half a file
         except Exception:
             tmp.unlink(missing_ok=True)
@@ -235,7 +242,7 @@ class DataTransfer:
             now = self._clock()
             try:
                 base = self._baseline or {}
-                files = [f[:3] for f in self.source.list()
+                files = [(f[0], f[4] if len(f) > 4 else f[1], f[2]) for f in self.source.list()
                          if matches(f[1], postfix) and _has_suffix(f[1], self.cfg["suffixes"])
                          and base.get(f[0]) != (f[2], f[3])]        # new or changed since the shot
             except Exception as exc:                              # noqa: BLE001
