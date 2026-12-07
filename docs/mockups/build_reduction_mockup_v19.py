@@ -714,7 +714,7 @@ S7 = (row('Integration types', itype('i_rad', 'Radial', 'I(q) over the full azim
           + itype('i_cut', 'Line cuts', 'a horizontal and / or vertical strip through the beam', [ir(sel('i_cutd', [('v', 'vertical'), ('h', 'horizontal'), ('b', 'both')], 'b', '140px') + h('width') + num(5, '60px') + h('px · offset') + num(0, '60px') + h('px'))])
           + itype('i_gi', 'GISAXS', 'I(q_y) at the Yoneda band, I(q_z) at q_y = 0 (sets the GISAXS q transformation in step 4)', [ir(h('Yoneda band q_z') + num('', '80px', 'auto') + h('width') + num(0.05, '70px') + h('nm⁻¹'))]),
           'Everything except Radial goes to …/Reduction/extra/, so Average, Background and Quality never mix it in. Ticking GISAXS sets the GISAXS q transformation in step 4.')
-      + row('Number of points', ir(sel('i_auto', [('auto', 'Automatic: radial extent in pixels ÷ k (default)'), ('width', 'Fixed bin width'), ('n', 'Fixed number'), ('log', 'Log-spaced number (platform extra)')], 'auto', '360px'))
+      + row('Number of points', ir(sel('i_auto', [('auto', 'Automatic: radial extent in pixels divided by k (default)'), ('width', 'Fixed bin width'), ('n', 'Fixed number'), ('log', 'Log-spaced number (platform extra)')], 'auto', '360px'))
             + opt('i_auto', 'auto', sub(ir(h('k =') + num(2, '60px') + h('pixels per bin (1 to 3)')),
                   '<table class="sp-tbl" style="width:auto"><tr><th>Configuration</th><th>Radial extent</th><th>Points (k = 2)</th><th>Bin width</th></tr>'
                   '<tr><td>SAXS · Cu, ~1610 mm, 9 tiles (q to 5 nm⁻¹)</td><td>≈ 2600 px</td><td>≈ 1300</td><td>≈ 0.004 nm⁻¹</td></tr>'
