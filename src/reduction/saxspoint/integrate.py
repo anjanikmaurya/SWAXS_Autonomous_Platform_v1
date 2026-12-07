@@ -38,6 +38,8 @@ class IntegrationOptions:
     polarization_factor: float | None = 0.0
     centre: str = "beam_image"
     q_range: tuple[float, float] | None = None
+    min_pixels_per_bin: int = 10
+    min_pixel_fraction: float = 0.05     # of the median pixels per bin
 
 
 @dataclass
@@ -95,6 +97,14 @@ def reduce_measurement(tiles: list[Measurement], cal: Calibration, *,
     q, I = np.asarray(res.radial), np.asarray(res.intensity)
     s = np.asarray(res.sigma) if res.sigma is not None else np.full_like(I, np.nan)
     ok = np.isfinite(I) & (I != 0) | (np.isfinite(I) & np.isfinite(s) & (s > 0))
+    # pixels per bin: a bin fed by a few corner pixels is not a measurement (the curve ends)
+    edges = np.concatenate([[q[0] - (q[1] - q[0]) / 2], (q[1:] + q[:-1]) / 2, [q[-1] + (q[-1] - q[-2]) / 2]])
+    npix = np.zeros(q.size)
+    for ai, mk in zip(ais, mlist):
+        qq = ai.array_from_unit(shape=mk.shape, typ="center", unit=opts.unit, scale=True)
+        npix += np.histogram(qq[~mk], bins=edges)[0]
+    med = np.median(npix[npix > 0]) if (npix > 0).any() else 0
+    ok &= npix >= max(opts.min_pixels_per_bin, opts.min_pixel_fraction * med)
     m0 = tiles[0]
     meta = {
         "mode": opts.mode, "tiles": len(tiles), "npt": npt, "radial_extent_px": round(float(extent), 1),

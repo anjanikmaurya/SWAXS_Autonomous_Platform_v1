@@ -1,6 +1,6 @@
 # SAXSpoint 700 reduction: what to build
 
-> **Status: NEVER BUILT (yet).** A build plan: the `src/reduction/saxspoint/` modules below do not exist until the integration is done. Move this out of `design/` once they do.
+> **Status: NEVER BUILT as an app feature yet.** Steps 1 to 3 are built and tested in `src/reduction/saxspoint/` (reader, naming, geometry, correct, integrate, merge, pipeline; `tools/saxspoint_check.py`). Not built yet: the Reduction app wiring (step 4) and the changes in other apps (§4). Move this out of `design/` once the app uses it.
 
 Build spec for the SAXSpoint 700 side of the Reduction app, from mockup v23
 (`docs/mockups/reduction_mockup_v23.html`, final audit December 2026). The SSRL BL 1-5
@@ -91,3 +91,20 @@ Write unit tests (`tests/test_saxspoint_*.py`) on small synthetic NeXus files an
 - **Missing calibrations:** AgBeh at 1598 mm and 478 mm, and LaB₆ with Mo at 59 mm. LaB₆ has no ring on one tile at 478 or 1598 mm (q ≤ 7 nm⁻¹ there).
 - **Extreme WAXS T:** it differs from SAXS/WAXS (FAU 0.46 vs 0.37). The cause (sample position, illuminated spot) is unknown; ask Anton Paar.
 - **Zeolite well-plate protocol file:** needed for sample names and sequence, if the folder names change.
+
+## 7. Decisions made while building (December 2026, on the reference data)
+
+| What | Decision | Evidence |
+|---|---|---|
+| Beamstop | Moves with the detector: one shadow (disc + arm to the top edge) on the same pixels in every tile; the arm direction is found automatically | FAU SAXS panorama: the shadow sits at rows 0-76, cols 492-531 in the centre tile, and is absent at that lab position in Pano21 |
+| Direct beam | Masked (2 mm) in a tile whose beam falls on or within 2 mm of it (Pano21: 16 px beyond the bottom edge) | |
+| Beam centre | Moments on the direct-beam image (taken at the centre position, identical in all tiles), carried to every tile by the translations | (55.2, 508.1) vs file (56.1, 509.2) |
+| Solid angle | pyFAI MultiGeometry already multiplies by pixel area / L² | applying it again gave SAXS/WAXS = 10.7 = (1610/490)²; now 0.99 |
+| Holder shadow | Automatic mask for isotropic samples above 2θ = 10°: smoothed pixels < 0.8 × the bright end of their ring (3σ noise test); data cut above the first 2θ where ≥ 75 % of the ring is shadow | Extreme WAXS tiles differ up to 60× at one 2θ; FAU Cu/Mo agree to ~1 at q 24-32 after the mask; cut at 2θ = 44° |
+| Curve ends | Bins with < 5 % of the median pixel count (or < 10 pixels) dropped | |
+| Overlaps | Default "finest wins" (the longest distance where it has data); the SAXSanalysis weighted average is an option | the configurations differ in resolution (Bragg peaks) and in the illuminated spot (Extreme WAXS T 0.46 vs 0.37) |
+| Superseded files | Moved to `Reduction/superseded/` (not `_v1` next to them, which Average would read as a sample) | |
+| Distances | Calibrations as offsets from the SAXSanalysis XMLs (+11.76 mm, +11.81 mm); 1598 mm and Mo use them with a note until AgBeh / Mo LaB₆ exist | ours (1598 mm) / SAXSanalysis WAXS export = 0.0931 vs (490/1610)² = 0.0927; FAU (111) at 4.475 nm⁻¹ in both |
+| SAXSanalysis SAXS export | Not used as the reference: its shape differs from SAXSanalysis's own WAXS export by up to 2× and it misses the (111) peak | |
+
+Still open from the real data: Mo exceeds Cu by up to 2× below q ≈ 20 nm⁻¹ after Blank subtraction (Mo stays its own file); the Blank is 55-65 % of the FAU signal at q = 10 nm⁻¹.

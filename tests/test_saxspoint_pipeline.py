@@ -1,0 +1,171 @@
+"""SAXSpoint merge and pipeline: files, names, footer, manifest, waiting, rewrites."""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from saxspoint_fixture import write_h5z  # noqa: E402
+
+from src.reduction.saxspoint.geometry import CAL_FILE, Calibration, CalibrationTable  # noqa: E402
+from src.reduction.saxspoint.integrate import Curve  # noqa: E402
+from src.reduction.saxspoint.merge import MergeOptions, Part, combine, merge_sample  # noqa: E402
+from src.reduction.saxspoint.pipeline import PipelineSettings, SaxspointPipeline  # noqa: E402
+from src.reduction.saxspoint.correct import MaskOptions  # noqa: E402
+from src.utils.read_dat_metadata import read_dat_data_metadata  # noqa: E402
+from src.plot_reduction import keyword_and_index  # noqa: E402
+from src.quality.core import detector_of  # noqa: E402
+
+
+def _c(q0, q1, n, val=1.0, sig=0.1):
+    q = np.linspace(q0, q1, n)
+    return Curve(q, np.full(n, val), np.full(n, sig))
+
+
+# ── merge ────────────────────────────────────────────────────────────────────
+def test_split_at_7_and_finest_wins_in_overlaps():
+    saxs = Part("SAXS", "Cu", _c(0.05, 5, 800, 1.0))
+    waxs = Part("WAXS", "Cu", _c(0.15, 15, 400, 1.2))
+    out = merge_sample([saxs, waxs], MergeOptions())
+    s, _ = out["SAXS"]
+    w, _ = out["WAXS"]
+    assert s.q.max() < 7 and w.q.min() >= 7
+    assert np.allclose(s.I[s.q <= 5], 1.0)                 # the finer SAXS curve, not an average
+    assert np.allclose(s.I[s.q > 5.01], 1.2)               # WAXS beyond SAXS
+    assert any("SAXS Cu / WAXS Cu" in f for f in out["SAXS"][1]["flags"])    # 20 % mismatch reported
+
+
+def test_weighted_overlap_averages_and_never_rescales():
+    a = Part("SAXS", "Cu", _c(0.05, 5, 500, 1.0, 0.1))
+    b = Part("WAXS", "Cu", _c(0.15, 15, 500, 1.0, 0.1))
+    c, info = combine([a, b], weights="iv", overlap="weighted")
+    mid = (c.q > 1) & (c.q < 4)
+    assert np.allclose(c.I[mid], 1.0) and np.all(c.sigma[mid] < 0.1)   # two measurements: smaller error
+    assert info["overlaps"][0]["ratio"] == pytest.approx(1.0)
+
+
+def test_mo_is_its_own_file_by_default():
+    out = merge_sample([Part("WAXS", "Cu", _c(0.2, 15, 100)), Part("ExtremeWAXS", "Mo", _c(2, 90, 100))])
+    assert set(out) == {"SAXS", "WAXS", "Mo_WAXS"}
+    assert "Mo_WAXS" not in merge_sample([Part("WAXS", "Cu", _c(0.2, 15, 100)), Part("ExtremeWAXS", "Mo", _c(2, 90, 100))],
+                                         MergeOptions(mo="merge"))
+
+
+# ── pipeline ─────────────────────────────────────────────────────────────────
+def _fn(sdd, tile=None, src="Cu"):
+    t = f"_Pano{tile}" if tile else ""
+    return f"20261029_Exp_{src}_BSNi3mm_SDD{sdd}mm{t}_frames.h5z"
+
+
+def _project(tmp_path, cal=True):
+    proj = tmp_path / "proj"
+    (proj / "poni").mkdir(parents=True)
+    if cal:
+        CalibrationTable([Calibration(100, "Cu", distance_m=0.10), Calibration(30, "Cu", distance_m=0.03)]).save(
+            proj / "poni" / CAL_FILE)
+    return proj
+
+
+def _old(p: Path, age=60):
+    t = time.time() - age
+    os.utime(p, (t, t))
+    return p
+
+
+def _settings(data, proj, **kw):
+    return PipelineSettings(data_directory=str(data), project_root=str(proj),
+                            masks=MaskOptions(beamstop=False, shadow="off"), **kw)
+
+
+def test_writes_platform_files_that_downstream_apps_read(tmp_path, monkeypatch):
+    monkeypatch.setenv("SWAXS_SLACK_WEBHOOK_URL", "")
+    data = tmp_path / "frames"
+    _old(write_h5z(data / "FAU_C1" / "FAU_C1_000_SAXS_CuSource" / _fn(100), dist_m=0.10, T=0.37))
+    _old(write_h5z(data / "FAU_C1" / "FAU_C1_000_WAXS_CuSource" / _fn(30), dist_m=0.03, T=0.37))
+    proj = _project(tmp_path)
+    s = SaxspointPipeline(_settings(data, proj)).run_once()
+    assert len(s["reduced"]) == 2 and not s["refused"]
+    saxs = proj / "1D" / "SAXS" / "Reduction" / "FAU_C1_0001_SAXS.dat"
+    waxs = proj / "1D" / "WAXS" / "Reduction" / "FAU_C1_0001_WAXS.dat"
+    assert saxs.is_file() and waxs.is_file()
+    assert (proj / "1D" / "SAXS" / "Reduction" / "extra" / "FAU_C1_SAXS_Cu_0001_SAXS.dat").is_file()
+    _, q, I, sig, md = read_dat_data_metadata(saxs)
+    assert len(q) > 50 and md["i0"] > 0 and md["bstop"] / md["i0"] == pytest.approx(0.37) and md["source"] == 1
+    assert keyword_and_index(saxs.name) == ("FAU_C1", 1)
+    assert detector_of(saxs) == "saxs" and detector_of(waxs) == "waxs"
+    man = json.loads((proj / "manifest.json").read_text())
+    rec = man["files"][str(saxs.resolve())]
+    assert rec["stage"] == "reduced" and rec["metadata"]["instrument"] == "saxspoint700"
+    assert (proj / "1D" / "reports" / "FAU_C1_0001_reduction.json").is_file()
+    assert SaxspointPipeline(_settings(data, proj)).run_once()["reduced"] == []      # nothing new: no work
+
+
+def test_a_later_configuration_rewrites_and_keeps_the_old_file(tmp_path):
+    data = tmp_path / "frames"
+    _old(write_h5z(data / "S" / "S_000_SAXS_CuSource" / _fn(100), dist_m=0.10))
+    proj = _project(tmp_path)
+    SaxspointPipeline(_settings(data, proj)).run_once()
+    out = proj / "1D" / "SAXS" / "Reduction" / "S_0001_SAXS.dat"
+    first = out.read_text()
+    _old(write_h5z(data / "S" / "S_000_WAXS_CuSource" / _fn(30), dist_m=0.03, seed=5))
+    s = SaxspointPipeline(_settings(data, proj)).run_once()
+    assert len(s["reduced"]) == 1
+    assert out.read_text() != first
+    assert list((out.parent / "superseded").glob("S_0001_SAXS_*.dat"))
+
+
+def test_missing_calibration_is_refused_not_guessed(tmp_path):
+    data = tmp_path / "frames"
+    _old(write_h5z(data / "S" / "S_000_SAXS_CuSource" / _fn(1598), dist_m=1.6))
+    proj = _project(tmp_path)
+    s = SaxspointPipeline(_settings(data, proj)).run_once()
+    assert s["reduced"] == [] and "no calibration for 1598 mm" in s["refused"][0]
+    assert not (proj / "1D" / "SAXS" / "Reduction").exists() or not list((proj / "1D" / "SAXS" / "Reduction").glob("*.dat"))
+
+
+def test_partial_panorama_waits_then_is_reduced_and_flagged(tmp_path):
+    data = tmp_path / "frames"
+    d = data / "S" / "S_000_SAXS_CuSource"
+    for t in ("11", "12"):
+        _old(write_h5z(d / _fn(100, t), dist_m=0.10), age=100)
+    proj = _project(tmp_path)
+    s = SaxspointPipeline(_settings(data, proj, wait_tiles_s=1800)).run_once()
+    assert s["reduced"] == [] and "waiting for tiles (2 of 9)" in s["waiting"][0]
+    later = SaxspointPipeline(_settings(data, proj, wait_tiles_s=1800), now=lambda: time.time() + 3600)
+    s2 = later.run_once()
+    assert len(s2["reduced"]) == 1
+    hdr = (proj / "1D" / "SAXS" / "Reduction" / "extra" / "S_SAXS_Cu_0001_SAXS.dat").read_text()
+    assert "Tiles: 2" in hdr
+
+
+def test_file_still_being_written_is_not_read(tmp_path):
+    data = tmp_path / "frames"
+    write_h5z(data / "S" / "S_000_SAXS_CuSource" / _fn(100), dist_m=0.10)      # just now
+    proj = _project(tmp_path)
+    s = SaxspointPipeline(_settings(data, proj)).run_once()
+    assert s["reduced"] == [] and "still being written" in s["waiting"][0]
+
+
+def test_repeat_in_a_subfolder_gets_index_2_and_standards_are_skipped(tmp_path):
+    data = tmp_path / "frames"
+    _old(write_h5z(data / "B" / "B_0011_SAXS_CuSource" / _fn(100), dist_m=0.10))
+    _old(write_h5z(data / "B" / "B_0011_SAXS_CuSource" / "2nd measurement" / _fn(100), dist_m=0.10, seed=4))
+    _old(write_h5z(data / "Lab6" / "20261104_Lab6_Cu_BSNi3mm_SDD100mm_frames.h5z", dist_m=0.10))
+    proj = _project(tmp_path)
+    s = SaxspointPipeline(_settings(data, proj)).run_once()
+    names = sorted(p.name for p in (proj / "1D" / "SAXS" / "Reduction").glob("*.dat"))
+    assert names == ["B_0001_SAXS.dat", "B_0002_SAXS.dat"]
+    assert s["skipped"]["standards"] == 1
+
+
+def test_no_i0_or_t_is_refused(tmp_path):
+    data = tmp_path / "frames"
+    _old(write_h5z(data / "S" / "S_000_SAXS_CuSource" / _fn(100), dist_m=0.10, i0=float("nan")))
+    s = SaxspointPipeline(_settings(data, _project(tmp_path))).run_once()
+    assert "no I0 or T" in s["refused"][0]

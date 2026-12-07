@@ -31,6 +31,7 @@ class MaskOptions:
     shadow: str = "auto"                        # auto (isotropic samples) / off
     shadow_ratio: float = 0.8                   # masked where < this x the bright end of the ring
     shadow_smooth_px: int = 31
+    shadow_cut_fraction: float = 0.75           # cut above the 2theta where this much of the ring is shadow
 
 
 def detect_arm(image: np.ndarray, stop_rc, radius_px: float) -> str:
@@ -101,6 +102,12 @@ def build_masks(tiles, geoms, opt: MaskOptions) -> tuple[list[np.ndarray], dict]
                                  ratio=opt.shadow_ratio, smooth_px=opt.shadow_smooth_px)
         masks = [m | s for m, s in zip(masks, sh)]
         info.update(sinfo)
+        cut = shadow_cutoff([g.two_theta() for g in geoms], masks, sh, opt.shadow_cut_fraction)
+        if cut is not None:
+            masks = [m | (np.degrees(g.two_theta()) >= cut) for m, g in zip(masks, geoms)]
+            info["two_theta_max_deg"] = cut
+            info["two_theta_max_reason"] = (f"holder shadow covers >= {opt.shadow_cut_fraction:.0%} of the ring "
+                                            f"from 2theta = {cut} deg: nothing left to trust beyond it")
     info["masked_fraction"] = [round(float(x.mean()), 4) for x in masks]
     return masks, info
 
@@ -148,6 +155,23 @@ def shadow_masks(images, two_thetas, masks, *, ratio: float = 0.8, bin_deg: floa
         out.append(sh)
         n_sh += int(sh.sum()); n_ok += int((~m).sum())
     return out, {"shadow_fraction": round(n_sh / max(n_ok, 1), 4), "shadow_ratio": ratio}
+
+
+def shadow_cutoff(two_thetas, masks_with_shadow, shadows, fraction: float = 0.75,
+                  step_deg: float = 2.0) -> float | None:
+    """The lowest 2theta (deg) from which the shadow covers ``fraction`` of the ring.
+    Beyond it the bright reference itself is likely shadowed (the shadowed fraction then
+    falls again because nothing bright is left), so the data are cut there. On the FAU
+    Extreme WAXS Cu panorama: 47 % at 30-34 deg, 80 % at 46-50 deg, the curve wrong by
+    > 40 % from ~52 deg on (checked against Mo at the same q)."""
+    tt = np.concatenate([np.degrees(t).ravel() for t in two_thetas])
+    sh = np.concatenate([s.ravel() for s in shadows])
+    usable = np.concatenate([(~m | s).ravel() for m, s in zip(masks_with_shadow, shadows)])
+    for lo in np.arange(10.0, np.nanmax(tt), step_deg):
+        sel = usable & (tt >= lo) & (tt < lo + step_deg)
+        if sel.sum() >= 1000 and sh[sel].mean() >= fraction:
+            return float(lo)
+    return None
 
 
 def _off(rc, shape) -> float:
