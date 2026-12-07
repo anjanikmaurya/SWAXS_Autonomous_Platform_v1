@@ -21,6 +21,7 @@ first run: [../QUICKSTART.md](../QUICKSTART.md). What the platform is:
 - [REACTOR_MAP.md](REACTOR_MAP.md): reactor code map and troubleshooting.
 - [PUMP_FLOW_CALIBRATION.md](PUMP_FLOW_CALIBRATION.md): per-pump flow calibration of the Mitos sensors.
 - [SAXSPOINT_COMMANDS.md](SAXSPOINT_COMMANDS.md): every SAXSdrive command sent to the SAXSpoint 700 and how its files reach the project.
+- [SAXSPOINT_REDUCTION_SPEC.md](SAXSPOINT_REDUCTION_SPEC.md): what to build for SAXSpoint 700 reduction (from mockup v23): modules, order, file contract, changes in other apps, real-data test plan.
 - [../tools/BEAMLINE_TESTING.md](../tools/BEAMLINE_TESTING.md): bench-test the SPEC beamline link before a run.
 - [NOTIFICATIONS.md](NOTIFICATIONS.md): Slack alerts from Autonomous Watch.
 - [../manuals/README.md](../manuals/README.md): vendor manuals, one folder per instrument (not yet in git).
