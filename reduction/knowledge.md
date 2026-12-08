@@ -319,8 +319,8 @@ a pass every N seconds).
   `1D/SAXS/Reduction/2D/<sample>_<config>_<source>_0001_detector.png` / `_qmap.png`. Figures as PNG, JPG,
   TIFF, PDF or SVG; the arrays optionally as NPZ (with axes), 32-bit TIFF or EDF. Every measured pixel is
   shown (the holder shadow is left in, as a check of the 2θ cut); colour scale from the data.
-- **Stitched 2D** (step 7): where panorama rows overlap, each cell comes from one tile (farthest from its
-  edge), not an average, which showed as a horizontal line at the beam height in sparse images.
+- **Stitched 2D**: step 7 no longer has its own stitched-image block (it repeated step 8's 2D images and
+  step 6's q-map and cake); overlaps come from one tile (farthest from its edge), not an average.
 - **Merge after background** (step 8, When to merge): each configuration minus the Blank's same
   configuration and source (scale 1; per configuration the latest Blank measurement that has it), then
   merged: `1D/<det>/Subtracted/<sample>_0001_<det>_sub.dat`. Samples are redone when a Blank arrives; a

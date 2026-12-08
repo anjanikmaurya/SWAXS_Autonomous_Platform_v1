@@ -13,7 +13,9 @@ this file is the running summary. Dates are when the work landed on `main`.
   beam read 2x (Extreme WAXS, to 6 mm) and 3x (SAXS, to 3 mm) the centre tile; per-configuration
   curves were up to 32 % high at the lowest q (Extreme WAXS) and 3 % (SAXS). Now within 0.5 % of the
   centre tile. The SAXS curve starts at q 0.07 instead of 0.057: those points came from the halo.
-- The stitched image in step 7 now only adds its arrays to extra/; its picture is step 8's detector image.
+- Duplicates removed: step 7's stitched-image block (grid, average, overlap, mask, image + σ, q-map, cake)
+  repeated step 8's 2D images (pictures and NPZ / TIFF / EDF arrays) and step 6's q-map and cake; it is
+  now a pointer to those. One place per output.
 - Guidance: the Background app's fixed scale 1.0 applies when merging before background; with After
   background the Background app is not run on these samples. The processing-order note says the
   geometry (step 4) is worked out before the masks of step 2 in a run.

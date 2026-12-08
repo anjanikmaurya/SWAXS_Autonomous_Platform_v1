@@ -46,19 +46,12 @@ NOT_BUILT = {
 
 
 # Always applied (shown ticked and locked, as information)
-ALWAYS = ["m_gap", "m_pix", "m_neg", "g_rec", "o_keep", "p_on", "i_rad", "g_fd", "p_o1"]
+ALWAYS = ["m_gap", "m_pix", "m_neg", "g_rec", "o_keep", "p_on", "i_rad", "g_fd"]
 
 # Inputs the built tools need that the mockup did not have: (after this id, html)
 INSERT = [
     ("a_des", '<span class="hint">slit half length</span><input type="number" id="sp-des-len" step="0.01" style="width:80px">'
               '<span class="hint">nm⁻¹ (rectangular slit-length profile)</span>'),
-    ("p_avg", '<div class="ir"><span class="hint">where tiles overlap</span><select id="sp-stov" style="width:330px">'
-              '<option value="one">take one tile (farthest from its edge; default)</option>'
-              '<option value="average">average the tiles</option></select>'
-              '<span class="hint">an averaged overlap strip shows as a line in sparse images</span></div>'
-              '<div class="ir"><span class="hint">mask in the image</span><select id="sp-stmask" style="width:330px">'
-              '<option value="detector">detector only: bad pixels, gaps, beamstop (default)</option>'
-              '<option value="all">as the 1D: also the holder shadow and the 2θ cut</option></select></div>'),
     ("n_std", '<button class="btn btn-ghost btn-sm" type="button" onclick="spAbsCheck()">Run the check</button>'
               '<span id="sp-abs-res" class="hint"></span>'),
 ]
@@ -389,6 +382,22 @@ def update_wording(soup) -> None:
             lab.append(h)
 
 
+def retire_stitched_block(soup) -> None:
+    """Step 7's 'stitched 2D image' block repeated what step 8 (2D images: pictures and arrays) and
+    step 6 (q-map, cake) do: replaced by a pointer (December 2026 audit)."""
+    cb = soup.find(id="p_2d")
+    if cb is None:
+        return
+    lab = cb.find_parent("label")
+    blk = lab.find_next_sibling("div", attrs={"data-show": "p_2d:on"})
+    note = BeautifulSoup('<span class="hint" style="display:block;margin-top:4px">2D pictures of the panorama and their '
+                         'arrays: step 8, 2D images (detector image and q-map). Corrected q-map and cake data: step 6, '
+                         'Integration types.</span>', "html.parser")
+    lab.replace_with(note)
+    if blk is not None:
+        blk.decompose()
+
+
 def build() -> str:
     mod = _load_mock()
     soup = BeautifulSoup(mod.SP_SETUP, "html.parser")
@@ -400,6 +409,7 @@ def build() -> str:
     insert_inputs(soup)
     add_msplit(soup)
     update_wording(soup)
+    retire_stitched_block(soup)
     # step 4, SAXSanalysis .xml: an Import button next to the path
     x = soup.find(id="c4-geometry-from-4")
     if x is not None:

@@ -121,7 +121,7 @@ def test_not_built_options_are_tagged_and_locked():
     soup = BeautifulSoup((root / "_saxspoint_panel.html").read_text(encoding="utf-8"), "html.parser")
     for i in ("p_wm", "e_ba", "e_pdhl", "e_atl"):                       # still not built
         assert soup.find(id=i).has_attr("disabled"), i
-    for i in ("a_des", "e_pdh", "p_gap", "i_qmap", "g_qc", "s1prot", "n_std", "p_2d",   # built since
+    for i in ("a_des", "e_pdh", "p_gap", "i_qmap", "g_qc", "s1prot", "n_std",   # built since
               "g_fm", "c4-geometry-from-5", "c4-geometry-from-6", "c5-transmission-check-0", "e_n2", "e_n7",
               "advanced-desmear-line-collimation-0", "advanced-desmear-line-collimation-4"):
         assert not soup.find(id=i).has_attr("disabled"), i

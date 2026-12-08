@@ -46,7 +46,7 @@ function evalShow() {
     if (p[0] === 'pill') { vals = p[2].split('|'); const a = document.querySelector('.sp-pills[data-name="' + p[1] + '"] .norm-pill.active'); v = a ? a.dataset.v : ''; }
     else { vals = p[1].split('|'); const c = $sp(p[0]); if (!c) return; v = (c.type === 'checkbox') ? (c.checked ? 'on' : 'off') : c.value; }
     e.style.display = vals.indexOf(v) >= 0 ? '' : 'none'; });
-  const on = ['i_cake', 'i_qmap', 'p_2d'].some(i => { const e = $sp(i); return e && e.checked; });
+  const on = ['i_cake', 'i_qmap'].some(i => { const e = $sp(i); return e && e.checked; });
   document.querySelectorAll('#tab-sp-setup .r2d').forEach(e => e.style.display = on ? '' : 'none');
 }
 function spVal(id) { const e = $sp(id); if (!e) return ''; if (e.type === 'checkbox') return e.checked; return e.options ? (e.options[e.selectedIndex] || {}).text || '' : e.value; }
@@ -135,7 +135,7 @@ const SP_FIELDS = [   // [control id, settings path, kind or {get,set}]
   ['c6-statistic-per-bin-0', 'integration.clip_sigma', 'n'], ['c6-statistic-per-bin-1', 'integration.clip_iter', 'i'], ['c6-statistic-per-bin-2', 'integration.percentile', 'n'],
   ['i_rbavg', 'integration.coarse_sum', {get: v => !v, set: v => !v}],
   ['c6-rebin-the-1d-2', 'integration.resample_points', 'i'], ['i_resg', 'integration.resample_grid'],
-  ['p_2d', 'stitch', 'b'], ['sp-stov', 'stitch_overlap'], ['sp-stmask', 'stitch_mask'], ['p_avg', 'stitch_average', 'b'], ['p_o2', 'stitch_qmap', 'b'], ['p_o3', 'stitch_cake', 'b'],
+  
   ['c7-panorama-3', 'seam_sigma', 'n'], ['p_gap', 'gapless', 'b'],
   ['o_late', 'merge.late'],
   ['e_pdh', 'exports.pdh', 'b'], ['e_atsas', 'exports.atsas', 'b'], ['e_nx', 'exports.nexus', 'b'], ['e_2d', 'exports.ascii2d', 'b'],
@@ -182,8 +182,6 @@ function spFill(s) {
   if (s.integration.rebin === 'res') $sp('i_rb1').value = 'res';
   $sp('o_mode').value = s.merge.mode || 'split';
   $sp('c8-output-files-2').value = (s.merge.sdd_ranges || []).map(r => r[0] + '-' + r[1]).join(', ');
-  $sp('p_merge').value = s.stitch_bins ? 'man' : 'auto';
-  if (s.stitch_bins) { $sp('c7-panorama-1').value = s.stitch_bins[0]; $sp('c7-panorama-2').value = s.stitch_bins[1]; }
   const parts = (s.exports && s.exports.parts) || ['file'];
   [['e_n1', 'file'], ['e_n2', 'frame'], ['e_n3', 'index'], ['e_n4', 'sample'], ['e_n5', 'sdd'], ['e_n6', 'temperature'], ['e_n7', 'xy']].forEach(([id, k]) => { if ($sp(id)) $sp(id).checked = parts.indexOf(k) >= 0; });
   const im = s.images_2d || [], imf = s.images_2d_formats || [], imd = s.images_2d_data || [];
@@ -228,7 +226,6 @@ function spCollect() {
   if ($sp('i_rb1').value === 'res') s.integration.rebin = 'res';
   s.merge.mode = $sp('o_mode').value;
   s.merge.sdd_ranges = $sp('c8-output-files-2').value.split(',').map(x => x.trim().split('-').map(Number)).filter(r => r.length === 2 && !r.some(isNaN));
-  s.stitch_bins = $sp('p_merge').value === 'man' ? [parseInt($sp('c7-panorama-1').value, 10), parseInt($sp('c7-panorama-2').value, 10)] : null;
   s.exports.parts = [['e_n1', 'file'], ['e_n2', 'frame'], ['e_n3', 'index'], ['e_n4', 'sample'], ['e_n5', 'sdd'], ['e_n6', 'temperature'], ['e_n7', 'xy']].filter(([id]) => $sp(id) && $sp(id).checked).map(([, k]) => k);
   ['images_2d', 'images_2d_formats', 'images_2d_data'].forEach(key => { s[key] = SP_IM.filter(([id, , k]) => k === key && $sp(id) && $sp(id).checked).map(([, v]) => v); });
   if ($sp('sp-im-folder')) s.images_2d_folder = $sp('sp-im-folder').value.trim() || 'SAXS/Reduction/2D';
