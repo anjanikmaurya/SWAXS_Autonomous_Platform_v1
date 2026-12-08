@@ -146,3 +146,125 @@ def fit_from_tiles(tiles, standard: str, L_guess_mm: float | None = None, masks=
     out.update({"stored_mm": m0.distance_m * 1e3, "offset_mm": out["distance_mm"] - m0.distance_m * 1e3,
                 "source": m0.source, "centre": c.meta["geometry"]})
     return out
+
+
+TILT_GAIN = 0.9          # a fitted tilt is applied only if the ring rms drops below 0.9 x the rms without it
+
+
+def ring_points(image, mask, beam_rc, pixel_m, distance_mm, wl_nm, rings_q, *, points_per_q: float = 20.0,
+                arc_deg: float = 360.0, half_width_mm: float = 0.5, min_fill: float = 0.8) -> np.ndarray:
+    """Points on the standard's rings for a geometry fit: rows of (row, col, ring index).
+
+    Each ring is cut into azimuthal sectors (``points_per_q`` x q of them per full turn, q in
+    nm^-1, so outer rings get more); in each sector the ring position is the intensity-weighted
+    centre of the brightest pixels within ``half_width_mm`` of where the ring is expected.
+    ``arc_deg`` limits the part of the ring used, centred where the ring is on the detector.
+    The point is placed at that radius along the sector's mean azimuth."""
+    py, px = pixel_m
+    R, C = np.indices(image.shape)
+    dr, dc = (R - beam_rc[0]) * py * 1e3, (C - beam_rc[1]) * px * 1e3
+    rr = np.hypot(dr, dc)
+    chi = np.degrees(np.arctan2(-dr, dc))
+    good = np.isfinite(image) & ~np.asarray(mask, bool)
+    out = []
+    for k, q in enumerate(rings_q):
+        rp = float(r_of_q(q, distance_mm, wl_nm))
+        ann = good & (np.abs(rr - rp) < half_width_mm)
+        if ann.sum() < 10:
+            continue
+        rads, vs, ch = rr[ann], image[ann].astype(float), chi[ann]
+        a = np.radians(ch)                                           # middle of the visible arc
+        mid = np.degrees(np.arctan2(np.sin(a).mean(), np.cos(a).mean()))
+        d = (ch - mid + 180.0) % 360.0 - 180.0                       # azimuth from the arc middle
+        n = max(4, int(round(points_per_q * q)))
+        sector = np.floor((d + 180.0) / (360.0 / n)).astype(int)
+        centre_deg = (sector + 0.5) * (360.0 / n) - 180.0
+        keep = np.abs(centre_deg) <= arc_deg / 2
+        # a sector cut by the detector edge or a mask would pull the ring inward or outward:
+        # use it only when most of its annulus is there
+        full = 2 * half_width_mm * rp * np.radians(360.0 / n) / (py * px * 1e6)
+        for j in np.unique(sector[keep]):
+            sel = sector == j
+            if sel.sum() < max(5, min_fill * full):
+                continue
+            v = vs[sel]
+            w = v - np.percentile(v, 20)
+            if w.max() <= 0:
+                continue
+            top = w > 0.5 * w.max()
+            if top.sum() < 2:
+                continue
+            ww = w[top]
+            # radius and azimuth separately (a 2D centroid of an arc lies inside the ring)
+            r_c = float((rads[sel][top] * ww).sum() / ww.sum())
+            az = np.radians(ch[sel][top])
+            az = float(np.arctan2((np.sin(az) * ww).sum(), (np.cos(az) * ww).sum()))
+            out.append([beam_rc[0] - r_c * np.sin(az) / (py * 1e3), beam_rc[1] + r_c * np.cos(az) / (px * 1e3), k])
+    return np.array(out, float).reshape(-1, 3)
+
+
+def refine_geometry(points: np.ndarray, rings_q, *, distance_m: float, beam_rc, pixel_m, wavelength_m: float,
+                    tilt: bool = True) -> dict:
+    """Distance, beam centre and (with ``tilt``) detector tilt from ring points, by pyFAI's
+    geometry refinement (least squares on 2theta). Returns pyFAI parameters + the beam centre."""
+    from pyFAI.calibrant import Calibrant                              # noqa: PLC0415
+    from pyFAI.detectors import Detector                               # noqa: PLC0415
+    from pyFAI.geometryRefinement import GeometryRefinement            # noqa: PLC0415
+    if len(points) < 6:
+        raise ValueError(f"only {len(points)} ring points found: too few for a geometry fit")
+    py, px = pixel_m
+    cal = Calibrant(dSpacing=[2 * np.pi / q * 10 for q in rings_q], wavelength=wavelength_m)   # d in Angstrom
+    gr = GeometryRefinement(data=np.asarray(points, float), calibrant=cal, dist=distance_m,
+                            poni1=(beam_rc[0] + 0.5) * py, poni2=(beam_rc[1] + 0.5) * px,
+                            rot1=0.0, rot2=0.0, rot3=0.0, detector=Detector(py, px), wavelength=wavelength_m)
+    fix = ["wavelength", "rot3"] + ([] if tilt else ["rot1", "rot2"])
+    gr.refine2(fix=fix)
+    if tilt:
+        # rot1 / rot2 correlate with the PONI: a second pass from the first result settles them
+        gr.refine2(fix=fix)
+    tth = gr.tth(points[:, 0], points[:, 1])
+    tth_ring = np.array([cal.get_2th()[int(k)] for k in points[:, 2]])
+    resid = np.degrees(tth - tth_ring)
+    f2 = gr.getFit2D()
+    return {"distance_m": float(gr.dist), "poni1": float(gr.poni1), "poni2": float(gr.poni2),
+            "rot1": float(gr.rot1), "rot2": float(gr.rot2), "beam_rc": (float(f2["centerY"]) - 0.5, float(f2["centerX"]) - 0.5),
+            "tilt_mrad": float(np.radians(f2["tilt"]) * 1e3), "tilt_plane_deg": float(f2["tiltPlanRotation"]),
+            "direct_distance_mm": float(f2["directDist"]), "rms_deg": float(np.sqrt(np.mean(resid ** 2))),
+            "n_points": int(len(points)), "n_rings": int(len(set(points[:, 2].astype(int))))}
+
+
+def fit_geometry_from_tiles(tiles, standard: str, distance_mm: float, rings_q, *, masks=None,
+                            centre: str = "beam_image", tilt: bool = True, points_per_q: float = 20.0,
+                            arc_deg: float = 360.0) -> dict:
+    """Refine the geometry on the centre tile of a standard (the detector is rigid, so the tilt
+    found there holds for every tile). ``rings_q``: the rings the distance fit matched."""
+    from .correct import FrameOptions, MaskOptions                     # noqa: PLC0415
+    from .geometry import Calibration, _beam_offset                    # noqa: PLC0415
+    from .integrate import IntegrationOptions, _prepare                # noqa: PLC0415
+    m0 = tiles[0]
+    cal = Calibration(0, m0.source, distance_m=distance_mm / 1e3)
+    geoms, ginfo, mlist, _, comb, data, *_ = _prepare(tiles, cal, FrameOptions(), masks or MaskOptions(shadow="off"),
+                                                     IntegrationOptions(mode="counts", centre=centre))
+    i = min(range(len(tiles)), key=lambda j: _beam_offset(tiles[j]))
+    m, g = tiles[i], geoms[i]
+    wl = m.wavelength_m
+    pts = ring_points(data[i], mlist[i], g.beam_rc, m.pixel_size_m, distance_mm, wl * 1e9, rings_q,
+                      points_per_q=points_per_q, arc_deg=arc_deg)
+    r = refine_geometry(pts, rings_q, distance_m=distance_mm / 1e3, beam_rc=g.beam_rc, pixel_m=m.pixel_size_m,
+                        wavelength_m=wl, tilt=tilt)
+    nt = None
+    if tilt:                                                          # what the tilt bought: rms without it
+        nt = refine_geometry(pts, rings_q, distance_m=distance_mm / 1e3, beam_rc=g.beam_rc,
+                             pixel_m=m.pixel_size_m, wavelength_m=wl, tilt=False)
+        r["rms_no_tilt_deg"] = nt["rms_deg"]
+        # a tilt is kept only when it explains the rings clearly better (10 % lower rms)
+        r["tilt_significant"] = bool(r["rms_deg"] < TILT_GAIN * nt["rms_deg"])
+    py, px = m.pixel_size_m
+    r0, c0 = m.beam_centre_px
+    r.update({"tile": i, "centre_shift_px": (r["beam_rc"][0] - r0, r["beam_rc"][1] - c0),
+              "poni_offset_m": (r["poni1"] - (r["beam_rc"][0] + 0.5) * py, r["poni2"] - (r["beam_rc"][1] + 0.5) * px),
+              "file_tilt_mrad": float(m.tilt_rad * 1e3), "tilt_fitted": bool(tilt)})
+    if nt is not None:
+        r["no_tilt"] = {"distance_m": nt["distance_m"],
+                        "centre_shift_px": (nt["beam_rc"][0] - r0, nt["beam_rc"][1] - c0)}
+    return r

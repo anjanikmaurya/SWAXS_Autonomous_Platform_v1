@@ -17,6 +17,7 @@ compare like for like with a SAXSanalysis export in counts.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 
@@ -88,9 +89,13 @@ class IntegrationOptions:
     coarse_sum: bool = False          # sum the n x n pixels (as SAXSanalysis' "sum"), else average
     resample_points: int = 500        # rebin 'res': a resampled copy, display only
     self_absorption_geometry: str = "flat"   # flat (plate normal to the beam) / cap (vertical capillary)
-    desmear: str = "off"              # off / len (line collimation: Lake, rectangular slit length)
-    desmear_length_q: float = 0.0     # half slit length in q units (nm^-1)
+    desmear: str = "off"              # off / len (slit length) / lw (length + width profile): Lake, line collimation
+    desmear_length_q: float = 0.0     # half slit length in q units (nm^-1), when there is no profile file
     desmear_iterations: int = 30
+    desmear_profile: str = ""         # beam profile file (text x_mm, weights; or a SAXSdrive .h5z of the beam)
+    desmear_centre_range: list | None = None   # [min, max] offsets (mm) used to centre the profile; None = all
+    desmear_smooth: int = 5
+    desmear_points: int = 100
     align: bool = False               # rotate the images so a line-shaped beam is horizontal (SAXSanalysis 6.2.1)
     align_mode: str = "fit"           # fit (from the direct-beam image) / man
     align_angle_deg: float = 0.0
@@ -152,6 +157,44 @@ def _prepare(tiles, cal, frames, masks, opts):
         norms.append((c.count_time if opts.divide_time else 1.0) * (m.i0 if opts.divide_i0 else 1.0)
                      * (m.transmittance if opts.divide_transmission else 1.0))
     return geoms, ginfo, mlist, minfo, comb, data, var, flats, norms
+
+
+_PROFILE_CACHE: dict = {}
+
+
+def _desmear(q, I, opts: IntegrationOptions, m: Measurement, distance_m: float):
+    """Lake desmearing in the curve's q unit; profiles (mm on the detector) are converted with
+    this measurement's distance and wavelength. Returns (I, note)."""
+    from .extras import lake_desmear, mm_to_q, prepare_profile, read_beam_profile   # noqa: PLC0415
+    scale = {"q_nm^-1": 1.0, "q_A^-1": 0.1}.get(opts.unit)
+    if scale is None:
+        return I, f"not desmeared: needs a q unit (not {opts.unit})"
+    length = width = None
+    if opts.desmear_profile:
+        p = Path(opts.desmear_profile)
+        key = (str(p), p.stat().st_mtime if p.exists() else 0)
+        if key not in _PROFILE_CACHE:
+            _PROFILE_CACHE.clear(); _PROFILE_CACHE[key] = read_beam_profile(p)
+        xl, wl_, wd = _PROFILE_CACHE[key]
+        wl_nm, L = m.wavelength_m * 1e9, distance_m * 1e3
+        kw = dict(centre_range=opts.desmear_centre_range, smooth=opts.desmear_smooth, points=opts.desmear_points)
+        x, w = prepare_profile(xl, wl_, **kw)
+        length = (mm_to_q(x, L, wl_nm) * scale, w)
+        if opts.desmear == "lw":
+            if wd is None:
+                return I, f"not desmeared: {p.name} has no width profile (third column)"
+            xw, ww = prepare_profile(wd[0], wd[1], **{**kw, "points": min(int(opts.desmear_points), 31)})
+            width = (mm_to_q(xw, L, wl_nm) * scale, ww)
+        note = f"Lake, {'length + width' if width else 'length'} profile from {p.name}"
+    elif opts.desmear == "lw":
+        return I, "not desmeared: length + width needs a beam profile file"
+    elif opts.desmear_length_q > 0:
+        note = f"Lake, rectangular slit half length {opts.desmear_length_q} nm^-1"
+        length = (np.linspace(-1, 1, 200) * opts.desmear_length_q * scale, np.ones(200))
+    else:
+        return I, "not desmeared: no slit length and no profile file"
+    return lake_desmear(q, I, iterations=opts.desmear_iterations, length=length, width=width), \
+        note + f", {opts.desmear_iterations} iterations"
 
 
 def reduce_measurement(tiles: list[Measurement], cal: Calibration, *,
@@ -227,9 +270,9 @@ def reduce_measurement(tiles: list[Measurement], cal: Calibration, *,
         q, I, s = rebin_log(q, I, s, per_decade=opts.rebin_per_decade, npix=npix)
         npix = None
 
-    if opts.desmear == "len" and opts.desmear_length_q > 0 and q.size > 5:
-        from .extras import lake_desmear                                   # noqa: PLC0415
-        I = lake_desmear(q, I, opts.desmear_length_q, opts.desmear_iterations)
+    desmear_note = ""
+    if opts.desmear in ("len", "lw") and q.size > 5:
+        I, desmear_note = _desmear(q, I, opts, tiles[0], geoms[0].distance_m)
     extra = {}
     if opts.sectors:
         for c0 in opts.sector_centres_deg:
@@ -301,7 +344,11 @@ def reduce_measurement(tiles: list[Measurement], cal: Calibration, *,
         "frames": [{"used": c.used, "rejected": c.rejected, "error": c.error_from} for c in comb],
         "count_time_s": comb[0].count_time, "i0": m0.i0, "i_exit": m0.i_exit, "transmittance": m0.transmittance,
         "wavelength_nm": m0.wavelength_m * 1e9, "source": m0.source, "sdd_stored_mm": m0.distance_m * 1e3,
-        "sample_thickness_m": m0.sample_thickness_m, "desmeared": opts.desmear != "off",
+        "sample_thickness_m": m0.sample_thickness_m, "desmeared": opts.desmear != "off" and not desmear_note.startswith("not"),
+        "desmear": desmear_note,
+        "temperature_C": (m0.sample_temperature_K - 273.15) if np.isfinite(m0.sample_temperature_K) else None,
+        "sample_x_mm": m0.sample_x_m * 1e3 if np.isfinite(m0.sample_x_m) else None,
+        "sample_y_mm": m0.sample_y_m * 1e3 if np.isfinite(m0.sample_y_m) else None,
         "rebin": opts.rebin, "statistic": opts.statistic, "error_model": "azimuthal" if azim_err else frames.error,
         "corrections": [] if counts else
         ([n for n, on in (("t", opts.divide_time), ("I0", opts.divide_i0), ("T", opts.divide_transmission),

@@ -7,6 +7,20 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint 700: the last reduction options built; "Ready to watch" removed
+
+- Detector tilt fit on a standard (points per ring, part of the ring used): pyFAI geometry refinement of
+  distance, beam centre and tilt; kept only when it lowers the ring rms by 10 % or more. Calibrations
+  and .poni files now carry rot1 / rot2 to every tile.
+- T spread over the beam core as an opt-in per-file check (0 = off).
+- Desmearing with a measured beam profile (text or a SAXSdrive .h5z of the beam), length or length +
+  width, with centring, smoothing and points.
+- Export name parts: frame number (per-frame exports) and sample X / Y; temperature now filled.
+- The Ready to watch checklist at the top of Setup is gone; its buttons stay, and one warning line shows
+  only when there is no data or a calibration is missing.
+- Still not built: SAXS + WAXS module, Born Again export, line-focus profiles in PDH / ATSAS
+  (no data to check them on); merge after background is for the Background app.
+
 ### SAXSpoint 700: graceful stop
 
 - Run now runs in the background with a Stop button; Stop and switching Watch off end the pass

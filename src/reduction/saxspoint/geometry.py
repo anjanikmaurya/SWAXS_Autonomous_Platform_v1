@@ -10,7 +10,9 @@ Coordinates are detector pixel indices (row, col) of the tile's own image.
 * Distance: the stored distance is short by a constant offset (11.76 mm in the reference
   SAXSanalysis calibrations, 478.34 -> 490.10 mm and 58.84 -> 70.65 mm). A calibration
   gives either the distance itself or that offset.
-* Tilt (meridional_angle, 0.65 mrad) is recorded but not applied: it moves q by < 0.1 %.
+* Tilt: the file's meridional_angle (0.65 mrad) is shown, not applied (it moves q by < 0.1 %).
+  A geometry fit on a standard (calib_fit.fit_geometry_from_tiles) or a .poni can give rot1 /
+  rot2; they apply to every tile (the detector is rigid). Interpolated calibrations carry no tilt.
 """
 from __future__ import annotations
 
@@ -39,6 +41,9 @@ class Calibration:
     offset_m: float | None = None     # an offset added to the stored distance
     centre_shift_px: tuple[float, float] = (0.0, 0.0)   # (d_row, d_col) added to the file centre
     origin: str = ""               # where it came from (poni, SAXSanalysis xml, fit, typed)
+    rot1: float = 0.0              # detector tilt (pyFAI rot1, rot2, rad), from a geometry fit or a .poni
+    rot2: float = 0.0
+    poni_offset_m: tuple[float, float] = (0.0, 0.0)     # pyFAI PONI minus the beam centre (m): 0 without tilt
 
     def distance_for(self, m: Measurement) -> float:
         if self.distance_m is not None:
@@ -103,7 +108,8 @@ class CalibrationTable:
         if not p.is_file():
             return cls()
         rows = json.loads(p.read_text())
-        return cls(Calibration(**{**r, "centre_shift_px": tuple(r.get("centre_shift_px", (0, 0)))}) for r in rows)
+        return cls(Calibration(**{**r, "centre_shift_px": tuple(r.get("centre_shift_px", (0, 0))),
+                                  "poni_offset_m": tuple(r.get("poni_offset_m", (0, 0)))}) for r in rows)
 
 
 def calibration_from_saxsanalysis_xml(path: str | Path, sdd_mm: int, source: str) -> Calibration:
@@ -135,9 +141,13 @@ def calibration_from_poni(path: str | Path, m_ref: Measurement, sdd_mm: int, sou
     ai = _load(str(path))
     py, px = m_ref.pixel_size_m
     r0, c0 = m_ref.beam_centre_px
-    return Calibration(sdd_mm=sdd_mm, source=source, distance_m=float(ai.dist),
-                       centre_shift_px=(ai.poni1 / py - 0.5 - r0, ai.poni2 / px - 0.5 - c0),
-                       origin=f"poni {Path(path).name}")
+    # with a tilt the beam centre (where 2theta = 0) is not the PONI: take it from pyFAI's Fit2D view
+    f2 = ai.getFit2D()
+    bc_r, bc_c = f2["centerY"], f2["centerX"]                         # pixel units, 0-based edges
+    shift = (bc_r - 0.5 - r0, bc_c - 0.5 - c0)
+    off = (ai.poni1 - (bc_r) * py, ai.poni2 - (bc_c) * px)
+    return Calibration(sdd_mm=sdd_mm, source=source, distance_m=float(ai.dist), centre_shift_px=shift,
+                       rot1=float(ai.rot1), rot2=float(ai.rot2), poni_offset_m=off, origin=f"poni {Path(path).name}")
 
 
 def beam_centre_from_image(m: Measurement, box_mm: float = 3.0) -> tuple[float, float] | None:
@@ -164,6 +174,9 @@ class TileGeometry:
     measurement: Measurement
     beam_rc: tuple[float, float]       # beam position in this tile's pixel indices
     distance_m: float
+    rot1: float = 0.0                  # detector tilt (same for every tile: the detector is rigid)
+    rot2: float = 0.0
+    poni_offset_m: tuple[float, float] = (0.0, 0.0)
 
     def integrator(self):
         try:                                                       # pyFAI >= 2025
@@ -174,12 +187,15 @@ class TileGeometry:
         m = self.measurement
         py, px = m.pixel_size_m
         det = Detector(pixel1=py, pixel2=px, max_shape=m.shape)
-        return AzimuthalIntegrator(dist=self.distance_m, poni1=(self.beam_rc[0] + 0.5) * py,
-                                   poni2=(self.beam_rc[1] + 0.5) * px, rot1=0.0, rot2=0.0, rot3=0.0,
+        return AzimuthalIntegrator(dist=self.distance_m, poni1=(self.beam_rc[0] + 0.5) * py + self.poni_offset_m[0],
+                                   poni2=(self.beam_rc[1] + 0.5) * px + self.poni_offset_m[1],
+                                   rot1=self.rot1, rot2=self.rot2, rot3=0.0,
                                    detector=det, wavelength=m.wavelength_m)
 
     def two_theta(self) -> np.ndarray:
         m = self.measurement
+        if self.rot1 or self.rot2:                                    # tilted: pyFAI's exact 2theta
+            return np.asarray(self.integrator().twoThetaArray(m.shape))
         py, px = m.pixel_size_m
         R, C = np.indices(m.shape)
         rr = np.hypot((R - self.beam_rc[0]) * py, (C - self.beam_rc[1]) * px)
@@ -208,7 +224,9 @@ def tile_geometries(tiles: list[Measurement], cal: Calibration, *, centre: str =
     out = []
     for m in tiles:
         r, c = m.beam_centre_px
-        out.append(TileGeometry(m, (r + shift[0], c + shift[1]), cal.distance_for(m)))
+        out.append(TileGeometry(m, (r + shift[0], c + shift[1]), cal.distance_for(m),
+                                rot1=float(getattr(cal, "rot1", 0.0) or 0.0), rot2=float(getattr(cal, "rot2", 0.0) or 0.0),
+                                poni_offset_m=tuple(getattr(cal, "poni_offset_m", (0.0, 0.0)) or (0.0, 0.0))))
     info = {"centre_from": used, "centre_shift_px": [round(shift[0], 3), round(shift[1], 3)],
             "distance_m": out[0].distance_m, "calibration": cal.origin}
     return out, info

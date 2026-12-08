@@ -61,6 +61,7 @@ OPTIONAL = {
     "Py_P_Pump": "vendored in src/reactor/drivers/",
     "jsdom": "tests/ui (node, not pip)",
     "cairosvg": "build-time only: tools/build_term_icons.py (PNGs are committed)",
+    "bs4": "build-time only: tools/build_saxspoint_panel.py (the panel is committed)",
 }
 
 

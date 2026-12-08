@@ -74,6 +74,8 @@ def settings_from_dict(d: dict, project_root: str) -> PipelineSettings:
         v = getattr(kw["exports"], k, "")
         if v:
             setattr(kw["exports"], k, _resolve(v, project_root))
+    if kw["integration"].desmear_profile:
+        kw["integration"].desmear_profile = _resolve(kw["integration"].desmear_profile, project_root)
     return PipelineSettings(**kw)
 
 
@@ -86,6 +88,7 @@ def settings_to_dict(s: PipelineSettings, relative: bool = False) -> dict:
             d[k] = _relative(d.get(k, ""), root)
         for k in _EXPORT_PATHS:
             d["exports"][k] = _relative(d["exports"].get(k, ""), root)
+        d["integration"]["desmear_profile"] = _relative(d["integration"].get("desmear_profile", ""), root)
     d.get("masks", {}).pop("user_mask", None)
     def clean(x):
         if isinstance(x, dict):

@@ -2,7 +2,8 @@
 
 * ``rasterize``: masks drawn on the Test image (rectangle, polygon, pie, arc), saved per distance;
 * ``capillary_absorption``: self-absorption of a vertical capillary (step 5, "capillary");
-* ``lake_desmear``: Lake's iterative desmearing for line collimation (Lake 1967; Advanced);
+* ``lake_desmear``: Lake's iterative desmearing for line collimation (Lake 1967; Advanced), with a
+  rectangular slit length or measured length / width profiles (``read_beam_profile``);
 * ``absolute_factor`` / ``glassy_carbon_factor``: the absolute-scale check (water, NIST SRM 3600);
 * ``read_sast``: settings from a SAXSanalysis template (.sast).
 """
@@ -64,22 +65,87 @@ def capillary_absorption(x_mm, y_mm, L_mm, T: float, n: int = 64) -> np.ndarray:
 
 
 # ── desmearing (line collimation) ────────────────────────────────────────────
-def slit_smear(q, I, length_q: float, n: int = 200):
-    """Smear with a rectangular slit-length profile of half length length_q:
-    I_s(q) = (1 / 2L) int_{-L}^{L} I(sqrt(q^2 + t^2)) dt."""
-    t = np.linspace(-length_q, length_q, n)
-    qq = np.sqrt(np.asarray(q)[:, None] ** 2 + t[None, :] ** 2)
-    return np.interp(qq, q, I, right=I[-1]).mean(axis=1)
+def slit_smear(q, I, length_q: float = 0.0, n: int = 200, *, length=None, width=None):
+    """Line-collimation smearing. Rectangular slit length of half length ``length_q``:
+    I_s(q) = (1 / 2L) int_{-L}^{L} I(sqrt(q^2 + u^2)) du; or measured profiles, each a pair
+    (offsets in q, weights): ``length`` along the slit, ``width`` across it:
+    I_s(q) = sum_t sum_u W(t) P(u) I(sqrt((q + t)^2 + u^2))."""
+    q = np.asarray(q, float)
+    I = np.asarray(I, float)
+    if length is None:
+        u, wu = np.linspace(-length_q, length_q, n), np.full(n, 1.0 / n)
+    else:
+        u, wu = np.asarray(length[0], float), np.asarray(length[1], float) / np.sum(length[1])
+    t, wt = (np.array([0.0]), np.array([1.0])) if width is None else \
+        (np.asarray(width[0], float), np.asarray(width[1], float) / np.sum(width[1]))
+    out = np.zeros_like(q)
+    for tj, wj in zip(t, wt):
+        qq = np.sqrt((q[:, None] + tj) ** 2 + u[None, :] ** 2)
+        out += wj * (np.interp(qq, q, I, right=I[-1]) @ wu)
+    return out
 
 
-def lake_desmear(q, I_exp, length_q: float, iterations: int = 30):
+def lake_desmear(q, I_exp, length_q: float = 0.0, iterations: int = 30, *, length=None, width=None):
     """Lake (1967): I_{n+1} = I_n * I_exp / smear(I_n), starting from I_0 = I_exp."""
     I = np.asarray(I_exp, float).copy()
     for _ in range(int(iterations)):
-        s = slit_smear(q, I, length_q)
+        s = slit_smear(q, I, length_q, length=length, width=width)
         with np.errstate(divide="ignore", invalid="ignore"):
             I = np.where(s > 0, I * I_exp / s, I)
     return I
+
+
+def read_beam_profile(path: str | Path):
+    """A measured beam profile: (x_mm, length weights, width weights or None).
+
+    * text (.txt / .dat / .csv): columns x (mm on the detector), weight along the slit, and
+      optionally a third column, weight across it; '#' lines are comments.
+    * a SAXSdrive .h5z of the beam (read like any measurement): its direct-beam image (else
+      the summed frames), projected onto the rows (length, horizontal line) and the columns
+      (width), offsets from the brightest pixel."""
+    p = Path(path)
+    if p.suffix.lower() in (".h5z", ".h5"):
+        from .reader import read_measurement                            # noqa: PLC0415
+        m = read_measurement(p)
+        img = m.direct_beam if m.direct_beam is not None else np.nansum(m.frames, axis=0)
+        img = np.nan_to_num(np.asarray(img, float))
+        img = np.clip(img - np.median(img), 0, None)
+        r0, c0 = np.unravel_index(np.argmax(img), img.shape)
+        py, px = m.pixel_size_m
+        L = img.sum(axis=0)                                            # along the line (columns)
+        W = img.sum(axis=1)                                            # across it (rows)
+        xl = (np.arange(img.shape[1]) - c0) * px * 1e3
+        xw = (np.arange(img.shape[0]) - r0) * py * 1e3
+        return xl, L, (xw, W)
+    a = np.loadtxt(p, comments="#", delimiter="," if p.suffix.lower() == ".csv" else None, ndmin=2)
+    if a.shape[1] < 2:
+        raise ValueError(f"{p.name}: need columns x (mm) and weight")
+    return a[:, 0], a[:, 1], ((a[:, 0], a[:, 2]) if a.shape[1] > 2 else None)
+
+
+def prepare_profile(x, w, *, centre_range=None, smooth: int = 5, points: int = 100):
+    """Centre (weighted mean of x within ``centre_range``, else over all), smooth (moving
+    average of ``smooth`` points), drop the negative wings, and resample to ``points``."""
+    x, w = np.asarray(x, float), np.clip(np.asarray(w, float), 0, None)
+    o = np.argsort(x); x, w = x[o], w[o]
+    lo, hi = (list(centre_range or []) + [None, None])[:2]
+    sel = (x >= (-np.inf if lo is None else float(lo))) & (x <= (np.inf if hi is None else float(hi)))
+    if w[sel].sum() > 0:
+        x = x - (x[sel] * w[sel]).sum() / w[sel].sum()
+    if smooth and smooth > 1:
+        w = np.convolve(w, np.ones(int(smooth)) / int(smooth), mode="same")
+    keep = w > 1e-3 * w.max() if w.max() > 0 else np.ones_like(w, bool)
+    x, w = x[keep], w[keep]
+    if points and len(x) > 1:
+        xn = np.linspace(x[0], x[-1], int(points))
+        w, x = np.interp(xn, x, w), xn
+    return x, w / w.sum()
+
+
+def mm_to_q(x_mm, distance_mm: float, wl_nm: float):
+    """Offsets on the detector (mm) to offsets in q (nm^-1), with their sign."""
+    x = np.asarray(x_mm, float)
+    return np.sign(x) * 4 * np.pi / wl_nm * np.sin(0.5 * np.arctan(np.abs(x) / distance_mm))
 
 
 # ── absolute-scale check ─────────────────────────────────────────────────────

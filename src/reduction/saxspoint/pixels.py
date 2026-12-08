@@ -55,6 +55,8 @@ def pixel_set(tiles, geoms, masks, comb, flats, norms, *, counts=False, solid_an
         rr = np.hypot(x, y)
         tth = np.arctan2(rr, L)
         k = 4 * np.pi / (m.wavelength_m * 1e9)
+        if g.rot1 or g.rot2:                                          # tilted calibration: pyFAI's exact 2theta
+            tth = np.asarray(ai.twoThetaArray(m.shape))
         q = k * np.sin(tth / 2)
         chi = np.degrees(np.arctan2(y, x))
         corr = np.ones(m.shape) if counts else float(nf) * (f if f is not None else 1.0)
@@ -63,7 +65,8 @@ def pixel_set(tiles, geoms, masks, comb, flats, norms, *, counts=False, solid_an
         if not counts and polarization is not None:
             corr = corr * ai.polarization(shape=m.shape, factor=polarization)
         ok = ~mk & np.isfinite(c.image)
-        sel = lambda a: np.asarray(a)[ok].astype(f32)                     # noqa: E731
+        def sel(a, ok=ok):
+            return np.asarray(a)[ok].astype(f32)
         parts["q"].append(sel(q)); parts["chi"].append(sel(chi))
         parts["v"].append(sel(c.image / corr)); parts["var"].append(sel(c.variance / corr ** 2))
         parts["x"].append(sel(x)); parts["y"].append(sel(y))

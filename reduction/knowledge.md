@@ -268,10 +268,13 @@ unrelated to the scalar `i0_offset`/`bstop_offset` diode corrections.
 ## SAXSpoint 700 (Anton Paar, SAXSdrive .h5z files)
 
 Choose **SAXSpoint 700** in the left column (Instrument); the tabs on top are Setup | Run & monitor.
-Setup has the processing-order strip, **Ready to watch** (what is still missing), **Test on one file**
+Setup has the processing-order strip, a warning line when something stops the reduction (no data, missing
+calibration), **Test on one file**
 (reduces one measurement, writes nothing: image with mask and beam centre, beam images, T checks, the
 curve with the stored and the calibrated distance), and eight step cards, each with a **Guide** tab.
-Settings are saved as soon as they change. Options marked "not built yet" are shown but cannot be used.
+Settings are saved as soon as they change. Four options are still marked "not built yet" and cannot be
+used: the SAXS + WAXS module, Born Again export, and the line-focus profiles in PDH / ATSAS exports
+(no data or format to check them on); merging after background belongs to the Background app.
 Run & monitor is the same tab as for BL 1-5 (Run now = one pass over the folder; Watch for new files =
 a pass every N seconds).
 
@@ -313,6 +316,20 @@ a pass every N seconds).
 - **Calibration tools** (step 4): *Fit now* fits the distance to a standard's rings (AgBeh, LaB6, Si,
   Al2O3) found in the data folder; *Apply* adds it to the table; *Update overlay* runs the Test card on the
   standard with the q check (limit 0.5 %). Beam centre *by click* on the Test image.
+- **Detector tilt** (step 4, Fit now, tick *detector tilt*): ring points are taken in azimuthal sectors
+  (*points per ring* × q per turn, over the *part of the ring used*), and pyFAI's geometry refinement fits
+  distance, beam centre and tilt (rot1, rot2) on the centre tile; the tilt holds for every tile. It is
+  kept only when it lowers the ring rms by 10 % or more, else Apply stores distance and centre without it.
+  It needs wide angles (LaB₆ at the WAXS position); on the reference 59 mm LaB₆ the tilt did not help
+  (rms 0.096° both ways), so the reference calibrations stay untilted. A .poni with a tilt is used as is.
+- **T spread over the beam core** (step 5): off by default (0). Strongly scattering samples spread the
+  transmitted beam (LaB₆ about 120 %, FAU 10 %), so set a limit only for weak scatterers.
+- **Desmearing** (Advanced, line collimation): Lake with a rectangular slit length, or a beam profile
+  file: text with x (mm on the detector), weight along the slit and optionally across it (needed for
+  length + width), or a SAXSdrive .h5z of the beam (its direct-beam image is projected). The profile is
+  centred, smoothed and resampled; only q units are desmeared.
+- **Export names** (step 8): also *frame number* (per-frame exports, with "each frame" in step 3) and
+  *sample X / Y* (mm, from `entry/data/sample_x`, `sample_y`); temperature now comes from the file.
 - **Masks drawn** on the Test image (step 2, Create by drawing): rectangle 2 clicks, pie centre + 2,
   arc centre + 3, polygon clicks + double-click; Save as .edf writes `poni/mask_<sdd>mm.edf`.
 - **Protocol** (step 1): with `Samples.xml` next to the data, names by holder position (C1 → FAU) and,

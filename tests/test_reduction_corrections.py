@@ -28,9 +28,17 @@ _ROOT = Path(__file__).resolve().parent.parent
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-for _name in ("fabio", "pyFAI", "pandas"):
+# Stub only what is really not installed: a stub put into sys.modules at collection time stays for
+# the whole session and broke later tests (the SAXSpoint ones need xraydb.get_material).
+import importlib  # noqa: E402
+
+for _name in ("fabio", "pyFAI", "pandas", "xraydb"):
     if _name not in sys.modules:
-        sys.modules[_name] = types.ModuleType(_name)
+        try:
+            importlib.import_module(_name)
+        except ImportError:
+            if _name != "xraydb":
+                sys.modules[_name] = types.ModuleType(_name)
 
 # xraydb stub with a controllable material_mu (cm⁻¹). Default 10 cm⁻¹.
 #

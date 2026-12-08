@@ -438,3 +438,57 @@ def test_merge_first_then_split_files(tmp_path):
     assert "Merged first, then cut at q = -inf to 1.0 nm^-1" in s.read_text()
     qs = np.loadtxt(s, comments="#")[:, 0]; qw = np.loadtxt(w, comments="#")[:, 0]
     assert qs.max() < 1.0 <= qw.min()
+
+
+# ── December 2026: the last options (desmear profiles, T spread, name parts) ─
+def test_desmear_with_measured_profiles(tmp_path):
+    from src.reduction.saxspoint.extras import (lake_desmear, mm_to_q, prepare_profile,  # noqa: PLC0415
+                                                read_beam_profile, slit_smear)
+    q = np.linspace(0.05, 3.0, 400)
+    I0 = np.exp(-(q * 3.0) ** 2 / 3) + 1e-4
+    # a trapezoid length profile and a narrow Gaussian width, written as a text profile in mm
+    x = np.linspace(-20, 20, 401)
+    wl = np.clip((20 - np.abs(x)) / 5, 0, 1)
+    ww = np.exp(-0.5 * (x / 0.3) ** 2)
+    np.savetxt(tmp_path / "beam.txt", np.c_[x + 0.7, wl, ww], header="x_mm length width")   # off centre: centring fixes it
+    xl, L, W = read_beam_profile(tmp_path / "beam.txt")
+    xp, wp = prepare_profile(xl, L, smooth=1, points=120)
+    assert abs((xp * wp).sum()) < 1e-6                                  # centred
+    lp = (mm_to_q(xp, 300.0, 0.15418), wp)
+    xw, wwp = prepare_profile(W[0], W[1], smooth=1, points=21)
+    wp_ = (mm_to_q(xw, 300.0, 0.15418), wwp)
+    sm = slit_smear(q, I0, length=lp, width=wp_)
+    back = lake_desmear(q, sm, iterations=40, length=lp, width=wp_)
+    sel = (q > 0.1) & (q < 1.2)
+    assert np.max(np.abs(back[sel] / I0[sel] - 1)) < 0.05
+    assert np.max(np.abs(sm[sel] / I0[sel] - 1)) > 0.2                   # smearing was real
+
+
+def test_desmear_lw_in_the_integration(tmp_path):
+    from src.reduction.saxspoint.integrate import _desmear  # noqa: PLC0415
+    m = read_measurement(write_h5z(tmp_path / FN, beam_rc=(60.0, 50.0), dist_m=0.10))
+    q = np.linspace(0.05, 2, 200); I = np.exp(-q ** 2)
+    o = IntegrationOptions(desmear="lw")
+    assert _desmear(q, I, o, m, 0.1)[1].startswith("not desmeared")     # lw needs a profile file
+    x = np.linspace(-3, 3, 61)
+    np.savetxt(tmp_path / "p.txt", np.c_[x, np.clip(3 - np.abs(x), 0, None)])            # no width column
+    o.desmear_profile = str(tmp_path / "p.txt")
+    assert "no width profile" in _desmear(q, I, o, m, 0.1)[1]
+    o.desmear = "len"
+    I2, note = _desmear(q, I, o, m, 0.1)
+    assert "length profile from p.txt" in note and np.all(I2 >= 0)
+    o.unit = "2th_deg"
+    assert _desmear(q, I, o, m, 0.1)[1].startswith("not desmeared: needs a q unit")
+
+
+def test_export_name_parts_xy_frame_temperature():
+    from src.reduction.saxspoint.export import ExportOptions, export_name  # noqa: PLC0415
+    meta = {"sample": "FAU", "sample_x_mm": 1.234, "sample_y_mm": -5.0, "temperature_C": 22.3, "frame": 7}
+    o = ExportOptions(parts=("sample", "frame", "xy", "temperature"))
+    assert export_name("b", meta, o) == "FAU_f0007_x1.23_y-5.00_22.3C"
+    assert export_name("b", {"sample": "FAU"}, o) == "FAU"               # parts without a value are left out
+
+
+def test_reader_sample_position(tmp_path):
+    m = read_measurement(write_h5z(tmp_path / FN))
+    assert np.isnan(m.sample_x_m) and m.holder_position == ""            # the fixture has none: optional

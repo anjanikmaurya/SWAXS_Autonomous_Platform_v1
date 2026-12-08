@@ -35,7 +35,7 @@ class ExportOptions:
     nexus_folder: str = ""
     prefix: str = ""
     postfix: str = ""
-    parts: tuple = ("file",)         # file (the platform name) / sample / index / sdd / temperature / date
+    parts: tuple = ("file",)         # file (the platform name) / frame / sample / index / sdd / temperature / xy / date
     overwrite: bool = True
     compare: bool = False            # compare with a SAXSanalysis 1D export of the same measurement
     compare_pattern: str = "*_1D_*merge_1D.dat"
@@ -56,6 +56,10 @@ def export_name(base: str, meta: dict, opt: ExportOptions) -> str:
             bits.append(f"{meta['sdd_stored_mm']:.0f}mm")
         elif p == "temperature" and meta.get("temperature_C") is not None:
             bits.append(f"{meta['temperature_C']:.1f}C")
+        elif p == "frame" and meta.get("frame") is not None:          # per-frame curves only
+            bits.append(f"f{int(meta['frame']):04d}")
+        elif p == "xy" and meta.get("sample_x_mm") is not None and meta.get("sample_y_mm") is not None:
+            bits.append(f"x{meta['sample_x_mm']:.2f}_y{meta['sample_y_mm']:.2f}")
         elif p == "date":
             bits.append(time.strftime("%Y%m%d"))
     return opt.prefix + "_".join(b for b in bits if b) + opt.postfix

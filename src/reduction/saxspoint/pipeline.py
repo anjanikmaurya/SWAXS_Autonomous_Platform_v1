@@ -136,6 +136,7 @@ class PipelineSettings:
     q_check_limit: float = 0.005
     t_check: bool = True
     t_images_tol: float = 0.01                   # file T vs the two beam images
+    t_spread_tol: float = 0.0                    # T over the beam core (10-90 %): 0 = off (scattering samples spread it)
     i0_drift_tol: float = 0.05                   # I0 vs the last file of the same source
     t_between_tol: float = 0.02                  # T of SAXS vs WAXS of one sample
     t_fail: str = "review"                       # review (flag) / stop (do not write)
@@ -576,6 +577,12 @@ class SaxspointPipeline:
                 c1 = reduce_measurement(tiles, cal, frames=f1, masks=masks, opts=self.s.integration)
                 write_dat(part_path.parent / "frames" / f"{part_path.stem}_f{i + 1:04d}.dat", c1,
                           [f"frame {i + 1} of {n} (time series)"], {})
+                ex = self.s.exports
+                if "frame" in ex.parts and c1.q.size and (ex.ascii or ex.pdh or ex.atsas or ex.nexus):
+                    me = {k: c1.meta.get(k) for k in ("sdd_stored_mm", "wavelength_nm", "temperature_C",
+                                                     "sample_x_mm", "sample_y_mm")}
+                    me.update({"sample": m.sample, "frame": i + 1})
+                    export_curve(self.s.out_root, part_path.stem, c1.q, c1.I, c1.sigma, me, ex)
         if fo.per_file and len(tiles) > 1:
             for t, f in zip(tiles, m.files):
                 c1 = reduce_measurement([t], cal, frames=fo, masks=masks, opts=self.s.integration)
@@ -628,6 +635,12 @@ class SaxspointPipeline:
             a = np.nansum(t0.direct_beam); b = np.nansum(t0.transmitted_beam)
             if a > 0 and abs(b / a - T) / max(T, 1e-9) > self.s.t_images_tol:
                 f.append(f"T from the beam images {b / a:.4f} vs file {T:.4f}")
+        if self.s.t_spread_tol > 0:
+            from .preview import transmission_checks                       # noqa: PLC0415
+            tc = transmission_checks(t0)
+            sp = tc.get("spread")
+            if sp is not None and np.isfinite(sp) and sp > self.s.t_spread_tol:
+                f.append(f"T over the beam core varies {100 * sp:.1f} % ({tc['spot_min']:.3f} to {tc['spot_max']:.3f})")
         last = self.state.setdefault("last_i0", {}).get(m.source)
         if last and abs(t0.i0 / last - 1) > self.s.i0_drift_tol:
             f.append(f"I0 changed {100 * (t0.i0 / last - 1):+.1f} % from the last {m.source} file")
@@ -746,7 +759,8 @@ class SaxspointPipeline:
             ex = self.s.exports
             if ex.ascii or ex.pdh or ex.atsas or ex.nexus:
                 meta_e = {"sdd_stored_mm": meta.get("sdd_stored_mm"), "wavelength_nm": meta.get("wavelength_nm"),
-                          "sample": sample, "index": idx}
+                          "sample": sample, "index": idx, "temperature_C": meta.get("temperature_C"),
+                          "sample_x_mm": meta.get("sample_x_mm"), "sample_y_mm": meta.get("sample_y_mm")}
                 written += export_curve(self.s.out_root, path.stem, curve.q, curve.I, curve.sigma, meta_e, ex)
             self.log(f"→ {path.relative_to(self.s.out_root.parent) if self.s.out_root.parent in path.parents else path}"
                      + (f"  ⚠ {'; '.join(info['flags'])}" if info.get("flags") else ""),

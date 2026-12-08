@@ -33,29 +33,17 @@ OUT = ROOT / "reduction" / "templates" / "_saxspoint_panel.html"
 # Options the backend does not do yet (control ids, after id assignment). Each is shown
 # greyed out with a "not built yet" tag; see docs/design/SAXSPOINT_REDUCTION_SPEC.md.
 NOT_BUILT = {
-    # step 4
-    "g_fm": "fitting the detector tilt (the tilt comes from the file)",
-    "c4-geometry-from-5": "points per ring (rings are found on the 1D profile)",
-    "c4-geometry-from-6": "part of the ring used",
-    # step 5
-    "c5-transmission-check-0": "T spread over the beam spot (shown in the Test card as information, not checked per file)",
     # step 7
     "p_wm": "SAXS + WAXS module (no module data or file format yet)",
     # step 8
     "o_when=after": "merging after background (needs the Background app)",
     "e_ba": "Born Again export (its .pro format is not documented here)",
-    "e_pdhl": "line profile for line focus (line collimation only)",
-    "e_atl": "beam profile for line focus (line collimation only)",
-    "e_n2": "frame number in the name (the pipeline files are averaged)",
-    "e_n7": "sample X / Y in the name",
-    # advanced
-    "a_des=lw": "desmearing with a length and width profile",
-    "advanced-desmear-line-collimation-0": "a measured beam profile file (format not available)",
-    "advanced-desmear-line-collimation-1": "centring the beam profile",
-    "advanced-desmear-line-collimation-2": "centring the beam profile",
-    "advanced-desmear-line-collimation-3": "smoothing the beam profile",
-    "advanced-desmear-line-collimation-4": "beam profile points",
+    "e_pdhl": "line profile in the PDH file for line focus (no line-collimation data to check it on)",
+    "e_atl": "beam profile in the ATSAS file for line focus (no line-collimation data to check it on)",
 }
+# Built in December 2026 (no longer tagged): detector tilt fit, points per ring, part of the ring,
+# T spread over the beam core, desmearing with length + width / beam profile file, frame number
+# and sample X / Y in export names.
 
 
 # Always applied (shown ticked and locked, as information)
@@ -159,12 +147,15 @@ def replace_demo(soup, mod) -> None:
         if e.get("value", "").startswith(mod.EXP):
             e["value"] = ""
             e["placeholder"] = "SAXSdrive experiment folder (searched in subfolders)"
-    # Ready to watch: filled by /api/saxspoint/scan
+    # Ready to watch checklist: removed on request (December 2026). Its buttons stay, in a slim bar;
+    # sp-ready is one line, shown only when something stops the reduction (no data, missing calibration)
     rc = soup.find(id="readyCard")
-    t = rc.find("table")
-    new = BeautifulSoup('<div id="sp-ready" class="fnote">Set the data directory in step 1; the checks appear here.</div>',
-                        "html.parser")
-    t.replace_with(new)
+    btns = rc.select_one(".card-hd > span")
+    bar = BeautifulSoup('<div id="spTopBar" style="display:flex;align-items:center;gap:10px;margin:0 0 10px">'
+                        '<div id="sp-ready" class="fnote" style="flex:1"></div></div>', "html.parser").div
+    btns["style"] = "display:flex;gap:6px;margin-left:auto"
+    bar.append(btns.extract())
+    rc.replace_with(bar)
     # Test card: real images and curve
     lf = soup.find(id="lfSel")
     lf["onchange"] = "spTest()"
@@ -280,6 +271,57 @@ def insert_inputs(soup) -> None:
         wrap.append(BeautifulSoup('<canvas id="lfDraw" style="position:absolute;left:0;top:0;width:100%;height:100%;cursor:crosshair;display:none"></canvas>', "html.parser"))
 
 
+def update_wording(soup) -> None:
+    """Wording for the options built after mockup v23 (December 2026)."""
+    def hint_after(el_id, text):
+        e = soup.find(id=el_id)
+        if e is not None:
+            h = soup.new_tag("span", attrs={"class": "hint"}); h.string = text
+            (e.find_parent("label") or e).insert_after(h)
+    # step 4: tilt
+    for lab in soup.select(".fg > label"):
+        if lab.get_text(strip=True) == "Tilt":
+            cell = lab.find_next_sibling()
+            cell.clear()
+            cell.append(BeautifulSoup(
+                '<span class="fromfile">from the calibration: 0 unless a geometry fit with "detector tilt" or a .poni gave one</span>'
+                '<span class="fnote">The file\'s meridional_angle (0.65 mrad in the reference data) is shown in step 1 but not '
+                'applied: it moves q by less than 0.1 %. A fitted tilt is kept only when it lowers the ring rms by 10 % or more.</span>', "html.parser"))
+    hint_after("g_fm", "(refines distance, beam centre and tilt on ring points, pyFAI; needs wide angles, e.g. LaB₆ at the WAXS position)")
+    # step 5: T spread
+    e = soup.find(id="c5-transmission-check-0")
+    if e is not None:
+        e["value"] = "0"
+        nxt = e.find_next_sibling("span", class_="hint")
+        if nxt is not None and nxt.get_text(strip=True) == "%":
+            nxt.decompose()
+        hint_after("c5-transmission-check-0", "% (0 = off; strongly scattering samples spread it: LaB₆ about 120 %, FAU 10 %)")
+    # advanced: desmearing
+    sel = soup.find(id="a_des")
+    if sel is not None:
+        for o in sel.find_all("option"):
+            if o.get("value") == "lw":
+                o.string = "Lake: length + width profile (needs a beam profile file)"
+            if o.get("value") == "len":
+                o.string = "Lake: length profile (slit length, or the file's)"
+    e = soup.find(id="advanced-desmear-line-collimation-0")
+    if e is not None:
+        e["value"], e["placeholder"] = "", "blank = rectangular slit length"
+        hint_after("advanced-desmear-line-collimation-0",
+                   "text: x (mm on the detector), weight along the slit, [weight across]; or a SAXSdrive .h5z of the beam")
+    for lab in soup.find_all("span", class_="hint"):
+        if lab.get_text(strip=True).startswith("prepare: q range for centring"):
+            lab.string = "prepare: centre on offsets from"
+    hint_after("advanced-desmear-line-collimation-2", "mm (blank = all)")
+    # step 8: name parts
+    for i, t in (("e_n2", "(per-frame exports, with \"each frame\" in step 3)"), ("e_n7", "(mm, from the sample stage)")):
+        e = soup.find(id=i)
+        lab = e.find_parent("label") if e is not None else None
+        if lab is not None:
+            h = soup.new_tag("span", attrs={"class": "hint"}); h.string = t
+            lab.append(h)
+
+
 def build() -> str:
     mod = _load_mock()
     soup = BeautifulSoup(mod.SP_SETUP, "html.parser")
@@ -290,6 +332,7 @@ def build() -> str:
     add_rows(soup)
     insert_inputs(soup)
     add_msplit(soup)
+    update_wording(soup)
     # step 4, SAXSanalysis .xml: an Import button next to the path
     x = soup.find(id="c4-geometry-from-4")
     if x is not None:
@@ -305,7 +348,9 @@ def build() -> str:
     page = str(soup)
     # wording decided after mockup v23 (December 2026): SAXSpoint files sit in <project>/2D, no 2D/SAXS
     for a, b in (("the project's 2D/SAXS when the reactor copies files", "the project's 2D folder when the reactor copies files"),
-                 ("project 2D/SAXS", "project 2D")):
+                 ("project 2D/SAXS", "project 2D"),
+                 ("Ready to watch shows \\u2713 for the data directory; the live log lists each new file",
+                  "no warning above the steps; the live log lists each new file")):
         guide, page = guide.replace(a, b), page.replace(a, b)
     # links relative to docs/mockups/ -> the app's read-only /repo/ route (manuals/, docs/)
     for a, b in (("../../manuals/", "/repo/manuals/"), ("../ERROR_PROPAGATION.md", "/repo/docs/ERROR_PROPAGATION.md")):

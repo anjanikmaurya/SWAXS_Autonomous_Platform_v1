@@ -33,6 +33,8 @@ websocket-client>=1.8      # the apps' side of the bus
 numpy>=1.26,<3
 scipy>=1.11                # curve fitting (analysis, nanoparticle sizing)
 pandas>=2.0                # beamline CSV metadata
+h5py>=3.8                  # SAXSpoint 700 .h5z files (NeXus / HDF5 inside a zip)
+hdf5plugin>=4.0            # compressed HDF5 datasets, should SAXSdrive use them
 matplotlib>=3.8            # server-side plots (Agg backend, no GUI needed)
 pillow>=10.0               # tools/make_watchdog_icon.py (recolour + LANCZOS
                            #   downscale of the app icon). Declared rather than

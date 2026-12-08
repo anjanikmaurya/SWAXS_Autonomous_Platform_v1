@@ -71,6 +71,9 @@ class Measurement:
     sample_thickness_m: float
     file_time: str
     corrections_applied: dict = field(default_factory=dict)
+    sample_x_m: float = float("nan")   # sample stage position (entry/data/sample_x, sample_y)
+    sample_y_m: float = float("nan")
+    holder_position: str = ""          # sample_column + sample_row, e.g. "A1"
 
     @property
     def shape(self) -> tuple[int, int]:
@@ -201,4 +204,6 @@ def read_measurement(path: str | Path, *, images: bool = True) -> Measurement:
                        else str(h.attrs.get("file_time", ""))),
             corrections_applied={k: int(_num(h, f"{DET}/{k}", 0)) for k in
                                  ("countrate_correction_applied", "flatfield_applied", "pixel_mask_applied")},
+            sample_x_m=_num(h, f"{D}/sample_x", float("nan")), sample_y_m=_num(h, f"{D}/sample_y", float("nan")),
+            holder_position=(txt(f"{D}/sample_column") + txt(f"{D}/sample_row")).strip(),
         )

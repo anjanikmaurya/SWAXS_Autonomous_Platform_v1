@@ -259,3 +259,30 @@ def test_work_done_before_the_app_is_killed_is_not_redone_and_is_merged_later(tm
     s = SaxspointPipeline(_settings(data, proj)).run_once()
     assert s["reduced"] == [] and s["unchanged"] == 3 and len(s["written"]) == 3   # merged now, not reduced again
     assert json.loads(pipe.state_path.read_text())["to_merge"] == []
+
+
+def test_t_spread_check_is_opt_in(tmp_path, monkeypatch):
+    """The T spread over the beam core is checked only when a limit is set; with t_fail=stop a
+    spread above it keeps the file from being written."""
+    import src.reduction.saxspoint.preview as pv                          # noqa: PLC0415
+    monkeypatch.setenv("SWAXS_SLACK_WEBHOOK_URL", "")
+    monkeypatch.setattr(pv, "transmission_checks", lambda m, box_px=12: {"spread": 0.30, "spot_min": 0.30, "spot_max": 0.40})
+    data = tmp_path / "frames"
+    _old(write_h5z(data / "FAU_C1" / "FAU_C1_000_SAXS_CuSource" / _fn(100), dist_m=0.10))
+    proj = _project(tmp_path)
+    assert len(SaxspointPipeline(_settings(data, proj)).run_once()["reduced"]) == 1      # off by default
+    s = SaxspointPipeline(_settings(data, proj, t_spread_tol=0.05, t_fail="stop")).run_once(reprocess=True)
+    assert not s["reduced"] and "beam core varies 30.0 %" in s["refused"][0]
+
+
+def test_per_frame_exports_carry_the_frame_number(tmp_path, monkeypatch):
+    from src.reduction.saxspoint.correct import FrameOptions                # noqa: PLC0415
+    from src.reduction.saxspoint.export import ExportOptions                # noqa: PLC0415
+    monkeypatch.setenv("SWAXS_SLACK_WEBHOOK_URL", "")
+    data = tmp_path / "frames"
+    _old(write_h5z(data / "FAU_C1" / "FAU_C1_000_SAXS_CuSource" / _fn(100), dist_m=0.10, n=3))
+    proj = _project(tmp_path)
+    SaxspointPipeline(_settings(data, proj, frames=FrameOptions(each_frame=True),
+                                exports=ExportOptions(atsas=True, parts=("sample", "frame")))).run_once()
+    names = sorted(p.name for p in (proj / "1D" / "exports" / "atsas").glob("*.dat"))
+    assert names == ["FAU_C1.dat", "FAU_C1_f0001.dat", "FAU_C1_f0002.dat", "FAU_C1_f0003.dat"]

@@ -119,13 +119,20 @@ def test_not_built_options_are_tagged_and_locked():
     from bs4 import BeautifulSoup
     root = Path(__file__).resolve().parents[1] / "reduction" / "templates"
     soup = BeautifulSoup((root / "_saxspoint_panel.html").read_text(encoding="utf-8"), "html.parser")
-    for i in ("p_wm", "e_ba", "g_fm", "e_pdhl"):                       # still not built
+    for i in ("p_wm", "e_ba", "e_pdhl", "e_atl"):                       # still not built
         assert soup.find(id=i).has_attr("disabled"), i
-    for i in ("a_des", "e_pdh", "p_gap", "i_qmap", "g_qc", "s1prot", "n_std", "p_2d"):   # built since
+    for i in ("a_des", "e_pdh", "p_gap", "i_qmap", "g_qc", "s1prot", "n_std", "p_2d",   # built since
+              "g_fm", "c4-geometry-from-5", "c4-geometry-from-6", "c5-transmission-check-0", "e_n2", "e_n7",
+              "advanced-desmear-line-collimation-0", "advanced-desmear-line-collimation-4"):
         assert not soup.find(id=i).has_attr("disabled"), i
-    assert "(not built yet)" in soup.find(id="a_des").find("option", attrs={"value": "lw"}).get_text()
+    assert "not built" not in soup.find(id="a_des").find("option", attrs={"value": "lw"}).get_text()
+    assert not soup.find(id="a_des").find("option", attrs={"value": "lw"}).has_attr("disabled")
+    assert "(not built yet)" in soup.find(id="o_when").find("option", attrs={"value": "after"}).get_text()
     assert "(not built yet)" not in soup.find(id="g_src").find("option", attrs={"value": "fit"}).get_text()
-    assert len(soup.select(".nb-tag")) >= 5
+    assert soup.find(id="c5-transmission-check-0")["value"] == "0"          # opt-in
+    assert len(soup.select(".nb-tag")) == 4
+    assert soup.find(id="readyCard") is None and soup.find(id="sp-ready") is not None    # checklist removed
+    assert "Ready to watch" not in str(soup)
 
 
 def test_repo_route_serves_manuals_and_docs_only(client):
