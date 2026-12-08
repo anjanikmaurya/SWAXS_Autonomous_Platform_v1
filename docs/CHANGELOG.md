@@ -7,6 +7,20 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint 700: T relative to the Blank at short distance
+
+- In Extreme WAXS the sample moves next to the detector (the detector stays at the WAXS positions); the
+  holder and windows then add counts round the beam in the transmitted-beam image: the Blank reads
+  T = 1.026 (Cu) / 1.019 (Mo), 1.000 at 478 and 1598 mm. T is now divided by the T of the latest Blank
+  of the same configuration and source where that differs from 1 by more than 0.5 % (step 5; auto /
+  always / off); measurements are reduced again when the Blank's T changes. Header line "T relative to
+  the Blank".
+- A beam-core T was tested and rejected: the transmitted beam moves up to 1.2 px with the sample in, and
+  the core (r <= 3 px) holds only 15-30 % of the beam, so core values swing by 25 % (MFI: 0.24-0.31).
+- Effect: Extreme WAXS Cu +2.6 %, Mo +1.9 %. On the overlaps after each configuration's own Blank:
+  MFI 1.005 -> 0.979, FAU 1.146 -> 1.116; the spot-to-spot differences (about +-10 %) are larger than
+  this correction.
+
 ### SAXSpoint 700: I0 includes the beam absorber
 
 - I0 (flux_entering_sample) equals the counts of the direct-beam image (within 1.5 %), measured through

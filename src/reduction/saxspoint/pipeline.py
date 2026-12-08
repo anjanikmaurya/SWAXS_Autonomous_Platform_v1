@@ -132,6 +132,12 @@ class PipelineSettings:
     q_check_limit: float = 0.005
     t_check: bool = True
     t_images_tol: float = 0.01                   # file T vs the two beam images
+    # T relative to the Blank (empty holder) of the same configuration and source. At 59 mm the holder
+    # and windows sit next to the detector and add counts round the beam in the transmitted-beam image:
+    # the Blank reads T = 1.026 (Cu) / 1.019 (Mo), while at 478 and 1598 mm it reads 1.000. auto: only
+    # where the Blank's T differs from 1 by more than t_blank_limit; always; off.
+    t_blank: str = "auto"
+    t_blank_limit: float = 0.005
     t_spread_tol: float = 0.0                    # T over the beam core (10-90 %): 0 = off (scattering samples spread it)
     i0_drift_tol: float = 0.05                   # I0 vs the last file of the same source
     t_between_tol: float = 0.02                  # T of SAXS vs WAXS of one sample
@@ -375,6 +381,7 @@ class SaxspointPipeline:
         if not summary["data_directory_exists"]:
             self.log(f"⛔ data directory not found: {self.s.data_directory}", "error")
         touched: set[tuple] = set(tuple(x) for x in self.state.get("to_merge", []))   # left by a stopped pass
+        blank_T = self._blank_transmissions(ms)
         order = sorted(ms, key=lambda m: min(f.path.stat().st_mtime for f in m.files))
         for n_m, m in enumerate(order):
             if stop_asked():
@@ -386,7 +393,11 @@ class SaxspointPipeline:
             k = self.state_key(m)
             sig = self.file_signature(m)
             done = self.state["done"].get(k, {})
-            if not reprocess and done.get("signature") == sig:
+            tb = self._t_blank_for(m, blank_T)
+            if not reprocess and done.get("signature") == sig and done.get("t_blank") != (tb[0] if tb else None) \
+                    and "refused" not in done:
+                self.log(f"↻ {m.sample} {m.config} {m.source}: the Blank's T changed, reduced again", "info")
+            elif not reprocess and done.get("signature") == sig:
                 summary["unchanged"] += 1
                 if done.get("settings") != fp:
                     summary["older_settings"] += 1
@@ -416,6 +427,10 @@ class SaxspointPipeline:
                         t.i0 = float(self.s.manual_i0); t.i_exit = t.i0 * float(self.s.manual_T or 1.0)
                     if not (np.isfinite(t.transmittance) and t.transmittance > 0) and self.s.manual_T:
                         t.transmittance = float(self.s.manual_T)
+            for t in tiles:
+                t.t_file = t.transmittance
+                if tb and np.isfinite(t.transmittance):
+                    t.transmittance = t.transmittance / tb[0]
             if not all(np.isfinite(t.i0) and t.i0 > 0 and np.isfinite(t.transmittance) and t.transmittance > 0
                        for t in tiles):
                 summary["refused"].append(f"{m.sample} {m.config}: no I0 or T in the file")
@@ -435,6 +450,8 @@ class SaxspointPipeline:
                 import dataclasses                                          # noqa: PLC0415
                 iopts = dataclasses.replace(iopts, qmap=True)
             curve = reduce_measurement(tiles, c, frames=self.s.frames, masks=masks, opts=iopts)
+            if tb:
+                curve.meta["t_blank"] = {"T_blank": tb[0], "blank": tb[1], "T_file": tiles[0].t_file}
             if curve.q.size < 10:
                 summary["refused"].append(f"{m.sample} {m.config}: no valid points after masking")
                 self.log(f"⛔ {m.sample} {m.config} {m.source}: no valid points after masking", "error")
@@ -482,7 +499,7 @@ class SaxspointPipeline:
             sk = json.dumps([m.sample, idx])
             self.state["parts"].setdefault(sk, {})[f"{m.config}_{m.source}"] = {
                 "path": self._out_rel(part_path), "config": m.config, "source": m.source, "meta": _jsonable(curve.meta)}
-            self.state["done"][k] = {"signature": sig, "at": self.now(), "settings": fp}
+            self.state["done"][k] = {"signature": sig, "at": self.now(), "settings": fp, "t_blank": tb[0] if tb else None}
             touched.add((m.sample, idx))
             self.state["to_merge"] = sorted([list(t) for t in touched])
             self._save_state()                                           # progress survives a stop or a crash
@@ -679,8 +696,9 @@ class SaxspointPipeline:
                         and m.is_panorama else [])
         if t0.direct_beam is not None and t0.transmitted_beam is not None:
             a = np.nansum(t0.direct_beam); b = np.nansum(t0.transmitted_beam)
-            if a > 0 and abs(b / a - T) / max(T, 1e-9) > self.s.t_images_tol:
-                f.append(f"T from the beam images {b / a:.4f} vs file {T:.4f}")
+            Tf = getattr(t0, "t_file", T)                                    # as in the file, before the Blank
+            if a > 0 and abs(b / a - Tf) / max(Tf, 1e-9) > self.s.t_images_tol:
+                f.append(f"T from the beam images {b / a:.4f} vs file {Tf:.4f}")
         if self.s.t_spread_tol > 0:
             from .preview import transmission_checks                       # noqa: PLC0415
             tc = transmission_checks(t0)
@@ -726,6 +744,8 @@ class SaxspointPipeline:
                 f"Distance used: {g.get('distance_m', float('nan')) * 1e3:.2f} mm ({g.get('calibration', '')})",
                 f"Beam centre: {g.get('centre_from', '')}, shift {g.get('centre_shift_px')} px",
                 f"Normalisation: {curve.meta.get('mode')}; corrections: {', '.join(curve.meta.get('corrections', []))}",
+                (f"T relative to the Blank: {curve.meta['t_blank']['T_file']:.4f} / {curve.meta['t_blank']['T_blank']:.4f} "
+                 f"({curve.meta['t_blank']['blank']})" if curve.meta.get("t_blank") else ""),
                 f"Mask: {json.dumps({k: v for k, v in curve.meta.get('mask', {}).items() if k != 'masked_fraction'})}",
                 f"Tiles: {curve.meta.get('tiles')}; points: {len(curve.q)}"]
 
@@ -736,6 +756,31 @@ class SaxspointPipeline:
                 "sdd": t.distance_m * 1e3, "sdd_used": g.get("distance_m", np.nan) * 1e3,
                 "wavelength_nm": t.wavelength_m * 1e9, "source": SOURCE_CODE.get(t.source, 0),
                 "TEMP": t.sample_temperature_K - 273.15 if np.isfinite(t.sample_temperature_K) else -1.0}
+
+    def _blank_transmissions(self, ms) -> dict:
+        """(config, source) -> (T of the latest Blank measurement, its name), from the file headers."""
+        out = {}
+        if self.s.t_blank == "off":
+            return out
+        for m in sorted(ms, key=lambda x: max(f.path.stat().st_mtime for f in x.files)):
+            if not self.is_blank(m.sample):
+                continue
+            try:
+                f = min(m.files, key=lambda f: 0 if f.tile in ("11", "") else 1)
+                T = float(read_measurement(f.path, images=False).transmittance)
+            except Exception:                                           # noqa: BLE001
+                continue
+            if np.isfinite(T) and T > 0:
+                out[(m.config, m.source)] = (round(T, 6), f"{m.sample} {m.config} {m.source}")
+        return out
+
+    def _t_blank_for(self, m, blank_T: dict):
+        tb = blank_T.get((m.config, m.source))
+        if not tb or self.s.t_blank == "off":
+            return None
+        if self.s.t_blank == "auto" and abs(tb[0] - 1) <= self.s.t_blank_limit:
+            return None
+        return tb
 
     def _load_parts(self, sample: str, idx: int) -> list[Part]:
         parts = []

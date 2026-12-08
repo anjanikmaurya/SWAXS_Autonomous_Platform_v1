@@ -350,3 +350,25 @@ def test_2d_images_can_be_switched_off(tmp_path, monkeypatch):
     proj = _project(tmp_path)
     SaxspointPipeline(_settings(data, proj, images_2d=())).run_once()
     assert not (proj / "1D" / "SAXS" / "Reduction" / "2D").exists()
+
+
+def test_t_is_taken_relative_to_the_blank_where_the_blank_reads_off_one(tmp_path, monkeypatch):
+    monkeypatch.setenv("SWAXS_SLACK_WEBHOOK_URL", "")
+    data = tmp_path / "frames"
+    _old(write_h5z(data / "FAU_C1" / "FAU_C1_000_ExtremeWAXS_CuSource" / _fn(30), dist_m=0.03, T=0.40))
+    _old(write_h5z(data / "FAU_C1" / "FAU_C1_000_WAXS_CuSource" / _fn(100), dist_m=0.10, T=0.37))
+    _old(write_h5z(data / "Blank_C4" / "Blank_C4_000_ExtremeWAXS_CuSource" / _fn(30), dist_m=0.03, T=1.026))
+    _old(write_h5z(data / "Blank_C4" / "Blank_C4_000_WAXS_CuSource" / _fn(100), dist_m=0.10, T=1.002))
+    proj = _project(tmp_path)
+    p = SaxspointPipeline(_settings(data, proj, merge=MergeOptions(mode="separate")))
+    p.run_once()
+    T = {k: rec["meta"]["transmittance"] for recs in p.state["parts"].values() for k, rec in recs.items()}
+    parts = p.state["parts"]
+    fau = parts[json.dumps(["FAU_C1", 1])]
+    assert fau["ExtremeWAXS_Cu"]["meta"]["transmittance"] == pytest.approx(0.40 / 1.026, rel=1e-4)   # corrected
+    assert fau["WAXS_Cu"]["meta"]["transmittance"] == pytest.approx(0.37, rel=1e-4)                  # 1.002: within 0.5 %
+    head = (proj / "1D" / "WAXS" / "Reduction" / "extra" / "FAU_C1_ExtremeWAXS_Cu_0001_WAXS.dat").read_text()
+    assert "T relative to the Blank: 0.4000 / 1.0260" in head
+    p2 = SaxspointPipeline(_settings(data, proj, t_blank="off", merge=MergeOptions(mode="separate")))
+    assert p2._t_blank_for(type("M", (), {"config": "ExtremeWAXS", "source": "Cu"})(), p2._blank_transmissions(p2.measurements()[0])) is None
+    assert T

@@ -54,6 +54,13 @@ INSERT = [
               '<span class="hint">nm⁻¹ (rectangular slit-length profile)</span>'),
     ("n_i0", '<label class="inline" style="gap:6px"><input type="checkbox" id="sp-i0abs"><span>× the beam absorber '
              '(57 Cu, 55 Mo, from the file): Cu and Mo on one flux scale</span></label>'),
+    ("n_tcf", '<div class="ir"><span class="hint">T relative to the Blank of the same configuration</span>'
+              '<select id="sp-tblank" style="width:300px"><option value="auto">auto: where the Blank\'s T is off 1 (Extreme WAXS)</option>'
+              '<option value="always">always</option><option value="off">off (T as in the file)</option></select></div>'
+              '<span class="hint">At 59 mm the holder and windows sit next to the detector and add counts round the beam in the '
+              'transmitted-beam image: the Blank reads T = 1.026 (Cu), 1.019 (Mo); 1.000 at 478 and 1598 mm. T is divided by '
+              'the Blank\'s T (the Blank sample from step 8). A beam-core T was tried and is not robust: the beam moves up to '
+              '1.2 px with the sample in and its core holds only 15-30 % of the beam.</span>'),
     ("n_std", '<button class="btn btn-ghost btn-sm" type="button" onclick="spAbsCheck()">Run the check</button>'
               '<span id="sp-abs-res" class="hint"></span>'),
 ]

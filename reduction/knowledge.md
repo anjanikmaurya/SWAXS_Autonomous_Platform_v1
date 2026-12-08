@@ -323,6 +323,11 @@ a pass every N seconds).
   shown (the holder shadow is left in, as a check of the 2θ cut); colour scale from the data.
 - **Stitched 2D**: step 7 no longer has its own stitched-image block (it repeated step 8's 2D images and
   step 6's q-map and cake); overlaps come from one tile (farthest from its edge), not an average.
+- **T relative to the Blank** (step 5, auto): at 59 mm the sample sits next to the detector and the Blank
+  reads T = 1.026 (Cu) / 1.019 (Mo); T is divided by the Blank's T of the same configuration where it is off 1
+  by more than 0.5 %. Extreme WAXS and WAXS still differ by up to about 10 % on some powders after this and
+  after each configuration's own Blank (different part of the sample in the beam): merge after background,
+  and keep Extreme WAXS / Mo in their own files or use scale: match knowingly.
 - **Merge after background** (step 8, When to merge): each configuration minus the Blank's same
   configuration and source (scale 1; per configuration the latest Blank measurement that has it), then
   merged: `1D/<det>/Subtracted/<sample>_0001_<det>_sub.dat`. Samples are redone when a Blank arrives; a
