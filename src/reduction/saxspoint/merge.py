@@ -22,7 +22,9 @@ from .integrate import Curve
 
 @dataclass
 class MergeOptions:
-    mode: str = "split"            # split / ranges / single / sdd / source / separate
+    mode: str = "split"            # split / ranges / msplit / single / sdd / source / separate
+    split_bounds: tuple = (7.0,)   # for 'msplit': q edges (nm^-1) where the ONE merged curve is cut
+    keep_full: bool = True         # for 'msplit': also keep the merged curve itself (in Reduction/extra/)
     q_bounds: tuple = (2.0, 7.0, 20.0)   # for 'ranges': edges between the output files
     sdd_ranges: tuple = ((1000, 2000), (300, 600), (50, 120))   # for 'sddr' (mm): merged within each range
     late: str = "rewrite"          # rewrite (when a later configuration arrives) / wait (for the protocol's distances)
@@ -142,6 +144,30 @@ def merge_sample(parts: list[Part], opt: MergeOptions = MergeOptions()) -> dict[
             if c[0].q.size:
                 det = "SAXS" if edges[i + 1] <= opt.q_split else "WAXS"
                 out[f"q{i}_{det}"] = c
+        if mo:
+            out["Mo_WAXS"] = combine(mo, weights=opt.weights, overlap=opt.overlap)
+        return _flag(out, opt)
+    if opt.mode == "msplit":
+        # merge first: one curve over the whole q range, then cut that curve at the given q values.
+        # A point belongs to [edge_i, edge_i+1); with one edge the files are the usual SAXS / WAXS
+        # pair. With the point-by-point merge in combine() the numbers equal 'split' / 'ranges'
+        # (a merged point depends only on the configurations at that q); this mode fixes the order
+        # and keeps the merged curve, so a future range-dependent step cannot change it.
+        if cu:
+            full, info = combine(cu, weights=opt.weights, overlap=opt.overlap)
+            edges = [-np.inf] + sorted(float(b) for b in opt.split_bounds) + [np.inf]
+            n = len(edges) - 1
+            for i in range(n):
+                sel = (full.q >= edges[i]) & (full.q < edges[i + 1])
+                if not sel.any():
+                    continue
+                det = "SAXS" if edges[i + 1] <= opt.q_split or (n == 2 and i == 0) else "WAXS"
+                tag = det if n == 2 else f"q{i}_{det}"
+                out[tag] = (Curve(full.q[sel], full.I[sel], full.sigma[sel], {}),
+                            {**info, "cut": [None if np.isinf(edges[i]) else edges[i],
+                                             None if np.isinf(edges[i + 1]) else edges[i + 1]]})
+            if opt.keep_full:
+                out["full"] = (full, {**info, "cut": None})
         if mo:
             out["Mo_WAXS"] = combine(mo, weights=opt.weights, overlap=opt.overlap)
         return _flag(out, opt)

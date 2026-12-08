@@ -191,7 +191,8 @@ def write_dat(path: Path, curve: Curve, header: list[str], footer: dict) -> None
     part = path.with_suffix(path.suffix + ".part")
     with open(part, "w", encoding="utf-8") as f:
         for h in header:
-            f.write(f"# {h}\n")
+            if h:
+                f.write(f"# {h}\n")
         f.write("#       q_nm^-1              I           sigma \n")
         for q, I, s in zip(curve.q, curve.I, curve.sigma):
             f.write(f"  {q:.6e}    {I:.6e}   {s:.6e}\n")
@@ -602,6 +603,8 @@ class SaxspointPipeline:
                 name, det = f"{sample}_Mo_{idx:04d}_WAXS.dat", "WAXS"
             elif tag == "SWAXS":
                 name, det = f"{sample}_{idx:04d}_SAXS.dat", "SAXS"
+            elif tag == "full":                                         # msplit: the merged curve, before the cut
+                name, det = f"{sample}_{idx:04d}_merged.dat", "SAXS"
             elif tag.startswith("q") and "_" in tag:                   # q ranges: q0_SAXS, q1_WAXS ...
                 rng, det = tag.split("_", 1)
                 name = f"{sample}_{rng}_{idx:04d}_{det}.dat"
@@ -614,7 +617,7 @@ class SaxspointPipeline:
             else:
                 det = detector_of(tag.split("_")[0], 0)
                 name = f"{sample}_{tag.replace('_', '')}_{idx:04d}_{det}.dat"
-            path = self.s.out_root / det / "Reduction" / name
+            path = self.s.out_root / det / "Reduction" / ("extra" if tag == "full" else "") / name
             if path.exists():
                 sup = path.parent / "superseded" / f"{path.stem}_{time.strftime('%Y%m%dT%H%M%S')}{path.suffix}"
                 sup.parent.mkdir(parents=True, exist_ok=True)
@@ -622,6 +625,9 @@ class SaxspointPipeline:
             meta = footer_src.meta
             hdr = [f"SAXSpoint 700 reduction (src/reduction/saxspoint), {time.strftime('%Y-%m-%dT%H:%M:%S')}",
                    f"Sample: {sample}  Output: {tag}  Merged: {', '.join(info.get('parts', []))}",
+                   (f"Merged first, then cut at q = {info['cut'][0] if info['cut'][0] is not None else '-inf'} to "
+                    f"{info['cut'][1] if info['cut'][1] is not None else 'inf'} nm^-1" if info.get("cut") else
+                    ("Merged curve before the q cut" if tag == "full" else "")),
                    f"Overlaps: {json.dumps(info.get('overlaps', []))}",
                    f"Flags: {'; '.join(info.get('flags', [])) or 'none'}"]
             foot = {"i0": meta.get("i0", np.nan), "bstop": meta.get("i_exit", np.nan),
@@ -632,7 +638,7 @@ class SaxspointPipeline:
             if tb:
                 info.setdefault("flags", []).append(tb)
             write_dat(path, curve, hdr, foot)
-            if self.s.integration.fit_copy and curve.q.size > 20:
+            if self.s.integration.fit_copy and curve.q.size > 20 and tag != "full":
                 lq, lI, ls = rebin_log(curve.q, curve.I, curve.sigma, points=self.s.integration.fit_copy_points)
                 write_dat(path.parent / "extra" / f"{path.stem}_log.dat", Curve(lq, lI, ls),
                           [f"log-binned copy of {path.name} for fitting ({len(lq)} points, weighted averaging)"], foot)

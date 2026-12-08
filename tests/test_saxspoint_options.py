@@ -407,3 +407,34 @@ def test_fit_now_finds_the_distance(tmp_path):
     m = read_measurement(write_h5z(tmp_path / FN, frames=f, beam_rc=(60.0, 50.0), dist_m=0.09))   # stored 90 mm, true 100
     r = fit_from_tiles([m], "agbeh", L_guess_mm=96.0, masks=NO)
     assert r["distance_mm"] == pytest.approx(100.0, rel=0.01) and r["n_rings"] >= 2
+
+
+# ── merge first, then split at q (December 2026) ─────────────────────────────
+def test_merge_first_then_split_cuts_one_merged_curve():
+    from src.reduction.saxspoint.merge import combine
+    mk = lambda q0, q1, n, v, cfg: Part(cfg, "Cu", Curve(np.linspace(q0, q1, n), np.full(n, v), np.full(n, 0.1)), {})
+    parts = [mk(0.05, 5, 400, 1.0, "SAXS"), mk(0.15, 15, 300, 1.1, "WAXS"), mk(1, 40, 300, 0.9, "ExtremeWAXS")]
+    opt = MergeOptions(mode="msplit", split_bounds=(7.0,), overlap="weighted", weights="iv")
+    out = merge_sample(parts, opt)
+    assert set(out) == {"SAXS", "WAXS", "full"}
+    full = combine(parts, weights="iv", overlap="weighted")[0]
+    s, w = out["SAXS"][0], out["WAXS"][0]
+    assert s.q.max() < 7 <= w.q.min()
+    assert np.allclose(np.r_[s.q, w.q], full.q) and np.allclose(np.r_[s.I, w.I], full.I)   # exactly the merged curve, cut
+    # with the point-by-point merge used here, cutting first gives the same numbers (each merged
+    # point depends only on the configurations at that q); merging first makes the order explicit
+    split = merge_sample(parts, MergeOptions(mode="split", q_split=7.0, overlap="weighted", weights="iv"))
+    assert np.allclose(split["SAXS"][0].I, s.I) and np.allclose(split["WAXS"][0].I, w.I)
+    many = merge_sample(parts, MergeOptions(mode="msplit", split_bounds=(2, 7, 20), keep_full=False))
+    assert set(many) == {"q0_SAXS", "q1_SAXS", "q2_WAXS", "q3_WAXS"}
+
+
+def test_merge_first_then_split_files(tmp_path):
+    pipe, proj = _pipe(tmp_path, merge=MergeOptions(mode="msplit", split_bounds=(1.0,)))
+    pipe.run_once()
+    red = proj / "1D"
+    s, w = red / "SAXS" / "Reduction" / "S_0001_SAXS.dat", red / "WAXS" / "Reduction" / "S_0001_WAXS.dat"
+    assert s.is_file() and w.is_file() and (red / "SAXS" / "Reduction" / "extra" / "S_0001_merged.dat").is_file()
+    assert "Merged first, then cut at q = -inf to 1.0 nm^-1" in s.read_text()
+    qs = np.loadtxt(s, comments="#")[:, 0]; qw = np.loadtxt(w, comments="#")[:, 0]
+    assert qs.max() < 1.0 <= qw.min()

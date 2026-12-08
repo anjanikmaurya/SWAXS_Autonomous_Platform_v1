@@ -7,6 +7,14 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint 700: "merge first, then split at q" output
+
+- Step 8, Output files: "One merged curve, then split at q (merge first)". All configurations
+  are merged once over the whole q range, then that one curve is cut at the given q values
+  (one value: the usual <sample>_0001_SAXS.dat / _WAXS.dat; several: _q0_, _q1_ …); the merged
+  curve itself can be kept in Reduction/extra/<sample>_0001_merged.dat. With the point-by-point
+  merge used here the numbers equal "split at q"; the mode fixes the order and allows several cuts.
+
 ### SAXSpoint 700: folders follow the hub project; no 2D/SAXS for the SAXSpoint
 
 - The reactor copies SAXSpoint files into `<project>/2D` (SAXSdrive's subfolders kept), not

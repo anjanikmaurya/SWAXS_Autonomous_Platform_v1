@@ -221,6 +221,29 @@ def lock_always(soup) -> None:
             e["data-always"] = "1"
 
 
+def add_msplit(soup) -> None:
+    """Output files: 'merge first, then split at q' (asked for December 2026): the option, its
+    q values and the keep-the-merged-curve box, shown only when chosen."""
+    sel = soup.find(id="o_mode")
+    if sel is None or sel.find("option", attrs={"value": "msplit"}):
+        return
+    after = sel.find("option", attrs={"value": "ranges"})
+    o = soup.new_tag("option", value="msplit")
+    o.string = "One merged curve, then split at q (merge first)"
+    after.insert_after(o)
+    blk = BeautifulSoup(
+        '<div class="opt" data-show="o_mode:msplit"><div class="subopt"><div class="ir"><span class="hint">split the merged curve at q =</span>'
+        '<input type="text" id="sp-msplit-q" style="width:160px" placeholder="7  or  2, 7, 20"><span class="hint">nm⁻¹</span>'
+        '<label class="inline" style="gap:6px"><input type="checkbox" id="sp-msplit-full"><span>also keep the merged curve (Reduction/extra/&lt;sample&gt;_0001_merged.dat)</span></label></div>'
+        '<span class="hint">All configurations are merged once over the whole q range (overlaps decided there), then that one curve is cut. '
+        'One value gives the usual &lt;sample&gt;_0001_SAXS.dat (below) and _WAXS.dat (above); several give &lt;sample&gt;_q0_0001_SAXS.dat, _q1_… '
+        '(below 7 nm⁻¹ in 1D/SAXS, above in 1D/WAXS). With the point-by-point merge used here the numbers equal those of '
+        '"split at q"; this choice fixes the order (merge, then cut), allows several cuts, and keeps the merged curve.</span>'
+        '<span class="new-tag">added December 2026</span></div></div>', "html.parser")
+    cell = sel.find_parent("div", class_="cell")
+    cell.find("div", class_="ir").insert_after(blk)
+
+
 def insert_inputs(soup) -> None:
     for after, html in INSERT:
         e = soup.find(id=after)
@@ -258,6 +281,7 @@ def build() -> str:
     lock_always(soup)
     add_rows(soup)
     insert_inputs(soup)
+    add_msplit(soup)
     # step 4, SAXSanalysis .xml: an Import button next to the path
     x = soup.find(id="c4-geometry-from-4")
     if x is not None:

@@ -300,6 +300,10 @@ a pass every N seconds).
 - **Output**: `1D/SAXS/Reduction/<sample>_0001_SAXS.dat` (q < 7 nm⁻¹), `1D/WAXS/Reduction/<sample>_0001_WAXS.dat`,
   `<sample>_Mo_0001_WAXS.dat`; each configuration in `Reduction/extra/`; reports in `1D/reports/`. In an
   overlap the finest configuration (longest distance) is used; a mismatch is flagged, never rescaled.
+- **Merge first, then split at q** (step 8, Output files): one merged curve over the whole q range, cut at
+  the q values you give (one value → `_SAXS.dat` below and `_WAXS.dat` above; several → `_q0_`, `_q1_` …),
+  optionally keeping the merged curve in `Reduction/extra/<sample>_0001_merged.dat`. Same numbers as
+  "split at q" with this point-by-point merge; the order is guaranteed and several cuts are possible.
 - **Background app**: choose **Fixed scale = 1.0** for these files (its default, auto, would rescale
   data that are already divided by I₀ and T).
 - **Calibration tools** (step 4): *Fit now* fits the distance to a standard's rings (AgBeh, LaB6, Si,
