@@ -7,6 +7,15 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint 700: defaults from the Ni-zeolite run
+
+- Merge after background is the default (each configuration minus its own Blank, then merged); the
+  usual Reduction files are still written, and without a Blank nothing is subtracted.
+- Compare with SAXSanalysis: pass within 5 % (was 2 %; 1-5 % is the normal binning difference).
+- Unchanged defaults the run had overridden: direct-beam disc 8 mm, seam check 3 sigma, scale none,
+  overlaps lowest error, Mo its own file, T relative to the Blank auto. The page shows these values
+  before the settings load.
+
 ### SAXSpoint 700: T relative to the Blank at short distance
 
 - In Extreme WAXS the sample moves next to the detector (the detector stays at the WAXS positions); the

@@ -40,7 +40,7 @@ class ExportOptions:
     compare: bool = False            # compare with a SAXSanalysis 1D export of the same measurement
     compare_pattern: str = "*_1D_*merge_1D.dat"
     compare_mode: str = "counts"     # counts (like for like with a SAXSanalysis export in counts) / norm
-    compare_limit: float = 0.02
+    compare_limit: float = 0.05      # shape: 1-5 % is normal binning difference on the reference data (WAXS within 0.2 % in scale)
 
 
 def export_name(base: str, meta: dict, opt: ExportOptions) -> str:

@@ -47,7 +47,9 @@ class MergeOptions:
     weighted_smooth_only: bool = True   # weighted: average only where the curve is smooth; crossover on peaks
     fill_holes: bool = True        # inside a configuration's gaps, use the next one (else leave the gap)
     scale: str = "none"            # none (report the overlap ratios) / match (scale each to the finer ones)
-    when: str = "before"           # before (merge here; the Background app subtracts the merged curve) / after
+    when: str = "after"            # after (default since December 2026: each configuration minus its own Blank,
+                                   # then merged; also the usual Reduction files) / before (the Background app
+                                   # subtracts the merged curve). Without a Blank nothing is subtracted.
     blank: str = "Blank"           # after: the Blank sample's name contains this
     weights: str = "F"             # for weighted: F (= I/sigma^2) / iv (1/sigma^2)
     overlap_limit: float = 0.10    # flag when the median overlap ratio is off by more
