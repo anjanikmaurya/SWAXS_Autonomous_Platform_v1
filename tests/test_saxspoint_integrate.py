@@ -155,3 +155,22 @@ def test_centre_shift_carries_to_every_tile(tmp_path):
     assert g[0].beam_rc == pytest.approx((30.0, 40.0), abs=0.6)
     assert g[1].beam_rc[0] == pytest.approx(30.0, abs=0.6)
     assert info["centre_from"].startswith("beam image")
+
+
+def test_a_sharp_ring_is_not_taken_for_a_holder_shadow():
+    """An isotropic image with a narrow bright ring above 2theta = 10 deg: the smoothing box spans
+    the ring, but nothing is a shadow, because the search runs on the image divided by its ring mean."""
+    from src.reduction.saxspoint.correct import shadow_masks  # noqa: PLC0415
+    n = 400
+    R, C = np.indices((n, n))
+    r = np.hypot(R - 200, C - 200) * 75e-6
+    tth = np.arctan2(r, 0.07)
+    t_deg = np.degrees(tth)
+    img = 50 + 400 * np.exp(-0.5 * ((t_deg - 14.0) / 0.15) ** 2)
+    img = np.random.default_rng(3).poisson(img).astype(float)
+    sh, info = shadow_masks([img], [tth], [np.zeros((n, n), bool)])
+    assert info["shadow_fraction"] < 0.001
+    img2 = img.copy(); img2[:120, :] *= 0.3                                 # a real shadow over the top
+    sh2, info2 = shadow_masks([img2], [tth], [np.zeros((n, n), bool)])
+    covered = (t_deg > 11) & (R < 110)
+    assert sh2[0][covered].mean() > 0.9 and sh2[0][(t_deg > 11) & (R > 140)].mean() < 0.01

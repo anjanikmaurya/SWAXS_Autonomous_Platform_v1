@@ -521,6 +521,7 @@ def test_holder_shadow_is_set_per_configuration(tmp_path):
     e = read_measurement(write_h5z(tmp_path / "S" / "S_000_ExtremeWAXS_CuSource" / FN))
     x = read_measurement(write_h5z(tmp_path / "loose" / FN))                 # no configuration folder
     o = MaskOptions()
-    assert (shadow_for(o, w), shadow_for(o, e), shadow_for(o, x)) == ("off", "auto", "auto")
+    assert (shadow_for(o, w), shadow_for(o, e), shadow_for(o, x)) == ("auto", "auto", "auto")
+    assert shadow_for(MaskOptions(shadow_by_config={"WAXS": "off"}), w) == "off"
     o = MaskOptions(shadow="off", shadow_by_config={"WAXS": "auto"})
     assert (shadow_for(o, w), shadow_for(o, e), shadow_for(o, x)) == ("auto", "off", "off")

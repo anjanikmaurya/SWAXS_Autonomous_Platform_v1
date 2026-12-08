@@ -70,9 +70,9 @@ ADDED = {
            '<div class="ir"><span class="hint">mask below</span>'
            '<input type="number" id="sp-shr" step="0.05" style="width:70px"><span class="hint">× the bright end of the ring; cut where ≥</span>'
            '<input type="number" id="sp-shc" step="0.05" style="width:70px"><span class="hint">of the ring is shadow</span></div>',
-           "Per configuration. Searched above 2θ = 10° (isotropic samples; off for oriented ones). On the reference Extreme WAXS "
-           "panoramas the holder hid up to 98 % of the upper tiles and the cut fell at 2θ = 44°; on the 478 mm WAXS panorama "
-           "\"find it\" emptied whole q bins (9.5-14.6 nm⁻¹) with no sign of a real shadow, so WAXS is off by default."),
+           "Per configuration. Searched above 2θ = 10° (isotropic samples; off for oriented ones), on the image divided by its "
+           "mean round each ring, so a sharp Bragg ring is not taken for a shadow. Reference zeolites: Extreme WAXS shadowed "
+           "(57-59 % of the pixels, cut at 2θ = 44-46°), WAXS not (0.01 %)."),
     "c6": ("Curve ends", '<div class="ir"><span class="hint">drop bins with fewer than</span><input type="number" id="sp-minfrac" step="0.01" style="width:70px">'
            '<span class="hint">× the median pixels per bin</span></div>', "A bin fed by a few corner pixels is not a measurement."),
     "c7": ("Tiles per panorama", '<div class="ir"><input type="number" id="sp-tiles" style="width:70px"><span class="hint">tiles (3 × 3 = 9)</span></div>', ""),

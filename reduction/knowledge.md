@@ -299,9 +299,10 @@ a pass every N seconds).
 - **Masks**: the beamstop moves with the detector (one shadow, disc + arm, on the same pixels in every
   tile); the direct beam is masked in a tile it falls next to; the sample-holder shadow at high angles
   is found automatically (isotropic samples; switch off for oriented ones) and the data are cut where it
-  covers most of the ring (2θ = 44° on the reference Extreme WAXS panoramas). It is set per configuration:
-  default off for SAXS and WAXS (on the 478 mm panorama the search emptied whole q bins without a real
-  shadow), on for Extreme WAXS.
+  covers most of the ring (2θ = 44° on the reference Extreme WAXS panoramas). It is set per configuration
+  (default off for SAXS, on for WAXS and Extreme WAXS). The search runs on the image divided by its mean
+  round each ring, so a sharp Bragg ring is not taken for a shadow (before December 2026 it was, which left
+  gaps in the 1D curves).
 - **Output**: `1D/SAXS/Reduction/<sample>_0001_SAXS.dat` (q < 7 nm⁻¹), `1D/WAXS/Reduction/<sample>_0001_WAXS.dat`,
   `<sample>_Mo_0001_WAXS.dat`; each configuration in `Reduction/extra/`; reports in `1D/reports/`.
 - **Overlaps** (step 8, default *lowest error wins*): at each q the configuration with the lowest error per

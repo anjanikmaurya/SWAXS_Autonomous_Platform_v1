@@ -9,9 +9,14 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ### SAXSpoint 700: holder shadow per configuration
 
-- Step 2 sets the holder-shadow search per configuration; default off for SAXS and WAXS, on for
-  Extreme WAXS. On the Ni zeolites the search emptied q bins 9.5-14.6 nm⁻¹ of the 478 mm WAXS panorama
-  without a real shadow, while Extreme WAXS keeps its 2θ = 44° cut (46° for Mo).
+- Step 2 sets the holder-shadow search per configuration (default off for SAXS, on for WAXS and
+  Extreme WAXS).
+- Fixed: the search compared smoothed pixels with the bright end of a 0.5° 2θ bin, and the 31-pixel
+  smoothing (about 2° of 2θ at 59 mm) spread sharp Bragg rings into their neighbours, so whole 2θ bins
+  beside a ring were taken for shadow. That emptied q 9.5-14.6 nm⁻¹ of the WAXS panorama and made the
+  Extreme WAXS gaps at 7.24-7.47 and 15.55-15.74 nm⁻¹. The image is now divided by its mean round each
+  ring (0.05° bins) before the search. Ni zeolites: WAXS shadow 17 % → 0.01 %, no gaps; Extreme WAXS
+  still 57-59 % shadowed, cut at 2θ = 44-46°.
 
 ### SAXSpoint 700: stitched 2D takes tile overlaps from one tile
 

@@ -33,11 +33,8 @@ class MaskOptions:
     files: dict = field(default_factory=dict)   # {"1598": "mask_1598.edf", ...} in the PONI directory
     user_mask: np.ndarray | None = None         # True = masked, same shape as the detector (set by the pipeline)
     shadow: str = "auto"                        # auto (isotropic samples) / off: configurations not listed below
-    # per configuration (December 2026): on the reference zeolites "auto" emptied whole q bins of the
-    # 478 mm WAXS panorama (only short arcs of each ring are on it) with no sign of a real shadow in the
-    # WAXS / Extreme WAXS ratio, while Extreme WAXS (59 mm) is shadowed above 2theta ~ 44 deg.
-    # SAXS never reaches the 10 deg where the search starts.
-    shadow_by_config: dict = field(default_factory=lambda: {"SAXS": "off", "WAXS": "off", "ExtremeWAXS": "auto"})
+    # per configuration (December 2026). SAXS never reaches the 10 deg where the search starts.
+    shadow_by_config: dict = field(default_factory=lambda: {"SAXS": "off", "WAXS": "auto", "ExtremeWAXS": "auto"})
     shadow_ratio: float = 0.8                   # masked where < this x the bright end of the ring
     shadow_smooth_px: int = 31
     shadow_cut_fraction: float = 0.75           # cut above the 2theta where this much of the ring is shadow
@@ -142,7 +139,7 @@ def shadow_for(opt: MaskOptions, m) -> str:
 
 def shadow_masks(images, two_thetas, masks, *, ratio: float = 0.8, bin_deg: float = 0.5,
                  smooth_px: int = 31, percentile: float = 90.0, n_frames: int = 1,
-                 min_2theta_deg: float = 10.0) -> tuple[list[np.ndarray], dict]:
+                 min_2theta_deg: float = 10.0, fine_deg: float = 0.05) -> tuple[list[np.ndarray], dict]:
     """Shadows of the sample holder or cell: regions darker than the bright part of their ring.
 
     At one 2theta every pixel of a flat detector normal to the beam has the same solid angle,
@@ -156,13 +153,36 @@ def shadow_masks(images, two_thetas, masks, *, ratio: float = 0.8, bin_deg: floa
     noise of weak high-q SAXS data would otherwise be masked). Not for oriented samples."""
     from scipy.ndimage import uniform_filter                      # noqa: PLC0415
     tth = [np.degrees(t) for t in two_thetas]
-    sm = []
-    for im, m in zip(images, masks):
-        ok = (~m & np.isfinite(im)).astype(float)
-        num = uniform_filter(np.where(ok > 0, im, 0.0), size=smooth_px, mode="constant")
+    # 1. divide out the radial profile first (mean round the ring in fine 2theta bins), so a sharp
+    #    ring (a Bragg peak) cannot make the pixels beside it look like a shadow once smoothed: the
+    #    smoothing box spans ~2 deg of 2theta at 59 mm. Shadows are what is left: azimuthal.
+    okall = [(~m & np.isfinite(im)) for im, m in zip(images, masks)]
+    t_ok = np.concatenate([t[o] for t, o in zip(tth, okall)])
+    v_ok = np.concatenate([im[o] for im, o in zip(images, okall)])
+    if t_ok.size == 0:
+        return [np.zeros_like(m) for m in masks], {"shadow_fraction": 0.0}
+    fine = np.arange(np.floor(t_ok.min()), np.ceil(t_ok.max()) + fine_deg, fine_deg)
+    fi = np.clip(np.digitize(t_ok, fine) - 1, 0, len(fine) - 2)
+    cnt = np.bincount(fi, minlength=len(fine) - 1)
+    prof = np.bincount(fi, weights=v_ok, minlength=len(fine) - 1) / np.maximum(cnt, 1)
+    prof = np.where(cnt > 0, prof, np.nan)
+    sm, sg = [], []
+    for im, m, t, o in zip(images, masks, tth, okall):
+        pr = prof[np.clip(np.digitize(t, fine) - 1, 0, len(fine) - 2)]
+        with np.errstate(invalid="ignore", divide="ignore"):
+            rat = np.where(o & (pr > 0), im / pr, np.nan)
+        ok = np.isfinite(rat).astype(float)
+        num = uniform_filter(np.where(ok > 0, rat, 0.0), size=smooth_px, mode="constant")
+        cts = uniform_filter(np.where(ok > 0, im, 0.0), size=smooth_px, mode="constant")
         den = uniform_filter(ok, size=smooth_px, mode="constant")
-        sm.append(np.where((den > 0.3) & (ok > 0), num / np.maximum(den, 1e-12), np.nan))
-    npx = [uniform_filter((~m).astype(float), size=smooth_px, mode="constant") * smooth_px ** 2 for m in masks]
+        good = (den > 0.3) & (ok > 0)
+        v = np.where(good, num / np.maximum(den, 1e-12), np.nan)
+        n = den * smooth_px ** 2
+        c = np.where(good, cts / np.maximum(den, 1e-12), np.nan)          # mean counts in the box
+        with np.errstate(invalid="ignore", divide="ignore"):
+            sg.append(np.where(good, np.sqrt(np.clip(c, 0, None) / np.maximum(n * max(n_frames, 1), 1)) / pr * 1.0, np.nan))
+        sm.append(v)
+    # 2. the bright end of the (now flat) ratio in coarse 2theta bins is the reference
     allt = np.concatenate([t[np.isfinite(v)] for t, v in zip(tth, sm)])
     allv = np.concatenate([v[np.isfinite(v)] for v in sm])
     if allt.size == 0:
@@ -175,11 +195,10 @@ def shadow_masks(images, two_thetas, masks, *, ratio: float = 0.8, bin_deg: floa
         if v.size >= 50:
             ref[b] = np.percentile(v, percentile)
     out, n_sh, n_ok = [], 0, 0
-    for v, t, m, n in zip(sm, tth, masks, npx):
+    for v, s_, t, m in zip(sm, sg, tth, masks):
         b = np.clip(np.digitize(t, edges) - 1, 0, len(edges) - 2)
         r = ref[b]
-        sig = np.sqrt(np.clip(v, 0, None) / np.maximum(n * max(n_frames, 1), 1))
-        sh = np.isfinite(v) & np.isfinite(r) & (r > 0) & (v + 3 * sig < ratio * r) & (t >= min_2theta_deg)
+        sh = np.isfinite(v) & np.isfinite(r) & (r > 0) & (v + 3 * s_ < ratio * r) & (t >= min_2theta_deg)
         out.append(sh)
         n_sh += int(sh.sum()); n_ok += int((~m).sum())
     return out, {"shadow_fraction": round(n_sh / max(n_ok, 1), 4), "shadow_ratio": ratio}
