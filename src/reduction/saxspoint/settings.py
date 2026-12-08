@@ -1,4 +1,4 @@
-"""SAXSpoint reduction settings: <project>/saxspoint.yml <-> PipelineSettings, and the watcher.
+"""SAXSpoint reduction settings: <project>/SAXSpoint700_config.yml <-> PipelineSettings, and the watcher.
 
 The file is plain YAML so it can be read, diffed and copied between projects, like the
 beamline's config.yml. Unknown keys are ignored; missing keys take the defaults.
@@ -18,7 +18,8 @@ from .integrate import IntegrationOptions
 from .merge import MergeOptions
 from .pipeline import PipelineSettings, SaxspointPipeline
 
-SETTINGS_FILE = "saxspoint.yml"
+SETTINGS_FILE = "SAXSpoint700_config.yml"
+LEGACY_SETTINGS_FILE = "saxspoint.yml"           # before December 2026: read when the new file is not there yet
 from .export import ExportOptions
 _NESTED = {"frames": FrameOptions, "masks": MaskOptions, "integration": IntegrationOptions, "merge": MergeOptions,
            "exports": ExportOptions}
@@ -97,12 +98,14 @@ def settings_to_dict(s: PipelineSettings, relative: bool = False) -> dict:
 
 def load_settings(project_root: str) -> PipelineSettings:
     p = Path(project_root) / SETTINGS_FILE
+    if not p.is_file() and (Path(project_root) / LEGACY_SETTINGS_FILE).is_file():
+        p = Path(project_root) / LEGACY_SETTINGS_FILE                # the next save writes SETTINGS_FILE
     d = yaml.safe_load(p.read_text()) if p.is_file() else {}
     return settings_from_dict(d or {}, project_root)
 
 
 def load_settings_file(path: str | Path, project_root: str) -> PipelineSettings:
-    """Settings from any YAML file: a saxspoint.yml, or a config.yml with a ``saxspoint:`` section."""
+    """Settings from any YAML file: a SAXSpoint700_config.yml (or older saxspoint.yml), or a config.yml with a ``saxspoint:`` section."""
     path = Path(path) if Path(path).is_absolute() else Path(project_root) / path
     d = yaml.safe_load(path.read_text()) or {}
     if isinstance(d.get("saxspoint"), dict):

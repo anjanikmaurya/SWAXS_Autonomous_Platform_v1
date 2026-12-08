@@ -278,7 +278,7 @@ a pass every N seconds).
 - **Folders** (they follow the hub project; change the project in the hub and the page reloads them):
   data = `<project>/2D` by default (no SAXS / WAXS subfolder: one SAXSpoint measurement holds both; the
   reactor copies SAXSdrive's `frames/<sample>/<config>/` tree there), or the SAXSdrive folder itself;
-  output `<project>/1D`; calibrations and masks `<project>/poni`; settings `<project>/saxspoint.yml`
+  output `<project>/1D`; calibrations and masks `<project>/poni`; settings `<project>/SAXSpoint700_config.yml` (an older `saxspoint.yml` is read once and saved under the new name)
   (folders inside the project are saved relative, so a moved project still works). A relative path typed
   in Save or load config means inside the project. A running SAXSpoint watch stops when the hub switches
   project (it never writes into the old one) and resumes for the new project if it was running there;

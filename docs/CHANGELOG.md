@@ -7,6 +7,12 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint 700 settings file renamed: SAXSpoint700_config.yml
+
+- The project's SAXSpoint settings are now `<project>/SAXSpoint700_config.yml` (was `saxspoint.yml`),
+  and the Save or load config box starts with that path. A project with only `saxspoint.yml` keeps its
+  settings: it is read, and the next save writes `SAXSpoint700_config.yml`.
+
 ### SAXSpoint 700: clearer Run results, Reprocess, Load feedback
 
 - Run now / Watch say what a pass found: measurements found, reduced, already reduced and unchanged,

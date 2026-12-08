@@ -54,7 +54,7 @@ def test_settings_calibration_scan_test_run(client):
     s["masks"]["beamstop"] = False
     s["masks"]["shadow"] = "off"
     assert c.post("/api/saxspoint/settings", json=s).get_json()["ok"]
-    assert (tmp / "proj" / "saxspoint.yml").is_file()
+    assert (tmp / "proj" / "SAXSpoint700_config.yml").is_file()
     sc = c.get("/api/saxspoint/scan").get_json()
     assert sc["missing_calibrations"] == [{"sdd_mm": 100, "source": "Cu"}]
     assert c.post("/api/saxspoint/calibration", json={"sdd_mm": 100, "source": "Cu"}).status_code == 400
@@ -150,7 +150,7 @@ def test_folders_inside_the_project_are_saved_relative_and_follow_a_moved_projec
     s.poni_directory = str(a / "calib")
     s.output_directory = "/somewhere/else/1D"                  # outside: stays absolute
     save_settings(s)
-    raw = yaml.safe_load((a / "saxspoint.yml").read_text())
+    raw = yaml.safe_load((a / "SAXSpoint700_config.yml").read_text())
     assert raw["data_directory"] == "2D/run1" and raw["poni_directory"] == "calib"
     assert raw["output_directory"] == "/somewhere/else/1D"
     b = tmp_path / "projB"
@@ -195,3 +195,14 @@ def test_run_now_can_reprocess(client):
     again = c.post("/api/saxspoint/run", json={}).get_json()["summary"]
     assert again["reduced"] == [] and again["unchanged"] == 1
     assert len(c.post("/api/saxspoint/run", json={"reprocess": True}).get_json()["summary"]["reduced"]) == 1
+
+
+def test_an_older_saxspoint_yml_is_read_then_saved_under_the_new_name(tmp_path):
+    import yaml
+    from src.reduction.saxspoint.settings import load_settings, save_settings
+    (tmp_path / "saxspoint.yml").write_text(yaml.safe_dump({"data_directory": "2D/run7", "tiles_expected": 4}))
+    s = load_settings(str(tmp_path))
+    assert s.tiles_expected == 4 and Path(s.data_directory) == tmp_path / "2D" / "run7"
+    save_settings(s)
+    assert (tmp_path / "SAXSpoint700_config.yml").is_file()
+    assert load_settings(str(tmp_path)).tiles_expected == 4

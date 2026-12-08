@@ -226,7 +226,8 @@ Apps read and write data from a user-selected project folder:
 │   │       └── QualityReports/         # Quality Gate: CSV reports + accepted lists
 │   ├── WAXS/                       # same tree
 ├── config.yml                      # reduction configuration (BL 1-5)
-├── saxspoint.yml                   # SAXSpoint 700 reduction settings (folders inside the project saved relative)
+├── SAXSpoint700_config.yml         # SAXSpoint 700 reduction settings (folders inside the project saved relative;
+│                                   #   an older saxspoint.yml is read once, then saved under this name)
 ├── poni/saxspoint_calibration.json # SAXSpoint calibrations per (distance, source); poni/mask_<sdd>mm.edf drawn masks
 ├── reactor_limits.json             # persisted pump limits / calibration
 ├── fit_knowledge.json              # legacy (before Oct 25 2026): AI fitter notes; copy into a base in Knowledge

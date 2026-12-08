@@ -3,7 +3,7 @@
    Layout as in the mockup: the left column chooses the instrument, the tabs on top are
    Setup | Run & monitor. Run & monitor is the same tab for both instruments; its buttons
    call /api/saxspoint/* when the SAXSpoint is chosen. Every setting is saved to
-   <project>/saxspoint.yml as soon as it changes. */
+   <project>/SAXSpoint700_config.yml as soon as it changes. */
 var SP = { inst: 'bl15', tab: 'setup', settings: null, ms: [], saveT: null, loading: false };
 function $sp(id) { return document.getElementById(id); }
 
@@ -75,7 +75,7 @@ function openTest() { const t = $sp('testCard'); t.style.display = ''; t.scrollI
   bar.querySelectorAll('.ctab').forEach(b => { b.onclick = ev => { ev.stopPropagation(); bar.querySelectorAll('.ctab').forEach(x => x.classList.toggle('on', x === b));
     const gd = b.dataset.v === 'guide'; g.style.display = gd ? '' : 'none'; fg.style.display = gd ? 'none' : ''; c.classList.remove('closed'); }; }); }); })();
 
-// ── settings: every control <-> saxspoint.yml ─────────────────────────────────
+// ── settings: every control <-> SAXSpoint700_config.yml ─────────────────────────────────
 const pct = {get: v => v == null ? '' : +(v * 100).toFixed(3), set: v => parseFloat(v) / 100};
 const mm = {get: v => v == null ? '' : +(v * 1000).toFixed(3), set: v => parseFloat(v) / 1000};
 const minutes = {get: v => v == null ? '' : Math.round(v / 60), set: v => parseFloat(v) * 60};
@@ -442,7 +442,7 @@ async function spConfig(action) {
   if (!d.ok) { st.innerHTML = '<span class="st-rev">⚠ ' + d.error + '</span>'; return; }
   if (action === 'load') {
     spFill(d.settings); spCal(); spScan(); spStandards();
-    st.innerHTML = `<span class="st-done">✓</span> loaded <b>${path}</b> at ${new Date().toTimeString().slice(0, 8)}: it is now this project's settings (saxspoint.yml); data folder ${d.settings.data_directory}`;
+    st.innerHTML = `<span class="st-done">✓</span> loaded <b>${path}</b> at ${new Date().toTimeString().slice(0, 8)}: it is now this project's settings (SAXSpoint700_config.yml); data folder ${d.settings.data_directory}`;
   } else st.innerHTML = `<span class="st-done">✓</span> saved to <b>${d.path}</b> at ${new Date().toTimeString().slice(0, 8)}`;
 }
 
@@ -499,7 +499,7 @@ async function spProjectPoll() {
     if (!r || r === SP.project) return;
     const first = SP.project === null; SP.project = r;
     const cfg = $sp('save-or--config-file-path-0');
-    if (cfg && (!cfg.value || cfg.dataset.auto === '1')) { cfg.value = r + '/saxspoint.yml'; cfg.dataset.auto = '1'; }
+    if (cfg && (!cfg.value || cfg.dataset.auto === '1')) { cfg.value = r + '/SAXSpoint700_config.yml'; cfg.dataset.auto = '1'; }
     if (first) return;
     SP.settings = null; SP.ms = []; SP.stds = [];
     const d = await (await fetch('/api/instrument')).json();
