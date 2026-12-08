@@ -81,3 +81,48 @@ def test_only_one_watcher_at_a_time(client):
     assert not c.post("/api/saxspoint/run").get_json()["ok"]
     c.post("/api/saxspoint/monitor/stop")
     assert not c.get("/api/saxspoint/monitor/status").get_json()["monitoring"]
+
+
+def test_the_panel_is_generated_from_the_mockup_and_up_to_date():
+    """reduction/templates/_saxspoint_panel.html must be what tools/build_saxspoint_panel.py
+    makes from mockup v23: edit the mockup builder or the tool, then rerun it."""
+    import importlib.util
+    root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location("bsp", root / "tools" / "build_saxspoint_panel.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert (root / "reduction" / "templates" / "_saxspoint_panel.html").read_text(encoding="utf-8") == mod.build()
+
+
+def test_every_wired_control_exists_and_every_live_control_is_wired():
+    import re
+    from bs4 import BeautifulSoup
+    root = Path(__file__).resolve().parents[1] / "reduction" / "templates"
+    js = (root / "_saxspoint_js.html").read_text(encoding="utf-8")
+    soup = BeautifulSoup((root / "_saxspoint_panel.html").read_text(encoding="utf-8"), "html.parser")
+    ids = {e["id"] for e in soup.find_all(id=True)}
+    block = js[js.index("const SP_FIELDS = ["):js.index("];", js.index("const SP_FIELDS = ["))]
+    fields = re.findall(r"\['([A-Za-z0-9_\-]+)', '[A-Za-z_.0-9]+'", block)
+    assert fields and not [f for f in fields if f not in ids]
+    used = set(re.findall(r"'([A-Za-z0-9_\-]+)'", js))
+    single_choice = {"g_qt", "n_sag", "i_st", "p_1d", "o_late", "o_when"}     # only the built option is enabled
+    live = [e["id"] for e in soup.select("#tab-sp-setup input, #tab-sp-setup select")
+            if e.get("id") and not e.has_attr("disabled") and e["id"] not in single_choice]
+    assert [i for i in live if i not in used] == []
+
+
+def test_not_built_options_are_tagged_and_locked():
+    from bs4 import BeautifulSoup
+    root = Path(__file__).resolve().parents[1] / "reduction" / "templates"
+    soup = BeautifulSoup((root / "_saxspoint_panel.html").read_text(encoding="utf-8"), "html.parser")
+    for i in ("a_des", "e_pdh", "p_gap", "i_qmap", "g_qc", "s1prot"):
+        assert soup.find(id=i).has_attr("disabled"), i
+    assert "(not built yet)" in soup.find(id="g_src").find("option", attrs={"value": "fit"}).get_text()
+    assert len(soup.select(".nb-tag")) >= 20
+
+
+def test_repo_route_serves_manuals_and_docs_only(client):
+    c, _, _ = client
+    assert c.get("/repo/docs/ERROR_PROPAGATION.md").status_code == 200
+    assert c.get("/repo/src/manifest.py").status_code == 404
+    assert c.get("/repo/docs/../src/manifest.py").status_code == 404

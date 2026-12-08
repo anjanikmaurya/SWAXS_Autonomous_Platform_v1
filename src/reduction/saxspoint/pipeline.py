@@ -36,6 +36,19 @@ from .merge import MergeOptions, Part, merge_sample
 from .naming import (DEFAULT_EXCLUDE, DEFAULT_INCLUDE, DEFAULT_STANDARDS, FileInfo, detector_of,
                      is_excluded, is_standard, parse_path)
 from .reader import ReadError, read_measurement
+from .rebin import rebin_log
+
+
+def load_mask_file(path: Path) -> np.ndarray:
+    """A mask from .npy (True / non-zero = masked) or an image format fabio reads (.edf, ...)."""
+    if not path.is_file():
+        raise ReadError(f"mask file not found: {path}")
+    if path.suffix.lower() == ".npy":
+        a = np.load(path)
+    else:
+        import fabio                                                  # noqa: PLC0415
+        a = fabio.open(str(path)).data
+    return np.asarray(a) != 0
 
 STATE_FILE = "saxspoint_reduction.json"          # in <project>/.swaxs_state/
 SOURCE_CODE = {"Cu": 1, "Mo": 2}
@@ -58,6 +71,27 @@ class PipelineSettings:
     integration: IntegrationOptions = field(default_factory=IntegrationOptions)
     merge: MergeOptions = field(default_factory=MergeOptions)
     operator: str = ""
+    # step 1
+    sample_name: str = "folder"                  # folder / file (protocol: not built yet)
+    # step 4: where the distance comes from
+    geometry_source: str = "table"               # table (calibration per distance) / offset (file + offset) / stored
+    geometry_offset_m: float = 0.0118
+    interpolate: bool = False                    # between calibrated distances of the same source
+    no_calibration: str = "refuse"               # refuse / offset (file geometry + geometry_offset_m)
+    # step 5
+    normalise_to: str = "relative"               # relative / volume / mass: volume and mass are carried to the
+    thickness_mm: float | None = None            #   manifest and applied after the Blank is subtracted
+    thickness_by_name: dict = field(default_factory=dict)
+    composition: str = ""
+    composition_by_name: dict = field(default_factory=dict)
+    t_check: bool = True
+    t_images_tol: float = 0.01                   # file T vs the two beam images
+    i0_drift_tol: float = 0.05                   # I0 vs the last file of the same source
+    t_between_tol: float = 0.02                  # T of SAXS vs WAXS of one sample
+    t_fail: str = "review"                       # review (flag) / stop (do not write)
+    missing: str = "flag"                        # flag (refuse the file) / manual (use the values below)
+    manual_i0: float | None = None
+    manual_T: float | None = None
 
     @property
     def out_root(self) -> Path:
@@ -188,7 +222,7 @@ class SaxspointPipeline:
                 summary["waiting"].append(f"{m.sample} {m.config} {m.source}: {why}")
                 continue
             try:
-                c = cal.get(m.sdd_mm, m.source)
+                c = self._calibration(cal, m)
             except CalibrationError as e:
                 summary["refused"].append(f"{m.sample} {m.config} {m.source}: {e}")
                 self.log(f"⛔ {m.sample} {m.config} {m.source}: {e}", "error")
@@ -199,6 +233,12 @@ class SaxspointPipeline:
                 summary["refused"].append(f"{m.sample}: {e}")
                 self.log(f"⛔ {e}", "error")
                 continue
+            if self.s.missing == "manual":
+                for t in tiles:
+                    if not (np.isfinite(t.i0) and t.i0 > 0) and self.s.manual_i0:
+                        t.i0 = float(self.s.manual_i0); t.i_exit = t.i0 * float(self.s.manual_T or 1.0)
+                    if not (np.isfinite(t.transmittance) and t.transmittance > 0) and self.s.manual_T:
+                        t.transmittance = float(self.s.manual_T)
             if not all(np.isfinite(t.i0) and t.i0 > 0 and np.isfinite(t.transmittance) and t.transmittance > 0
                        for t in tiles):
                 summary["refused"].append(f"{m.sample} {m.config}: no I0 or T in the file")
@@ -212,12 +252,17 @@ class SaxspointPipeline:
                          "was not applied by the detector", "error")
                 continue
             t0 = time.time()
-            curve = reduce_measurement(tiles, c, frames=self.s.frames, masks=self.s.masks, opts=self.s.integration)
+            masks = self._masks_for(m)
+            curve = reduce_measurement(tiles, c, frames=self.s.frames, masks=masks, opts=self.s.integration)
             if curve.q.size < 10:
                 summary["refused"].append(f"{m.sample} {m.config}: no valid points after masking")
                 self.log(f"⛔ {m.sample} {m.config} {m.source}: no valid points after masking", "error")
                 continue
             flags = self._checks(m, tiles, curve)
+            if self.s.t_check and self.s.t_fail == "stop" and any(f.startswith("T") or f.startswith("I0") for f in flags):
+                summary["refused"].append(f"{m.sample} {m.config} {m.source}: {'; '.join(flags)}")
+                self.log(f"⛔ {m.sample} {m.config} {m.source}: not written (transmission check: {'; '.join(flags)})", "error")
+                continue
             if why:
                 flags.append(why)
             curve.meta["flags"] = flags
@@ -226,6 +271,7 @@ class SaxspointPipeline:
             part_path = self.s.out_root / det / "Reduction" / "extra" / \
                 f"{m.sample}_{m.config}_{m.source}_{idx:04d}_{det}.dat"
             write_dat(part_path, curve, self._header(m, curve), self._footer(tiles[0], curve))
+            self._write_extra(part_path, curve)
             sk = json.dumps([m.sample, idx])
             self.state["parts"].setdefault(sk, {})[f"{m.config}_{m.source}"] = {
                 "path": str(part_path), "config": m.config, "source": m.source, "meta": _jsonable(curve.meta)}
@@ -247,19 +293,72 @@ class SaxspointPipeline:
         digits = "".join(ch for ch in m.repeat.split()[0] if ch.isdigit())
         return int(digits) if digits else 2
 
+    def _calibration(self, cal: CalibrationTable, m: Measurement_):
+        from .geometry import Calibration                              # noqa: PLC0415
+        src = self.s.geometry_source
+        if src == "stored":
+            return Calibration(m.sdd_mm, m.source, offset_m=0.0, origin="stored distance (uncorrected, tests only)")
+        if src == "offset":
+            return Calibration(m.sdd_mm, m.source, offset_m=self.s.geometry_offset_m,
+                               origin=f"file geometry + {self.s.geometry_offset_m * 1e3:.2f} mm")
+        try:
+            return cal.get(m.sdd_mm, m.source)
+        except CalibrationError:
+            if self.s.interpolate:
+                c = cal.interpolate(m.sdd_mm, m.source)
+                if c is not None:
+                    return c
+            if self.s.no_calibration == "offset":
+                return Calibration(m.sdd_mm, m.source, offset_m=self.s.geometry_offset_m,
+                                   origin=f"no calibration: file geometry + {self.s.geometry_offset_m * 1e3:.2f} mm")
+            raise
+
+    def _masks_for(self, m: Measurement_):
+        """The mask options, with this distance's mask file loaded when masks come from files."""
+        import copy                                                    # noqa: PLC0415
+        mo = copy.copy(self.s.masks)
+        if mo.source == "file":
+            name = mo.files.get(str(m.sdd_mm)) or mo.files.get(m.sdd_mm)
+            if name:
+                p = Path(name) if Path(name).is_absolute() else self.s.poni_dir / name
+                mo.user_mask = load_mask_file(p)
+        return mo
+
     def _checks(self, m: Measurement_, tiles, curve: Curve) -> list[str]:
         f = []
-        T = tiles[0].transmittance
-        tol = max(3 * np.sqrt(max(tiles[0].transmittance_var, 0.0)), 0.002)
+        t0 = tiles[0]
+        T = t0.transmittance
+        tol = max(3 * np.sqrt(max(t0.transmittance_var, 0.0)), 0.002)
         if not (0 < T <= 1.0 + tol):
             f.append(f"T = {T:.4f} above 1 (beyond its uncertainty)" if T > 1 else f"T = {T:.4f}")
-        if tiles[0].direct_beam is not None and tiles[0].transmitted_beam is not None:
-            a = np.nansum(tiles[0].direct_beam); b = np.nansum(tiles[0].transmitted_beam)
-            if a > 0 and abs(b / a - T) / max(T, 1e-9) > 0.01 * 3:
+        if not self.s.t_check:
+            return f + ([f"{len(tiles)} of {self.s.tiles_expected} tiles"] if len(tiles) < self.s.tiles_expected
+                        and m.is_panorama else [])
+        if t0.direct_beam is not None and t0.transmitted_beam is not None:
+            a = np.nansum(t0.direct_beam); b = np.nansum(t0.transmitted_beam)
+            if a > 0 and abs(b / a - T) / max(T, 1e-9) > self.s.t_images_tol:
                 f.append(f"T from the beam images {b / a:.4f} vs file {T:.4f}")
+        last = self.state.setdefault("last_i0", {}).get(m.source)
+        if last and abs(t0.i0 / last - 1) > self.s.i0_drift_tol:
+            f.append(f"I0 changed {100 * (t0.i0 / last - 1):+.1f} % from the last {m.source} file")
+        self.state["last_i0"][m.source] = float(t0.i0)
         if len(tiles) < self.s.tiles_expected and m.is_panorama:
             f.append(f"{len(tiles)} of {self.s.tiles_expected} tiles")
         return f
+
+    def _write_extra(self, part_path: Path, curve: Curve) -> None:
+        """Extra integration types next to the configuration's curve, in extra/."""
+        for name, val in (curve.extra or {}).items():
+            if isinstance(val[0], str) and val[0] == "cake":
+                _, q, chi, I = val
+                out = part_path.with_name(part_path.stem + f"_{name}.txt")
+                with open(out, "w") as fh:
+                    fh.write("# cake I(q, chi): first row q (nm^-1), first column chi (deg)\n")
+                    np.savetxt(fh, np.vstack([np.r_[np.nan, q], np.c_[chi, I]]), fmt="%.6e")
+            else:
+                x, I, sg = val
+                write_dat(part_path.with_name(part_path.stem + f"_{name}.dat"), Curve(x, I, sg),
+                          [f"extra integration: {name}"], {})
 
     def _header(self, m: Measurement_, curve: Curve) -> list[str]:
         g = curve.meta.get("geometry", {})
@@ -303,6 +402,15 @@ class SaxspointPipeline:
                 name, det = f"{sample}_Mo_{idx:04d}_WAXS.dat", "WAXS"
             elif tag == "SWAXS":
                 name, det = f"{sample}_{idx:04d}_SAXS.dat", "SAXS"
+            elif tag.startswith("q") and "_" in tag:                   # q ranges: q0_SAXS, q1_WAXS ...
+                rng, det = tag.split("_", 1)
+                name = f"{sample}_{rng}_{idx:04d}_{det}.dat"
+            elif tag.endswith("mm"):                                  # per distance: 1598mm
+                det = "SAXS" if int(tag[:-2]) >= 1000 else "WAXS"
+                name = f"{sample}_{tag}_{idx:04d}_{det}.dat"
+            elif tag in ("Cu", "Mo"):                                 # per source
+                det = "SAXS" if tag == "Cu" else "WAXS"
+                name = f"{sample}_{tag}_{idx:04d}_{det}.dat"
             else:
                 det = detector_of(tag.split("_")[0], 0)
                 name = f"{sample}_{tag.replace('_', '')}_{idx:04d}_{det}.dat"
@@ -320,7 +428,14 @@ class SaxspointPipeline:
                     "Seconds": meta.get("count_time_s", np.nan), "sdd": meta.get("sdd_stored_mm", np.nan),
                     "wavelength_nm": meta.get("wavelength_nm", np.nan),
                     "source": SOURCE_CODE.get(meta.get("source", ""), 0)}
+            tb = self._t_between(parts)
+            if tb:
+                info.setdefault("flags", []).append(tb)
             write_dat(path, curve, hdr, foot)
+            if self.s.integration.fit_copy and curve.q.size > 20:
+                lq, lI, ls = rebin_log(curve.q, curve.I, curve.sigma, points=self.s.integration.fit_copy_points)
+                write_dat(path.parent / "extra" / f"{path.stem}_log.dat", Curve(lq, lI, ls),
+                          [f"log-binned copy of {path.name} for fitting ({len(lq)} points, weighted averaging)"], foot)
             self._manifest(path, det, sample, idx, info, parts)
             written.append(str(path))
             self.log(f"→ {path.relative_to(self.s.out_root.parent) if self.s.out_root.parent in path.parents else path}"
@@ -328,6 +443,31 @@ class SaxspointPipeline:
                      "warn" if info.get("flags") else "ok")
         self._report(sample, idx, parts)
         return written
+
+    def _t_between(self, parts: list[Part]) -> str:
+        if not self.s.t_check:
+            return ""
+        T = {p.config: p.meta.get("transmittance") for p in parts if p.source == "Cu"}
+        a, b = T.get("SAXS"), T.get("WAXS")
+        if a and b and abs(a / b - 1) > self.s.t_between_tol:
+            return f"T SAXS {a:.4f} vs WAXS {b:.4f}"
+        return ""
+
+    def _sample_units(self, sample: str) -> dict:
+        """Thickness / composition for absolute units, carried to the manifest; applied after
+        the Blank is subtracted (SAXSanalysis 7.3.4), not here."""
+        if self.s.normalise_to == "relative":
+            return {}
+        d = self.s.thickness_mm
+        for pat, v in (self.s.thickness_by_name or {}).items():
+            if pat and pat in sample:
+                d = v
+        comp = self.s.composition
+        for pat, v in (self.s.composition_by_name or {}).items():
+            if pat and pat in sample:
+                comp = v
+        return {"normalise_to": self.s.normalise_to, "thickness_mm": d, "composition": comp,
+                "applied": False, "note": "to be applied after background subtraction"}
 
     def _manifest(self, path: Path, det: str, sample: str, idx: int, info: dict, parts: list[Part]) -> None:
         try:
@@ -337,6 +477,7 @@ class SaxspointPipeline:
                                            "integration": _jsonable(asdict(self.s.integration))})
             meta = {"instrument": "saxspoint700", "merged": info.get("parts", []),
                     "overlaps": info.get("overlaps", []), "flags": info.get("flags", []),
+                    "absolute_units": self._sample_units(sample),
                     "configurations": {f"{p.config}_{p.source}": {
                         "transmittance": p.meta.get("transmittance"), "geometry": p.meta.get("geometry"),
                         "mask": p.meta.get("mask"), "corrections": p.meta.get("corrections"),

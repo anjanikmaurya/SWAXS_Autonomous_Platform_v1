@@ -1447,6 +1447,19 @@ def _sp_err(e: Exception, code: int = 400):
     return jsonify({"ok": False, "error": str(e)}), code
 
 
+@app.route("/repo/<path:rel>")
+def repo_file(rel: str):
+    """Read-only: the vendor manuals and docs the Guide links to (manuals/, docs/ only)."""
+    from flask import abort, send_from_directory                     # noqa: PLC0415
+    top = rel.split("/", 1)[0]
+    if top not in ("manuals", "docs") or ".." in Path(rel).parts:
+        abort(404)
+    full = (_ROOT / rel).resolve()
+    if not str(full).startswith(str((_ROOT / top).resolve())) or not full.is_file():
+        abort(404)
+    return send_from_directory(str(full.parent), full.name)
+
+
 @app.route("/api/instrument", methods=["GET", "POST"])
 def api_instrument():
     """Which instrument the page shows: 'bl15' (SSRL BL 1-5) or 'saxspoint'."""
@@ -1490,6 +1503,16 @@ def sp_calibration():
                 t.entries.pop((sdd, src), None)
             elif b.get("xml"):
                 t.add(_sp_geo.calibration_from_saxsanalysis_xml(b["xml"], sdd, src))
+            elif b.get("poni"):
+                from src.reduction.saxspoint.pipeline import SaxspointPipeline   # noqa: PLC0415
+                from src.reduction.saxspoint.reader import read_measurement     # noqa: PLC0415
+                ms, _ = SaxspointPipeline(s).measurements()
+                ref = next((x for x in ms if abs(x.sdd_mm - sdd) <= 3 and x.source == src), None)
+                if ref is None:
+                    raise ValueError(f"a .poni needs one measurement at {sdd} mm {src} to know the file's centre")
+                f = next((x for x in ref.files if x.tile in ("11", "")), ref.files[0])
+                pp = Path(b["poni"]) if Path(b["poni"]).is_absolute() else s.poni_dir / b["poni"]
+                t.add(_sp_geo.calibration_from_poni(pp, read_measurement(f.path, images=False), sdd, src))
             else:
                 if b.get("distance_m") in (None, "") and b.get("offset_m") in (None, ""):
                     raise ValueError("give a distance or an offset")
@@ -1534,28 +1557,65 @@ def sp_scan():
         return _sp_err(e)
 
 
+def _sp_measurement(s, key):
+    from src.reduction.saxspoint.pipeline import SaxspointPipeline       # noqa: PLC0415
+    ms, _ = SaxspointPipeline(s).measurements()
+    m = next((x for x in ms if list(x.key) == key), None) if key else None
+    if m is None and ms:
+        t = _sp_geo.CalibrationTable.load(s.poni_dir / _sp_geo.CAL_FILE)
+        m = next((x for x in ms if not t.missing([(x.sdd_mm, x.source)])), ms[0])
+    if m is None:
+        raise ValueError("no measurement found in the data directory")
+    return m
+
+
 @app.route("/api/saxspoint/test", methods=["POST"])
 def sp_test():
-    """Reduce one measurement without writing anything; returns the curve (thinned) and
-    what was done. Body: {key: [...]} from /scan, or nothing for the first one."""
+    """Reduce one measurement without writing anything (the Test card): curve, curve with the
+    stored distance, image with mask and beam centre, beam images, T checks, values read."""
     try:
-        from src.reduction.saxspoint.pipeline import SaxspointPipeline   # noqa: PLC0415
-        from src.reduction.saxspoint.reader import read_measurement     # noqa: PLC0415
-        from src.reduction.saxspoint.integrate import reduce_measurement  # noqa: PLC0415
+        from src.reduction.saxspoint.preview import run_test            # noqa: PLC0415
+        from src.reduction.saxspoint.pipeline import SaxspointPipeline, _jsonable   # noqa: PLC0415
         s = load_settings(_sp_project())
-        ms, _ = SaxspointPipeline(s).measurements()
-        key = (request.get_json(silent=True) or {}).get("key")
-        m = next((x for x in ms if list(x.key) == key), None) if key else (ms[0] if ms else None)
-        if m is None:
-            raise ValueError("no measurement found")
-        cal = _sp_geo.CalibrationTable.load(s.poni_dir / _sp_geo.CAL_FILE).get(m.sdd_mm, m.source)
-        tiles = [read_measurement(f.path) for f in m.files]
-        c = reduce_measurement(tiles, cal, frames=s.frames, masks=s.masks, opts=s.integration)
-        step = max(1, len(c.q) // 600)
-        from src.reduction.saxspoint.pipeline import _jsonable                # noqa: PLC0415
+        m = _sp_measurement(s, (request.get_json(silent=True) or {}).get("key"))
+        cal = SaxspointPipeline(s)._calibration(_sp_geo.CalibrationTable.load(s.poni_dir / _sp_geo.CAL_FILE), m)
+        r = run_test(s, m, cal)
         return jsonify({"ok": True, "sample": m.sample, "config": m.config, "source": m.source,
-                        "q": c.q[::step].tolist(), "I": c.I[::step].tolist(), "sigma": c.sigma[::step].tolist(),
-                        "meta": _jsonable(c.meta), "transmittance": tiles[0].transmittance})
+                        "sdd_mm": m.sdd_mm, "key": list(m.key), **_jsonable(r)})
+    except Exception as e:                                   # noqa: BLE001
+        return _sp_err(e)
+
+
+@app.route("/api/saxspoint/fileinfo", methods=["POST"])
+def sp_fileinfo():
+    """Step 1, 'What is read from a file': every value the reduction takes from one file."""
+    try:
+        from src.reduction.saxspoint.preview import file_values         # noqa: PLC0415
+        from src.reduction.saxspoint.reader import read_measurement     # noqa: PLC0415
+        s = load_settings(_sp_project())
+        m = _sp_measurement(s, (request.get_json(silent=True) or {}).get("key"))
+        f = next((x for x in m.files if x.tile in ("11", "")), m.files[0])
+        return jsonify({"ok": True, "file": f.path.name, "rows": file_values(read_measurement(f.path))})
+    except Exception as e:                                   # noqa: BLE001
+        return _sp_err(e)
+
+
+@app.route("/api/saxspoint/config", methods=["POST"])
+def sp_config_file():
+    """Save or load the SAXSpoint settings as YAML at a path: {action: save|load, path}."""
+    try:
+        from src.reduction.saxspoint.settings import load_settings_file   # noqa: PLC0415
+        root = _sp_project()
+        b = request.get_json(force=True) or {}
+        path = str(b.get("path", "")).strip()
+        if not path:
+            raise ValueError("give a file path")
+        if b.get("action") == "load":
+            s = load_settings_file(path, root)
+            save_settings(s)                                 # becomes the project's settings
+            return jsonify({"ok": True, "settings": settings_to_dict(s)})
+        s = settings_from_dict(b.get("settings") or settings_to_dict(load_settings(root)), root)
+        return jsonify({"ok": True, "path": str(save_settings(s, path))})
     except Exception as e:                                   # noqa: BLE001
         return _sp_err(e)
 

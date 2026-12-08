@@ -25,9 +25,13 @@ class MaskOptions:
     beamstop_radius_mm: float | None = None    # None: half the stop in the file + margin
     margin_mm: float = 0.3
     arm: str = "auto"                           # auto / up / down / left / right / none
+    threshold_on: bool = True
     threshold: tuple[float, float] = (0.0, 1e100)   # keep min <= I <= max (zero counts are data)
+    direct_beam: str = "mask"                   # mask / drop (leave the tile out) / keep (diagnostics only)
     direct_beam_radius_mm: float = 2.0          # disc round the direct beam in a tile beside the stop
-    user_mask: np.ndarray | None = None         # True = masked, same shape as the detector
+    source: str = "auto"                        # auto / file (mask files per distance, added to the automatic one)
+    files: dict = field(default_factory=dict)   # {"1598": "mask_1598.edf", ...} in the PONI directory
+    user_mask: np.ndarray | None = None         # True = masked, same shape as the detector (set by the pipeline)
     shadow: str = "auto"                        # auto (isotropic samples) / off
     shadow_ratio: float = 0.8                   # masked where < this x the bright end of the ring
     shadow_smooth_px: int = 31
@@ -89,13 +93,19 @@ def build_masks(tiles, geoms, opt: MaskOptions) -> tuple[list[np.ndarray], dict]
         if opt.user_mask is not None:
             mk |= opt.user_mask.astype(bool)
         mean = np.nanmean(m.frames, axis=0)
-        lo, hi = opt.threshold
-        mk |= ~((mean >= lo) & (mean <= hi))          # also catches nan
+        if opt.threshold_on:
+            lo, hi = opt.threshold
+            mk |= ~((mean >= lo) & (mean <= hi))
+        mk |= ~np.isfinite(mean)
         if i != ref_i and _off(gt.beam_rc, m.shape) <= db_px:
-            mk |= np.hypot(R - gt.beam_rc[0], C - gt.beam_rc[1]) <= db_px
+            if opt.direct_beam == "drop":
+                mk[:] = True                          # the tile is left out
+            elif opt.direct_beam == "mask":
+                mk |= np.hypot(R - gt.beam_rc[0], C - gt.beam_rc[1]) <= db_px
             beside.append(i)
         masks.append(mk)
-    info = {"beamstop_radius_mm": round(r_mm, 3), "arm": arm, "direct_beam_masked_tiles": beside}
+    info = {"beamstop_radius_mm": round(r_mm, 3), "arm": arm, "direct_beam_masked_tiles": beside,
+            "direct_beam": opt.direct_beam, "user_mask": opt.user_mask is not None}
     if opt.shadow == "auto":
         imgs = [np.nanmean(m.frames, axis=0) for m in tiles]
         sh, sinfo = shadow_masks(imgs, [g.two_theta() for g in geoms], masks, n_frames=tiles[0].frames.shape[0],
@@ -185,6 +195,7 @@ def _off(rc, shape) -> float:
 class FrameOptions:
     mode: str = "average"            # average / median / frames
     frames: list[int] | None = None  # 0-based indices for mode 'frames'
+    frames_text: str = ""            # the same as typed, 1-based: "1-5, 8"
     reject_outliers: bool = True
     mad_limit: float = 5.0
     error: str = "max"               # max / poisson / spread
@@ -204,7 +215,10 @@ class Combined:
 def combine_frames(m: Measurement, opt: FrameOptions = FrameOptions()) -> Combined:
     f = m.frames
     n = f.shape[0]
-    idx = list(range(n)) if opt.mode != "frames" or not opt.frames else [i for i in opt.frames if 0 <= i < n]
+    sel_frames = opt.frames or parse_frames(opt.frames_text)
+    idx = list(range(n)) if opt.mode != "frames" or not sel_frames else [i for i in sel_frames if 0 <= i < n]
+    if not idx:
+        idx = list(range(n))
     rejected = []
     if opt.reject_outliers and len(idx) >= 3:
         tot = np.array([np.nansum(f[i]) for i in idx])
@@ -228,6 +242,21 @@ def combine_frames(m: Measurement, opt: FrameOptions = FrameOptions()) -> Combin
         var = var * (np.pi / 2)                                             # median of k is noisier
     ct = float(np.nanmean(m.count_time[idx])) if m.count_time.size >= n else float(np.nanmean(m.count_time))
     return Combined(img, var, ct, idx, rejected, error_from)
+
+
+def parse_frames(text: str) -> list[int]:
+    """'1-5, 8' (1-based, as typed) -> [0, 1, 2, 3, 4, 7]."""
+    out = []
+    for part in (text or "").replace(";", ",").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if "-" in part:
+            a, b = part.split("-", 1)
+            out += list(range(int(a) - 1, int(b)))
+        else:
+            out.append(int(part) - 1)
+    return sorted(set(i for i in out if i >= 0))
 
 
 # ── angle-dependent corrections ───────────────────────────────────────────────

@@ -267,8 +267,13 @@ unrelated to the scalar `i0_offset`/`bstop_offset` diode corrections.
 
 ## SAXSpoint 700 (Anton Paar, SAXSdrive .h5z files)
 
-Choose **SAXSpoint 700** in the sidebar (Instrument). Setup then shows the SAXSpoint steps; Run & monitor
-is the same tab (Run now = one pass over the folder; Watch for new files = a pass every N seconds).
+Choose **SAXSpoint 700** in the left column (Instrument); the tabs on top are Setup | Run & monitor.
+Setup has the processing-order strip, **Ready to watch** (what is still missing), **Test on one file**
+(reduces one measurement, writes nothing: image with mask and beam centre, beam images, T checks, the
+curve with the stored and the calibrated distance), and eight step cards, each with a **Guide** tab.
+Settings are saved as soon as they change. Options marked "not built yet" are shown but cannot be used.
+Run & monitor is the same tab as for BL 1-5 (Run now = one pass over the folder; Watch for new files =
+a pass every N seconds).
 
 - **Data**: the SAXSdrive experiment folder (or the project's 2D/SAXS when the reactor copies files).
   Sample names come from the measurement folders, e.g. `frames/FAU_C1/FAU_C1_000_SAXS_CuSource/` gives

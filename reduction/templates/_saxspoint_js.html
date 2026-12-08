@@ -1,160 +1,289 @@
 <script>
-// ── SAXSpoint 700 (see _saxspoint.html). The instrument choice switches the Setup tab and
-//    routes the Run & monitor buttons; the live log is the same stream for both.
-var SP = { inst: 'bl15', settings: null };
+/* SAXSpoint 700 Setup (panel generated from mockup v23: tools/build_saxspoint_panel.py).
+   Layout as in the mockup: the left column chooses the instrument, the tabs on top are
+   Setup | Run & monitor. Run & monitor is the same tab for both instruments; its buttons
+   call /api/saxspoint/* when the SAXSpoint is chosen. Every setting is saved to
+   <project>/saxspoint.yml as soon as it changes. */
+var SP = { inst: 'bl15', tab: 'setup', settings: null, ms: [], saveT: null, loading: false };
+function $sp(id) { return document.getElementById(id); }
 
-function spEl(id) { return document.getElementById(id); }
-
-async function spSetInstrument(inst, save) {
-  SP.inst = inst;
-  document.querySelectorAll('.inst-btn').forEach(b => b.classList.toggle('active', b.dataset.inst === inst));
-  const note = spEl('inst-note'); if (note) note.textContent = inst === 'saxspoint' ? 'SAXSpoint 700' : 'SSRL BL 1-5';
-  ['mon-reprocess', 'btn-retry'].forEach(id => { const e = spEl(id); if (!e) return;
-    const box = id === 'mon-reprocess' ? e.closest('label') : e; if (box) box.style.display = inst === 'saxspoint' ? 'none' : ''; });
-  if (save) { try { await fetch('/api/instrument', {method: 'POST', headers: {'Content-Type': 'application/json'},
-                                                   body: JSON.stringify({instrument: inst})}); } catch (e) {} }
-  const active = document.querySelector('.nav-btn.active');
-  switchTab(active ? active.dataset.tab : 'setup');
-  if (inst === 'saxspoint' && !SP.settings) { spLoad(); }
+// ── instrument and tabs ──────────────────────────────────────────────────────
+function spShow() {
+  const id = (SP.inst === 'bl15' || SP.tab === 'run') ? ('tab-' + SP.tab) : 'tab-sp-setup';
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === id));
+  document.querySelectorAll('.toptab').forEach(b => b.classList.toggle('active', b.dataset.tab === SP.tab));
+  document.querySelectorAll('.inst-btn').forEach(b => b.classList.toggle('active', b.dataset.inst === SP.inst));
+  const n = $sp('instNote');
+  if (n) n.textContent = (SP.inst === 'saxspoint' ? 'SAXSpoint 700' : 'SSRL BL 1-5') + (SP.tab === 'run' ? ' · the same Run & monitor for both' : '');
+  ['mon-reprocess', 'btn-retry'].forEach(i => { const e = $sp(i); if (!e) return;
+    const box = i === 'mon-reprocess' ? e.closest('label') : e; if (box) box.style.display = SP.inst === 'saxspoint' ? 'none' : ''; });
 }
-
-// Wrap the page's tab switch: Setup shows the SAXSpoint panel when that instrument is chosen.
-(function () {
+async function spSetInstrument(inst, save) {
+  SP.inst = inst; spShow();
+  if (save) { try { await fetch('/api/instrument', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({instrument: inst})}); } catch (e) {} }
+  if (inst === 'saxspoint' && !SP.settings) await spLoad();
+}
+(function () {   // the page's own switchTab (used by its buttons and code) follows the top tabs
   const orig = window.switchTab;
-  window.switchTab = function (name) {
-    orig(name);
-    const sp = spEl('tab-sp-setup'), bl = spEl('tab-setup');
-    if (name === 'setup' && SP.inst === 'saxspoint') { bl.classList.remove('active'); sp.classList.add('active'); }
-    else if (sp) { sp.classList.remove('active'); }
-  };
+  window.switchTab = function (name) { SP.tab = name; try { orig(name); } catch (e) {} spShow(); if (name === 'run' && !S.sse) connectSSE(); };
 })();
 
-const SP_FIELDS = [   // [element id, path in settings, kind]
-  ['sp-data', 'data_directory', 's'], ['sp-out', 'output_directory', 's'], ['sp-poni', 'poni_directory', 's'],
-  ['sp-include', 'include', 'list'], ['sp-exclude', 'exclude', 'list'], ['sp-standards', 'standards', 'list'],
-  ['sp-settle', 'file_settle_s', 'n'], ['sp-tiles', 'tiles_expected', 'i'], ['sp-wait', 'wait_tiles_s', 'min'],
-  ['sp-bs', 'masks.beamstop', 'b'], ['sp-bsr', 'masks.beamstop_radius_mm', 'nn'], ['sp-arm', 'masks.arm', 's'],
-  ['sp-thr-lo', 'masks.threshold.0', 'n'], ['sp-thr-hi', 'masks.threshold.1', 'n'],
-  ['sp-db', 'masks.direct_beam_radius_mm', 'n'], ['sp-shadow', 'masks.shadow', 's'],
-  ['sp-shr', 'masks.shadow_ratio', 'n'], ['sp-shc', 'masks.shadow_cut_fraction', 'n'],
-  ['sp-fmode', 'frames.mode', 's'], ['sp-out-rej', 'frames.reject_outliers', 'b'], ['sp-mad', 'frames.mad_limit', 'n'],
-  ['sp-err', 'frames.error', 's'], ['sp-centre', 'integration.centre', 's'], ['sp-norm', 'integration.mode', 's'],
-  ['sp-eff', 'integration.detector_efficiency', 'b'], ['sp-sa', 'integration.self_absorption', 'b'],
-  ['sp-pol', 'integration.polarization_factor', 'nn'], ['sp-k', 'integration.k_pixels_per_point', 'n'],
-  ['sp-npt', 'integration.npt', 'nn'], ['sp-minfrac', 'integration.min_pixel_fraction', 'n'],
-  ['sp-mmode', 'merge.mode', 's'], ['sp-qsplit', 'merge.q_split', 'n'], ['sp-mo', 'merge.mo', 's'],
-  ['sp-ov', 'merge.overlap', 's'], ['sp-w', 'merge.weights', 's'], ['sp-ovl', 'merge.overlap_limit', 'n'],
-];
+// ── the mockup's behaviour: order strip, pills, show/hide, summaries, Guide tabs ─
+(function () {
+  const steps = [['Read', '2D'], ['Mask', '2D'], ['Frames, error bars', '2D'], ['Geometry, q', '2D'], ['Normalise, T', '2D'],
+                 ['Integrate', '2D→1D'], ['Panorama, gapless', '2D→1D'], ['Merge, output', '1D']], c = $sp('spChain');
+  if (!c) return;
+  steps.forEach((s, i) => { const e = document.createElement('span'); e.className = 'chip';
+    e.innerHTML = '<span class="n">' + (i + 1) + '</span>' + s[0] + ' · <b>' + s[1] + '</b>';
+    e.onclick = () => { const k = $sp('c' + (i + 1)); k.classList.remove('closed'); k.scrollIntoView({behavior: 'smooth', block: 'start'}); };
+    c.appendChild(e); });
+  const b = document.createElement('span'); b.className = 'chip';
+  b.innerHTML = '<span class="n" style="background:var(--muted)">→</span>Background app · <b>1D</b>'; c.appendChild(b);
+})();
+document.querySelectorAll('#tab-sp-setup .sp-pills').forEach(g => g.querySelectorAll('.norm-pill').forEach(b => {
+  b.onclick = () => { g.querySelectorAll('.norm-pill').forEach(x => x.classList.toggle('active', x === b)); spChanged(); }; }));
+function evalShow() {
+  document.querySelectorAll('#tab-sp-setup .opt[data-show]').forEach(e => { const p = e.dataset.show.split(':'); let vals, v;
+    if (p[0] === 'pill') { vals = p[2].split('|'); const a = document.querySelector('.sp-pills[data-name="' + p[1] + '"] .norm-pill.active'); v = a ? a.dataset.v : ''; }
+    else { vals = p[1].split('|'); const c = $sp(p[0]); if (!c) return; v = (c.type === 'checkbox') ? (c.checked ? 'on' : 'off') : c.value; }
+    e.style.display = vals.indexOf(v) >= 0 ? '' : 'none'; });
+  const on = ['i_cake', 'i_qmap', 'p_2d'].some(i => { const e = $sp(i); return e && e.checked; });
+  document.querySelectorAll('#tab-sp-setup .r2d').forEach(e => e.style.display = on ? '' : 'none');
+}
+function spVal(id) { const e = $sp(id); if (!e) return ''; if (e.type === 'checkbox') return e.checked; return e.options ? (e.options[e.selectedIndex] || {}).text || '' : e.value; }
+const SUMS = {
+  c1: () => 'data: ' + ($sp('c1-data-directory-2d-0').value.split('/').filter(Boolean).slice(-2).join('/') || '(not set)') + ' · names: ' + spVal('s1name').toLowerCase().replace('from the ', '') +' · file complete after ' + $sp('c1-file-complete-0').value + ' s',
+  c2: () => 'mask: ' + spVal('m_src').split(' (')[0].toLowerCase() + ' · beamstop ' + (spVal('m_bs') ? 'on' : 'off') + ' · threshold ' + (spVal('m_thr') ? 'on' : 'off') + ' · shadow ' + $sp('sp-shadow').value,
+  c3: () => spVal('f_mode') + ' · outliers ' + (spVal('f_out') ? 'rejected' : 'kept') + ' · error: ' + spVal('f_err').toLowerCase(),
+  c4: () => spVal('g_src') + ' · beam centre: ' + spVal('g_bc').toLowerCase(),
+  c5: () => { const a = document.querySelector('.sp-pills[data-name="spnorm"] .active'); return (a ? a.textContent : '') + ' · T check ' + (spVal('n_tc') ? 'on' : 'off') + ' · self-absorption ' + (spVal('n_sa2') ? 'on' : 'off'); },
+  c6: () => ['i_rad', 'i_sec', 'i_az', 'i_cake'].filter(i => spVal(i)).map(i => $sp(i).parentNode.querySelector('b').textContent).join(', ') + ' · ' + spVal('i_auto').split(':')[0].toLowerCase(),
+  c7: () => 'panorama combined · wait ' + $sp('c7-panorama-0').value + ' min after the last tile',
+  c8: () => spVal('o_mode') + ' · Mo: ' + spVal('o_mo').split(' (')[0].toLowerCase() + ' · overlaps: ' + spVal('sp-ov').split(' (')[0],
+};
+function spSum() { Object.keys(SUMS).forEach(id => { const c = $sp(id); if (!c) return; let s = c.querySelector('.csum');
+  if (!s) { s = document.createElement('div'); s.className = 'csum'; c.querySelector('.card-hd').after(s); }
+  try { s.textContent = SUMS[id](); } catch (e) { s.textContent = ''; } }); }
+function spOpen(c, on) { c.classList.toggle('closed', !on); }
+function spAll(on) { Object.keys(SUMS).forEach(id => { const c = $sp(id); if (c) spOpen(c, on); }); }
+Object.keys(SUMS).forEach(id => { const c = $sp(id); if (!c) return; const hd = c.querySelector('.card-hd'); hd.style.cursor = 'pointer';
+  hd.onclick = () => spOpen(c, c.classList.contains('closed')); if (id !== 'c1') spOpen(c, false); });
+function openTest() { const t = $sp('testCard'); t.style.display = ''; t.scrollIntoView({behavior: 'smooth', block: 'start'}); spTest(); }
+(function () { const G = window.__GUIDE || {}; Object.keys(G).forEach(id => { const c = $sp(id); if (!c) return;
+  const hd = c.querySelector('.card-hd'), fg = c.querySelector(':scope > .fg'), bar = document.createElement('div'), g = document.createElement('div');
+  bar.className = 'ctabs'; bar.innerHTML = '<button type="button" class="ctab on" data-v="set">Settings</button><button type="button" class="ctab" data-v="guide">Guide</button>';
+  g.className = 'cguide'; g.innerHTML = G[id]; g.style.display = 'none'; hd.after(bar); fg.after(g);
+  bar.querySelectorAll('.ctab').forEach(b => { b.onclick = ev => { ev.stopPropagation(); bar.querySelectorAll('.ctab').forEach(x => x.classList.toggle('on', x === b));
+    const gd = b.dataset.v === 'guide'; g.style.display = gd ? '' : 'none'; fg.style.display = gd ? 'none' : ''; c.classList.remove('closed'); }; }); }); })();
 
+// ── settings: every control <-> saxspoint.yml ─────────────────────────────────
+const pct = {get: v => v == null ? '' : +(v * 100).toFixed(3), set: v => parseFloat(v) / 100};
+const mm = {get: v => v == null ? '' : +(v * 1000).toFixed(3), set: v => parseFloat(v) / 1000};
+const minutes = {get: v => v == null ? '' : Math.round(v / 60), set: v => parseFloat(v) * 60};
+const list = {get: v => (v || []).join(', '), set: v => v.split(',').map(x => x.trim()).filter(Boolean)};
+const nlist = {get: v => (v || []).join(', '), set: v => v.split(',').map(x => parseFloat(x)).filter(x => !isNaN(x))};
+const map = m => ({get: v => Object.keys(m).find(k => m[k] === v) || Object.keys(m)[0], set: v => m[v]});
+const SP_FIELDS = [   // [control id, settings path, kind or {get,set}]
+  ['c1-data-directory-2d-0', 'data_directory'], ['c1-output-directory-1d-0', 'output_directory'], ['c1-poni-directory-0', 'poni_directory'],
+  ['c1-files-0', 'include', list], ['c1-files-1', 'exclude', list], ['c1-calibration-standards-0', 'standards', list],
+  ['s1name', 'sample_name', map({folder: 'folder', file: 'file'})], ['c1-file-complete-0', 'file_settle_s', 'n'],
+  ['m_src', 'masks.source', map({auto: 'auto', file: 'file'})],
+  ['c2-mask-0', 'masks.files.1598'], ['c2-mask-1', 'masks.files.478'], ['c2-mask-2', 'masks.files.59'],
+  ['m_bs', 'masks.beamstop', 'b'], ['c2-beamstop-0', 'masks.beamstop_radius_mm', 'nn'],
+  ['m_bsshape', 'masks.arm', {get: v => v === 'none' ? 'circle' : 'pie', set: v => v === 'circle' ? 'none' : 'auto'}],
+  ['m_thr', 'masks.threshold_on', 'b'], ['c2-threshold-0', 'masks.threshold.0', 'n'], ['c2-threshold-1', 'masks.threshold.1', 'n'],
+  ['m_db', 'masks.direct_beam'], ['c2-direct-beam-in-a-panoram-0', 'masks.direct_beam_radius_mm', 'n'],
+  ['sp-shadow', 'masks.shadow'], ['sp-shr', 'masks.shadow_ratio', 'n'], ['sp-shc', 'masks.shadow_cut_fraction', 'n'],
+  ['f_mode', 'frames.mode', map({mean: 'average', median: 'median', sel: 'frames'})], ['c3-combine-frames-1', 'frames.frames_text'],
+  ['f_out', 'frames.reject_outliers', 'b'], ['c3-reject-outlier-frames-0', 'frames.mad_limit', 'n'], ['f_err', 'frames.error'],
+  ['g_src', 'geometry_source', {get: v => ({table: 'poni', offset: 'off', stored: 'raw'})[v] || 'poni', set: v => ({poni: 'table', xml: 'table', off: 'offset', raw: 'stored'})[v] || 'table'}],
+  ['g_int', 'interpolate', 'b'], ['g_nocal', 'no_calibration', map({refuse: 'refuse', off: 'offset'})], ['c4-geometry-from-7', 'geometry_offset_m', mm],
+  ['g_bc', 'integration.centre', map({mom: 'beam_image', file: 'file', man: 'manual'})], ['c4-beam-centre-0', 'integration.centre_box_mm', 'n'],
+  ['c4-beam-centre-1', 'integration.manual_centre_rc.1', 'n'], ['c4-beam-centre-2', 'integration.manual_centre_rc.0', 'n'],
+  ['n_t', 'integration.divide_time', 'b'], ['n_i0', 'integration.divide_i0', 'b'], ['n_T', 'integration.divide_transmission', 'b'], ['n_sa', 'integration.solid_angle', 'b'],
+  ['c5-normalise-by-0', 'thickness_mm', 'nn'], ['c5-normalise-by-7', 'composition'],
+  ['n_tc', 't_check', 'b'], ['c5-transmission-check-1', 't_images_tol', pct], ['c5-transmission-check-2', 'i0_drift_tol', pct],
+  ['c5-transmission-check-3', 't_between_tol', pct], ['n_tcf', 't_fail'],
+  ['n_de', 'integration.detector_efficiency', 'b'], ['n_sa2', 'integration.self_absorption', 'b'], ['c5-self-absorption-0', 'integration.self_absorption_min_deg', 'n'],
+  ['n_miss', 'missing'], ['c5-missing-or-t-0', 'manual_i0', 'nn'], ['c5-missing-or-t-1', 'manual_T', 'nn'],
+  ['i_sec', 'integration.sectors', 'b'], ['c6-integration-types-0', 'integration.sector_centres_deg', nlist], ['c6-integration-types-1', 'integration.sector_half_width_deg', 'n'],
+  ['i_az', 'integration.azimuthal', 'b'], ['c6-integration-types-2', 'integration.azimuthal_q.0', 'n'], ['c6-integration-types-3', 'integration.azimuthal_q.1', 'n'],
+  ['c6-integration-types-4', 'integration.azimuthal_bins', 'i'], ['i_cake', 'integration.cake', 'b'],
+  ['c6-integration-types-5', 'integration.cake_bins.0', 'i'], ['c6-integration-types-6', 'integration.cake_bins.1', 'i'],
+  ['i_auto', 'integration.npt_mode', map({auto: 'auto', width: 'width', n: 'n'})], ['c6-number-of-points-0', 'integration.k_pixels_per_point', 'n'],
+  ['c6-number-of-points-1', 'integration.bin_width', 'n'], ['i_wu', 'integration.bin_width_unit'], ['c6-number-of-points-2', 'integration.npt', 'nn'],
+  ['i_split', 'integration.method', {get: v => Array.isArray(v) ? v[0] : (v || 'full'), set: v => [v, 'histogram', 'cython']}],
+  ['i_unit', 'integration.unit', map({qnm: 'q_nm^-1', qa: 'q_A^-1', tth: '2th_deg', r: 'r_mm'})],
+  ['i_rb1', 'integration.rebin', map({no: 'no', bin: 'bin', logr: 'log'})], ['c6-rebin-the-1d-0', 'integration.rebin_n', 'i'], ['c6-rebin-the-1d-1', 'integration.rebin_per_decade', 'i'],
+  ['i_fitcopy', 'integration.fit_copy', 'b'], ['c6-copy-for-fitting-0', 'integration.fit_copy_points', 'i'],
+  ['sp-minfrac', 'integration.min_pixel_fraction', 'n'], ['sp-tiles', 'tiles_expected', 'i'], ['c7-panorama-0', 'wait_tiles_s', minutes],
+  ['o_mode', 'merge.mode'], ['c8-output-files-0', 'merge.q_split', 'n'], ['c8-output-files-1', 'merge.q_bounds', nlist],
+  ['o_mo', 'merge.mo'], ['o_w', 'merge.weights'], ['c8-merge-weights-0', 'merge.overlap_limit', pct], ['sp-ov', 'merge.overlap'],
+];
 function spGet(o, path) { return path.split('.').reduce((a, k) => (a == null ? a : a[k]), o); }
 function spPut(o, path, v) { const ks = path.split('.'); let a = o;
   ks.slice(0, -1).forEach((k, i) => { if (a[k] == null) a[k] = /^\d+$/.test(ks[i + 1]) ? [] : {}; a = a[k]; }); a[ks[ks.length - 1]] = v; }
-
 function spFill(s) {
-  SP.settings = s;
-  SP_FIELDS.forEach(([id, path, kind]) => { const e = spEl(id); if (!e) return; const v = spGet(s, path);
-    if (kind === 'b') e.checked = !!v;
-    else if (kind === 'list') e.value = (v || []).join(', ');
-    else if (kind === 'min') e.value = v == null ? '' : Math.round(v / 60);
-    else e.value = v == null ? '' : v; });
+  SP.loading = true; SP.settings = s;
+  SP_FIELDS.forEach(([id, path, kind]) => { const e = $sp(id); if (!e) return; let v = spGet(s, path);
+    if (kind && typeof kind === 'object') v = kind.get(v);
+    if (kind === 'b') e.checked = !!v; else e.value = v == null ? '' : v; });
+  // things that are not one control each
+  const norm = s.integration.mode === 'counts' ? 'none' : ({volume: 'vol', mass: 'mass'})[s.normalise_to] || 'rel';
+  document.querySelectorAll('.sp-pills[data-name="spnorm"] .norm-pill').forEach(b => b.classList.toggle('active', b.dataset.v === norm));
+  const pol = s.integration.polarization_factor; $sp('n_pol').value = pol == null ? 'off' : (pol === 0 ? 'unpol' : 'p'); $sp('c5-polarisation-0').value = pol == null ? 0 : pol;
+  $sp('i_qr').checked = !!s.integration.q_range; ['c6-q-range-0', 'c6-q-range-1'].forEach((id, i) => $sp(id).value = s.integration.q_range ? s.integration.q_range[i] : '');
+  $sp('i_chr').checked = !!s.integration.azimuth_range; ['c6-azimuthal-range-0', 'c6-azimuthal-range-1'].forEach((id, i) => $sp(id).value = s.integration.azimuth_range ? s.integration.azimuth_range[i] : '');
+  spPairs(['c5-normalise-by-1', 'c5-normalise-by-2', 'c5-normalise-by-3', 'c5-normalise-by-4', 'c5-normalise-by-5', 'c5-normalise-by-6'], s.thickness_by_name || {});
+  spPairs(['c5-normalise-by-8', 'c5-normalise-by-9', 'c5-normalise-by-10', 'c5-normalise-by-11'], s.composition_by_name || {});
+  $sp('n_dsrc').value = Object.keys(s.thickness_by_name || {}).length ? 'pat' : 'all';
+  $sp('n_msrc').value = Object.keys(s.composition_by_name || {}).length ? 'pat' : 'all';
+  SP.loading = false; evalShow(); spSum();
 }
-
+function spPairs(ids, obj) { const ks = Object.keys(obj); for (let i = 0; i < ids.length; i += 2) {
+  $sp(ids[i]).value = ks[i / 2] || ''; $sp(ids[i + 1]).value = ks[i / 2] != null ? obj[ks[i / 2]] : ''; } }
+function spPairsGet(ids, num) { const o = {}; for (let i = 0; i < ids.length; i += 2) { const k = $sp(ids[i]).value.trim(), v = $sp(ids[i + 1]).value.trim();
+  if (k && v) o[k] = num ? parseFloat(v) : v; } return o; }
 function spCollect() {
   const s = JSON.parse(JSON.stringify(SP.settings || {}));
-  SP_FIELDS.forEach(([id, path, kind]) => { const e = spEl(id); if (!e) return; let v;
+  SP_FIELDS.forEach(([id, path, kind]) => { const e = $sp(id); if (!e || e.disabled) return; let v;
     if (kind === 'b') v = e.checked;
-    else if (kind === 'list') v = e.value.split(',').map(x => x.trim()).filter(Boolean);
-    else if (kind === 'n') v = parseFloat(e.value);
-    else if (kind === 'i') v = parseInt(e.value, 10);
+    else if (kind === 'n') { v = parseFloat(e.value); if (isNaN(v)) return; }
+    else if (kind === 'i') { v = parseInt(e.value, 10); if (isNaN(v)) return; }
     else if (kind === 'nn') v = e.value.trim() === '' ? null : parseFloat(e.value);
-    else if (kind === 'min') v = parseFloat(e.value) * 60;
+    else if (kind && typeof kind === 'object') { if (e.value === '' && kind !== list && kind !== nlist) return; v = kind.set(e.type === 'checkbox' ? e.checked : e.value); }
     else v = e.value.trim();
     spPut(s, path, v); });
+  if (s.integration.centre !== 'manual') s.integration.manual_centre_rc = null;
+  const a = document.querySelector('.sp-pills[data-name="spnorm"] .norm-pill.active'), nv = a ? a.dataset.v : 'rel';
+  s.integration.mode = nv === 'none' ? 'counts' : 'relative'; s.normalise_to = ({vol: 'volume', mass: 'mass'})[nv] || 'relative';
+  const pol = $sp('n_pol').value; s.integration.polarization_factor = pol === 'off' ? null : (pol === 'unpol' ? 0 : parseFloat($sp('c5-polarisation-0').value) || 0);
+  s.integration.q_range = $sp('i_qr').checked ? [parseFloat($sp('c6-q-range-0').value), parseFloat($sp('c6-q-range-1').value)] : null;
+  s.integration.azimuth_range = $sp('i_chr').checked ? [parseFloat($sp('c6-azimuthal-range-0').value), parseFloat($sp('c6-azimuthal-range-1').value)] : null;
+  s.thickness_by_name = $sp('n_dsrc').value === 'pat' ? spPairsGet(['c5-normalise-by-1', 'c5-normalise-by-2', 'c5-normalise-by-3', 'c5-normalise-by-4', 'c5-normalise-by-5', 'c5-normalise-by-6'], true) : {};
+  s.composition_by_name = $sp('n_msrc').value === 'pat' ? spPairsGet(['c5-normalise-by-8', 'c5-normalise-by-9', 'c5-normalise-by-10', 'c5-normalise-by-11'], false) : {};
+  if (s.masks && s.masks.files) Object.keys(s.masks.files).forEach(k => { if (!s.masks.files[k]) delete s.masks.files[k]; });
   return s;
 }
+function spChanged() { evalShow(); spSum(); if (SP.loading || !SP.settings) return; clearTimeout(SP.saveT); SP.saveT = setTimeout(spSave, 600); }
+document.addEventListener('change', ev => { if (ev.target.closest && ev.target.closest('#tab-sp-setup')) spChanged(); });
 
 async function spLoad() {
   const d = await (await fetch('/api/saxspoint/settings')).json();
-  if (!d.ok) { spEl('sp-ready').textContent = '⚠ ' + d.error; return; }
-  spFill(d.settings); spCal();
+  if (!d.ok) { $sp('sp-ready').textContent = '⚠ ' + d.error; return; }
+  spFill(d.settings); spCal(); spScan();
 }
-
 async function spSave() {
-  const r = await fetch('/api/saxspoint/settings', {method: 'POST', headers: {'Content-Type': 'application/json'},
-                                                   body: JSON.stringify(spCollect())});
-  const d = await r.json();
-  spEl('sp-ready').textContent = d.ok ? ('Saved to ' + d.path) : ('⚠ ' + d.error);
-  if (d.ok) { spFill(d.settings); spScan(); }
+  const d = await (await fetch('/api/saxspoint/settings', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(spCollect())})).json();
+  if (!d.ok) { $sp('sp-ready').textContent = '⚠ not saved: ' + d.error; return; }
+  SP.settings = d.settings; spScan();
 }
 
+// ── Ready to watch, measurements ─────────────────────────────────────────────
+async function spScan() {
+  const box = $sp('sp-ready');
+  const d = await (await fetch('/api/saxspoint/scan')).json();
+  if (!d.ok) { box.innerHTML = '<table class="sp-tbl"><tr><td class="st-rev">✗</td><td>Data directory</td><td class="muted">' + d.error + ' → step 1</td></tr></table>'; return; }
+  SP.ms = d.measurements; const miss = d.missing_calibrations;
+  const done = SP.ms.filter(m => m.done).length, ready = SP.ms.filter(m => m.ready && !m.done).length;
+  const s = SP.settings || {}, ab = s.normalise_to && s.normalise_to !== 'relative';
+  box.innerHTML = '<table class="sp-tbl">' +
+    `<tr><td class="${SP.ms.length ? 'st-done' : 'st-rev'}">${SP.ms.length ? '✓' : '✗'}</td><td>Data directory</td><td class="muted">${SP.ms.length} measurement(s) of ${d.samples.length} sample(s); skipped: ${Object.entries(d.skipped).map(([k, v]) => v + ' ' + k.replace('_', ' ')).join(', ')}</td></tr>` +
+    `<tr><td class="st-done">✓</td><td>Mask</td><td class="muted">${spVal('m_src').split(' (')[0].toLowerCase()}, beamstop ${spVal('m_bs') ? 'on' : 'off'}, holder shadow ${$sp('sp-shadow').value}</td></tr>` +
+    `<tr><td class="${miss.length ? 'st-rev' : 'st-done'}">${miss.length ? '✗' : '✓'}</td><td>Calibration per distance and source</td><td class="muted">${miss.length ? '<b>missing: ' + miss.map(x => x.sdd_mm + ' mm ' + x.source).join(', ') + '</b> → step 4' : 'all present'}</td></tr>` +
+    `<tr><td class="st-done">✓</td><td>Normalisation</td><td class="muted">${ab ? s.normalise_to + ' units: carried to the manifest, applied after background' : 'relative (I₀ · T · t · ΔΩ): no thickness needed'}</td></tr>` +
+    `<tr><td class="st-done">✓</td><td>Output</td><td class="muted">${spVal('o_mode')} → 1D/SAXS and 1D/WAXS; ${done} done, ${ready} ready, ${SP.ms.length - done - ready} waiting</td></tr>` +
+    `<tr><td class="st-run">!</td><td>Background app</td><td class="muted">set Fixed scale = 1.0 there before the run</td></tr></table>`;
+  ['lfSel', 'rfSel'].forEach(id => { const sel = $sp(id); if (!sel) return; const cur = sel.value; sel.innerHTML = '';
+    SP.ms.forEach((m, i) => { const o = document.createElement('option'); o.value = i;
+      o.textContent = `${m.sample} · ${m.config || '?'} ${m.source} · ${m.sdd_mm} mm · ${m.tiles} tile(s)${m.repeat ? ' · ' + m.repeat : ''}`; sel.appendChild(o); });
+    if (cur && +cur < SP.ms.length) sel.value = cur;
+    else { const k = SP.ms.findIndex(m => !miss.some(x => x.sdd_mm === m.sdd_mm && x.source === m.source)); if (k >= 0) sel.value = k; } });
+}
+
+// ── step 1: What is read from a file ─────────────────────────────────────────
+async function spFileInfo() {
+  const m = SP.ms[+$sp('rfSel').value]; if (!m) return;
+  const d = await (await fetch('/api/saxspoint/fileinfo', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key: m.key})})).json();
+  $sp('rfMeta').innerHTML = d.ok ? '<tr><th>Value</th><th>Path in the file</th><th>In this file</th></tr>' + d.rows.map(r => `<tr><td>${r[0]}</td><td class="mono">${r[1]}</td><td>${r[2]}</td></tr>`).join('')
+                                 : `<tr><td class="st-rev">${d.error}</td></tr>`;
+}
+document.addEventListener('toggle', ev => { if (ev.target.id === 'rfBox' || (ev.target.querySelector && ev.target.querySelector('#rfSel'))) spFileInfo(); }, true);
+
+// ── Test on one file ─────────────────────────────────────────────────────────
+async function spTest() {
+  const t = $sp('testCard'); t.style.display = '';
+  const m = SP.ms[+$sp('lfSel').value];
+  $sp('lfChk').innerHTML = '<tr><td>Reducing… nothing is written</td></tr>';
+  const d = await (await fetch('/api/saxspoint/test', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key: m ? m.key : null})})).json();
+  if (!d.ok) { $sp('lfChk').innerHTML = `<tr><td class="st-rev">${d.error}</td></tr>`; return; }
+  const im = d.images || {}; $sp('lfImg').src = im.image || ''; $sp('lfD').src = im.beam_direct || ''; $sp('lfT').src = im.beam_trans || ''; $sp('lfM').src = im.tmap || '';
+  const c = d.checks || {}, fl = b => b ? '<span class="st-rev">⚠</span>' : '<span class="st-done">✓</span>';
+  const dT = c.T_file ? Math.abs(c.T_images - c.T_file) / c.T_file : 0, g = d.meta.geometry || {}, mk = d.meta.mask || {};
+  $sp('lfChk').innerHTML = c.T_file == null ? '<tr><td>no beam images in this file</td></tr>' :
+    `<tr><td>T file / images</td><td>${c.T_file.toFixed(4)} / ${c.T_images.toFixed(4)}</td><td>${fl(dT > (SP.settings.t_images_tol || 0.01))}</td></tr>` +
+    `<tr><td>T over the beam core</td><td>${c.spot_min.toFixed(3)} to ${c.spot_max.toFixed(3)}</td><td title="information only: a scattering sample spreads part of the transmitted beam into the wings">i</td></tr>` +
+    `<tr><td>T left / right</td><td>${c.left.toFixed(3)} / ${c.right.toFixed(3)}</td><td>${fl(Math.abs(c.left - c.right) > 0.05)}</td></tr>` +
+    `<tr><td>Verdict</td><td colspan="2">${(c.T_file > 1.002 || dT > (SP.settings.t_images_tol || 0.01) || Math.abs(c.left - c.right) > 0.05) ?'<span class="st-rev">Needs review</span>' : '<span class="st-done">T can be used</span>'}</td></tr>`;
+  $sp('lfMeta').innerHTML = '<tr><th>Step</th><th>Used for this measurement</th></tr>' + [
+    ['Measurement', `${d.sample} · ${d.config} ${d.source} · ${d.sdd_mm} mm · ${d.meta.tiles} tile(s), image shown: tile ${d.tile || '-'}`],
+    ['Distance', `${(g.distance_m * 1000).toFixed(2)} mm (${g.calibration || ''})`],
+    ['Beam centre', `${g.centre_from}, shift ${JSON.stringify(g.centre_shift_px)} px`],
+    ['Mask', `beamstop ${mk.beamstop_radius_mm} mm, arm ${mk.arm}; direct beam ${mk.direct_beam} in tiles ${JSON.stringify(mk.direct_beam_masked_tiles)}; holder shadow ${((mk.shadow_fraction || 0) * 100).toFixed(1)} %${mk.two_theta_max_deg ? ', cut at 2θ = ' + mk.two_theta_max_deg + '°' : ''}`],
+    ['Frames', (d.meta.frames || []).slice(0, 1).map(f => `used ${JSON.stringify(f.used)}, rejected ${JSON.stringify(f.rejected)}, error: ${f.error}`).join('')],
+    ['Normalisation', (d.meta.corrections || []).join(', ') || 'none (counts)'],
+    ['Points', `${d.q.length} shown of ${d.meta.npt} bins (${d.meta.unit})`]].map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('') +
+    (d.values || []).map(r => `<tr><td class="muted">${r[0]}</td><td class="muted">${r[2]} <span class="mono">(${r[1]})</span></td></tr>`).join('');
+  spPlot($sp('lf1d'), [[d.q_stored, d.I_stored, '#94a3b8'], [d.q, d.I, '#16a34a']]);
+}
+function spPlot(cv, lines) {
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height, m = {l: 44, r: 8, t: 8, b: 24}; g.clearRect(0, 0, W, H);
+  const xs = [], ys = []; lines.forEach(([q, I]) => q.forEach((x, i) => { if (x > 0 && I[i] > 0) { xs.push(Math.log10(x)); ys.push(Math.log10(I[i])); } }));
+  if (!xs.length) return;
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y1 = Math.max(...ys), y0 = Math.max(Math.min(...ys), y1 - 6);
+  const X = v => m.l + (v - x0) / (x1 - x0 || 1) * (W - m.l - m.r), Y = v => m.t + (1 - (v - y0) / (y1 - y0 || 1)) * (H - m.t - m.b);
+  const mut = getComputedStyle(document.body).getPropertyValue('--muted') || '#888'; g.font = '11px system-ui'; g.fillStyle = mut;
+  for (let k = Math.ceil(x0); k <= Math.floor(x1); k++) g.fillText('10^' + k, X(k) - 10, H - 6);
+  g.fillText('q, log', W - 40, H - 6); g.fillText('I, log', 2, 12);
+  lines.forEach(([q, I, col]) => { g.strokeStyle = col; g.lineWidth = 1.3; g.beginPath(); let st = false;
+    q.forEach((x, i) => { if (!(x > 0 && I[i] > 0)) return; const px = X(Math.log10(x)), py = Y(Math.max(Math.log10(I[i]), y0)); st ? g.lineTo(px, py) : g.moveTo(px, py); st = true; }); g.stroke(); });
+}
+
+// ── step 4: calibrations ─────────────────────────────────────────────────────
 function spCalTable(rows) {
-  const t = spEl('sp-cal');
-  t.innerHTML = '<tr><th>Stored distance</th><th>Source</th><th>Distance used</th><th>From</th><th></th></tr>' +
-    (rows.length ? rows.map(r => `<tr><td>${r.sdd_mm} mm</td><td>${r.source}</td><td>${
-      r.distance_m != null ? (r.distance_m * 1000).toFixed(2) + ' mm' : 'stored + ' + (r.offset_m * 1000).toFixed(2) + ' mm'}</td>
-      <td class="muted">${r.origin || ''}</td><td><button class="btn btn-ghost btn-sm" onclick="spCalDel(${r.sdd_mm},'${r.source}')">✕</button></td></tr>`).join('')
-      : '<tr><td colspan="5" class="muted">none yet</td></tr>');
+  $sp('sp-cal').innerHTML = '<tr><th>Stored distance</th><th>Source</th><th>Distance used</th><th>From</th><th></th></tr>' +
+    (rows.length ? rows.map(r => `<tr><td>${r.sdd_mm} mm</td><td>${r.source}</td><td>${r.distance_m != null ? (r.distance_m * 1000).toFixed(2) + ' mm' : 'stored + ' + (r.offset_m * 1000).toFixed(2) + ' mm'}</td>` +
+      `<td class="muted">${r.origin || ''}</td><td><button type="button" class="btn btn-ghost btn-sm" onclick="spCalDel(${r.sdd_mm},'${r.source}')">✕</button></td></tr>`).join('')
+      : '<tr><td colspan="5" class="muted">none yet: add one per distance and source below</td></tr>');
 }
 async function spCal() { const d = await (await fetch('/api/saxspoint/calibration')).json(); if (d.ok) spCalTable(d.calibrations); }
 async function spCalPost(body, method) {
-  const d = await (await fetch('/api/saxspoint/calibration', {method: method || 'POST',
-    headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})).json();
+  const d = await (await fetch('/api/saxspoint/calibration', {method: method || 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})).json();
   if (!d.ok) { alert(d.error); return; } spCalTable(d.calibrations); spScan();
 }
 function spCalAdd() {
-  const mm = id => spEl(id).value.trim() === '' ? null : parseFloat(spEl(id).value) / 1000;
-  spCalPost({sdd_mm: +spEl('sp-cal-sdd').value, source: spEl('sp-cal-src').value,
-             distance_m: mm('sp-cal-dist'), offset_m: mm('sp-cal-off'), origin: 'typed'});
+  const v = id => $sp(id).value.trim(), mmv = id => v(id) === '' ? null : parseFloat(v(id)) / 1000;
+  const b = {sdd_mm: +v('sp-cal-sdd'), source: $sp('sp-cal-src').value};
+  if (v('sp-cal-poni')) b.poni = v('sp-cal-poni'); else { b.distance_m = mmv('sp-cal-dist'); b.offset_m = mmv('sp-cal-off'); b.origin = 'typed'; }
+  spCalPost(b);
 }
-function spCalXml() { spCalPost({sdd_mm: +spEl('sp-cal-sdd').value, source: spEl('sp-cal-src').value, xml: spEl('sp-cal-xml').value.trim()}); }
+function spCalXml() {
+  const paths = $sp('c4-geometry-from-4').value.split(',').map(x => x.trim()).filter(Boolean);
+  if (!paths.length || !$sp('sp-cal-sdd').value) { alert('Give the .xml path and the stored distance and source below it.'); return; }
+  spCalPost({sdd_mm: +$sp('sp-cal-sdd').value, source: $sp('sp-cal-src').value, xml: paths[0]});
+}
 function spCalDel(sdd, src) { spCalPost({sdd_mm: sdd, source: src}, 'DELETE'); }
 
-async function spScan() {
-  const box = spEl('sp-ready'); box.textContent = 'Scanning…';
-  const d = await (await fetch('/api/saxspoint/scan')).json();
-  if (!d.ok) { box.innerHTML = '<span class="st-rev">✗</span> ' + d.error; return; }
-  const ms = d.measurements, miss = d.missing_calibrations;
-  const done = ms.filter(m => m.done).length, ready = ms.filter(m => m.ready && !m.done).length;
-  SP.firstKey = (ms.find(m => !miss.some(x => x.sdd_mm === m.sdd_mm && x.source === m.source)) || ms[0] || {}).key;
-  box.innerHTML = `<table class="sp-tbl" style="font-size:13px">
-    <tr><td class="${ms.length ? 'st-done' : 'st-rev'}">${ms.length ? '✓' : '✗'}</td><td>Data directory</td><td class="muted">${ms.length} measurement(s), ${d.samples.length} sample(s); skipped ${JSON.stringify(d.skipped)}</td></tr>
-    <tr><td class="${miss.length ? 'st-rev' : 'st-done'}">${miss.length ? '✗' : '✓'}</td><td>Calibration per distance and source</td><td class="muted">${
-      miss.length ? 'missing: ' + miss.map(x => x.sdd_mm + ' mm ' + x.source).join(', ') + ' → card 4' : 'all present'}</td></tr>
-    <tr><td class="st-done">✓</td><td>Progress</td><td class="muted">${done} done, ${ready} ready, ${ms.length - done - ready} waiting</td></tr>
-    <tr><td class="st-run">!</td><td>Background app</td><td class="muted">set Fixed scale = 1.0 there before the run</td></tr></table>`;
+// ── Save or load config (YAML) ───────────────────────────────────────────────
+async function spConfig(action) {
+  const path = $sp('save-or--config-file-path-0').value.trim(); if (!path) { alert('Give a file path.'); return; }
+  const d = await (await fetch('/api/saxspoint/config', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                   body: JSON.stringify({action, path, settings: spCollect()})})).json();
+  if (!d.ok) { alert(d.error); return; }
+  if (action === 'load') { spFill(d.settings); spScan(); } else alert('Saved to ' + d.path);
 }
 
-async function spTest() {
-  spEl('sp-test').style.display = ''; spEl('sp-test-meta').textContent = 'Reducing…';
-  const d = await (await fetch('/api/saxspoint/test', {method: 'POST', headers: {'Content-Type': 'application/json'},
-                                                     body: JSON.stringify({key: SP.firstKey || null})})).json();
-  if (!d.ok) { spEl('sp-test-meta').textContent = '⚠ ' + d.error; return; }
-  spPlot(d.q, d.I);
-  const g = d.meta.geometry || {}, m = d.meta.mask || {};
-  spEl('sp-test-meta').innerHTML = `<b>${d.sample}</b> ${d.config} ${d.source}: ${d.meta.tiles} tile(s), T = ${d.transmittance.toFixed(4)},
-    distance ${(g.distance_m * 1000).toFixed(2)} mm (${g.calibration || ''}), centre ${g.centre_from} ${JSON.stringify(g.centre_shift_px)} px,
-    beamstop ${m.beamstop_radius_mm} mm + arm ${m.arm}, shadow ${((m.shadow_fraction || 0) * 100).toFixed(1)} %${
-    m.two_theta_max_deg ? ', cut at 2θ = ' + m.two_theta_max_deg + '°' : ''}, ${d.q.length} points shown. Nothing was written.`;
-}
-
-function spPlot(q, I) {
-  const c = spEl('sp-plot'), x = c.getContext('2d'), W = c.width, H = c.height, P = 40;
-  x.clearRect(0, 0, W, H);
-  const pts = q.map((v, i) => [v, I[i]]).filter(p => p[0] > 0 && p[1] > 0);
-  if (!pts.length) return;
-  const lx = pts.map(p => Math.log10(p[0])), ly = pts.map(p => Math.log10(p[1]));
-  const x0 = Math.min(...lx), x1 = Math.max(...lx), y0 = Math.min(...ly), y1 = Math.max(...ly);
-  const X = v => P + (v - x0) / (x1 - x0 || 1) * (W - 2 * P), Y = v => H - P - (v - y0) / (y1 - y0 || 1) * (H - 2 * P);
-  x.strokeStyle = getComputedStyle(document.body).getPropertyValue('--muted') || '#888';
-  x.strokeRect(P, P / 2, W - 2 * P, H - 1.5 * P);
-  x.fillStyle = x.strokeStyle; x.font = '11px sans-serif';
-  x.fillText('q (nm⁻¹), log: ' + Math.pow(10, x0).toPrecision(2) + ' to ' + Math.pow(10, x1).toPrecision(2), P, H - 8);
-  x.fillText('I, log', 4, P / 2 + 10);
-  x.strokeStyle = getComputedStyle(document.body).getPropertyValue('--accent') || '#e11d48';
-  x.beginPath(); lx.forEach((v, i) => i ? x.lineTo(X(v), Y(ly[i])) : x.moveTo(X(v), Y(ly[i]))); x.stroke();
-}
-
-// Run & monitor: route the same buttons by instrument.
+// ── Run & monitor: the same buttons, routed by instrument ─────────────────────
 (function () {
   const run0 = window.startRun, mon0 = window.toggleMonitor;
   window.startRun = async function () {
@@ -164,29 +293,26 @@ function spPlot(q, I) {
     if (!d.ok) { appendLog('Failed: ' + d.error, 'error'); setBadge('Error', 'red'); return; }
     const s = d.summary;
     appendLog(`SAXSpoint pass: ${s.reduced.length} reduced, ${s.refused.length} refused, ${s.waiting.length} waiting, ${s.written.length} file(s) written`, 'ok');
-    setBadge('Ready', 'green');
+    setBadge('Ready', 'green'); spScan();
   };
   window.toggleMonitor = async function () {
     if (SP.inst !== 'saxspoint') return mon0();
-    const on = spEl('mon-tog').checked; connectSSE();
+    const on = $sp('mon-tog').checked; connectSSE();
     if (on) {
-      const d = await (await fetch('/api/saxspoint/monitor/start', {method: 'POST', headers: {'Content-Type': 'application/json'},
-                       body: JSON.stringify({interval: +spEl('mon-interval').value})})).json();
-      if (d.ok) { S.monitoring = true; setBadge('Monitoring…', 'orange'); }
-      else { alert('Could not start: ' + d.error); spEl('mon-tog').checked = false; }
-    } else {
-      await fetch('/api/saxspoint/monitor/stop', {method: 'POST'}); S.monitoring = false; setBadge('Ready', 'green');
-    }
+      const d = await (await fetch('/api/saxspoint/monitor/start', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({interval: +$sp('mon-interval').value})})).json();
+      if (d.ok) { S.monitoring = true; setBadge('Monitoring…', 'orange'); } else { alert('Could not start: ' + d.error); $sp('mon-tog').checked = false; }
+    } else { await fetch('/api/saxspoint/monitor/stop', {method: 'POST'}); S.monitoring = false; setBadge('Ready', 'green'); }
   };
 })();
 
 window.addEventListener('DOMContentLoaded', async () => {
+  evalShow(); spSum(); spShow();
   try {
     const d = await (await fetch('/api/instrument')).json();
     await spSetInstrument(d.instrument || 'bl15', false);
     if (d.instrument === 'saxspoint') {
       const st = await (await fetch('/api/saxspoint/monitor/status')).json();
-      if (st.monitoring) { spEl('mon-tog').checked = true; S.monitoring = true; setBadge('Monitoring…', 'orange'); }
+      if (st.monitoring) { $sp('mon-tog').checked = true; S.monitoring = true; setBadge('Monitoring…', 'orange'); }
     }
   } catch (e) {}
 });

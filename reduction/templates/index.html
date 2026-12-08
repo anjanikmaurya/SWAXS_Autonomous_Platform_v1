@@ -93,15 +93,7 @@ html, body {
   transition: background .15s, color .15s;
   border-left: 3px solid transparent;
 }
-/* SAXSpoint 700: instrument choice in the sidebar, tables in its Setup panel (_saxspoint.html) */
-.inst-btn { display:flex; align-items:center; gap:10px; width:100%; padding:9px 14px; background:none; border:none;
-            color:rgba(var(--sf),.72); font:inherit; font-size:15px; cursor:pointer; text-align:left; border-radius:6px; }
-.inst-btn:hover  { background: var(--sidebar-h); color: var(--sidebar-active-fg); }
-.inst-btn.active { background: var(--sidebar-active-bg); color: var(--sidebar-active-fg); font-weight:700; }
 .inst-sub { display:block; font-size:12px; opacity:.7; font-weight:400; }
-.sp-tbl { border-collapse:collapse; } .sp-tbl td, .sp-tbl th { padding:3px 8px; text-align:left; border-bottom:1px solid var(--border); }
-.st-done{color:var(--ok);font-weight:700} .st-rev{color:var(--err);font-weight:700} .st-run{color:var(--warn);font-weight:700}
-.muted{color:var(--muted)}
 .nav-btn:hover  { background: var(--sidebar-h); color: var(--sidebar-active-fg); }
 .nav-btn.active { background: var(--sidebar-active-bg); color: var(--sidebar-active-fg);
                   border-left-color: var(--accent);
@@ -463,16 +455,22 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{
 <!-- ── Sidebar ──────────────────────────────────────────────────────────── -->
 <nav id="sidebar">
   <div class="nav-section-label">Instrument</div>
-  <button class="inst-btn active" data-inst="bl15" onclick="spSetInstrument('bl15', true)"><span>SSRL BL 1-5<span class="inst-sub">SPEC · .raw + CSV/PDI</span></span></button>
-  <button class="inst-btn" data-inst="saxspoint" onclick="spSetInstrument('saxspoint', true)"><span>SAXSpoint 700<span class="inst-sub">SAXSdrive · .h5z (NeXus)</span></span></button>
-  <div class="nav-section-label">Pipeline <span id="inst-note" style="font-weight:400;opacity:.7"></span></div>
-  <button class="nav-btn active" data-tab="setup" onclick="switchTab('setup')"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-settings"/></svg></span> Setup</button>
-  <button class="nav-btn" data-tab="run" onclick="switchTab('run')"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-start"/></svg></span> Run &amp; monitor</button>
-  
+  <button class="nav-btn inst-btn active" data-inst="bl15" onclick="spSetInstrument('bl15', true)"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-beam"/></svg></span>
+    <span>SSRL BL 1-5<span class="inst-sub">SPEC · .raw + CSV/PDI</span></span></button>
+  <button class="nav-btn inst-btn" data-inst="saxspoint" onclick="spSetInstrument('saxspoint', true)"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-flask"/></svg></span>
+    <span>SAXSpoint 700<span class="inst-sub">SAXSdrive · .h5z (NeXus)</span></span></button>
+  <div style="padding:14px 16px;font-size:13px;line-height:1.5;color:rgba(var(--sf),.75)">
+    Both write the same 1D .dat to <code>1D/SAXS/Reduction</code> and <code>1D/WAXS/Reduction</code>,
+    so Average, Background, Quality and Analysis work the same.</div>
 </nav>
 
 <!-- ── Main ─────────────────────────────────────────────────────────────── -->
 <div id="main">
+  <div class="toptabbar">
+    <button class="toptab active" data-tab="setup" onclick="switchTab('setup')">Setup</button>
+    <button class="toptab" data-tab="run" onclick="switchTab('run')">Run &amp; monitor</button>
+    <span id="instNote" style="margin-left:auto;align-self:center;font-size:13px;color:var(--muted)">SSRL BL 1-5</span>
+  </div>
   
 
 
@@ -996,7 +994,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{
 
 
 
-{% include "_saxspoint.html" %}
+{% include "_saxspoint_panel.html" %}
 </div><!-- /main -->
 </div><!-- /app -->
 

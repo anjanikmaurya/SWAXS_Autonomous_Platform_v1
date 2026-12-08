@@ -21,6 +21,8 @@ from .pipeline import PipelineSettings, SaxspointPipeline
 SETTINGS_FILE = "saxspoint.yml"
 _NESTED = {"frames": FrameOptions, "masks": MaskOptions, "integration": IntegrationOptions, "merge": MergeOptions}
 _SKIP = {"user_mask"}                                   # arrays are not settings
+_TUPLES = {"threshold", "q_range", "method", "azimuth_range", "manual_centre_rc", "sector_centres_deg",
+           "azimuthal_q", "cake_bins", "q_bounds"}
 
 
 def _sub(cls, d: dict):
@@ -28,7 +30,7 @@ def _sub(cls, d: dict):
     kw = {}
     for k, v in (d or {}).items():
         if k in names and k not in _SKIP:
-            kw[k] = tuple(v) if isinstance(v, list) and k in ("threshold", "q_range", "method") else v
+            kw[k] = tuple(v) if isinstance(v, list) and k in _TUPLES else v
     return cls(**kw)
 
 
@@ -61,8 +63,16 @@ def load_settings(project_root: str) -> PipelineSettings:
     return settings_from_dict(d or {}, project_root)
 
 
-def save_settings(s: PipelineSettings) -> Path:
-    p = Path(s.project_root) / SETTINGS_FILE
+def load_settings_file(path: str | Path, project_root: str) -> PipelineSettings:
+    """Settings from any YAML file: a saxspoint.yml, or a config.yml with a ``saxspoint:`` section."""
+    d = yaml.safe_load(Path(path).read_text()) or {}
+    if isinstance(d.get("saxspoint"), dict):
+        d = d["saxspoint"]
+    return settings_from_dict(d, project_root)
+
+
+def save_settings(s: PipelineSettings, path: str | Path | None = None) -> Path:
+    p = Path(path) if path else Path(s.project_root) / SETTINGS_FILE
     p.write_text(yaml.safe_dump(settings_to_dict(s), sort_keys=False))
     return p
 

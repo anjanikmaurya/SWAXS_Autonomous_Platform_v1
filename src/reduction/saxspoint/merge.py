@@ -22,7 +22,8 @@ from .integrate import Curve
 
 @dataclass
 class MergeOptions:
-    mode: str = "split"            # split / single / separate
+    mode: str = "split"            # split / ranges / single / sdd / source / separate
+    q_bounds: tuple = (2.0, 7.0, 20.0)   # for 'ranges': edges between the output files
     q_split: float = 7.0           # nm^-1
     mo: str = "own"                # own / merge (with Cu)
     overlap: str = "finest"        # finest / weighted
@@ -112,6 +113,29 @@ def merge_sample(parts: list[Part], opt: MergeOptions = MergeOptions()) -> dict[
         for p in parts:
             out[f"{p.config}_{p.source}"] = (p.curve, {"parts": [f"{p.config} {p.source}"], "overlaps": []})
         return out
+    if opt.mode == "sdd":
+        by = {}
+        for p in parts:
+            by.setdefault(p.meta.get("sdd_stored_mm") and int(round(p.meta["sdd_stored_mm"])) or p.config, []).append(p)
+        for d, ps in by.items():
+            out[f"{d}mm" if isinstance(d, int) else str(d)] = combine(ps, weights=opt.weights, overlap=opt.overlap)
+        return _flag(out, opt)
+    if opt.mode == "source":
+        for src in ("Cu", "Mo"):
+            ps = [p for p in parts if p.source == src]
+            if ps:
+                out[src] = combine(ps, weights=opt.weights, overlap=opt.overlap)
+        return _flag(out, opt)
+    if opt.mode == "ranges":
+        edges = [-np.inf] + sorted(float(b) for b in opt.q_bounds) + [np.inf]
+        for i in range(len(edges) - 1):
+            c = combine(cu, q_lo=edges[i], q_hi=edges[i + 1], weights=opt.weights, overlap=opt.overlap)
+            if c[0].q.size:
+                det = "SAXS" if edges[i + 1] <= opt.q_split else "WAXS"
+                out[f"q{i}_{det}"] = c
+        if mo:
+            out["Mo_WAXS"] = combine(mo, weights=opt.weights, overlap=opt.overlap)
+        return _flag(out, opt)
     if opt.mode == "single":
         if cu:
             out["SWAXS"] = combine(cu, weights=opt.weights, overlap=opt.overlap)
@@ -125,6 +149,10 @@ def merge_sample(parts: list[Part], opt: MergeOptions = MergeOptions()) -> dict[
                 out["WAXS"] = w
     if mo:
         out["Mo_WAXS"] = combine(mo, weights=opt.weights, overlap=opt.overlap)
+    return _flag(out, opt)
+
+
+def _flag(out, opt):
     for tag, (c, info) in out.items():
         info["flags"] = [f"overlap {o['a']} / {o['b']} = {o['ratio']:.3f}" for o in info.get("overlaps", [])
                          if abs(o["ratio"] - 1) > opt.overlap_limit]

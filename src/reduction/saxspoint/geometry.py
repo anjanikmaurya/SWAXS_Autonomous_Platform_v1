@@ -65,6 +65,25 @@ class CalibrationTable:
                 return cal
         raise CalibrationError(f"no calibration for {sdd_mm} mm, {source}: calibrate this distance first")
 
+    def interpolate(self, sdd_mm: int, source: str) -> Calibration | None:
+        """The offset (calibrated - stored distance) interpolated linearly between the calibrated
+        distances of the same source; outside them, the nearest one (SAXSanalysis 6.2.7 with one
+        point: a constant offset). A fallback: calibrating the distance itself is better."""
+        pts = []
+        for (d, s), c in self.entries.items():
+            if s != source:
+                continue
+            off = c.offset_m if c.offset_m is not None else (c.distance_m - d / 1000.0 if c.distance_m else None)
+            if off is not None:
+                pts.append((d, off))
+        if not pts:
+            return None
+        pts.sort()
+        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+        off = float(np.interp(int(sdd_mm), xs, ys))
+        return Calibration(sdd_mm, source, offset_m=off,
+                           origin=f"interpolated from {', '.join(str(x) for x in xs)} mm ({source})")
+
     def missing(self, keys) -> list[tuple[int, str]]:
         out = []
         for d, s in sorted(set(keys)):
@@ -159,7 +178,7 @@ class TileGeometry:
 
 
 def tile_geometries(tiles: list[Measurement], cal: Calibration, *, centre: str = "beam_image",
-                    box_mm: float = 3.0) -> tuple[list[TileGeometry], dict]:
+                    box_mm: float = 3.0, manual_rc=None) -> tuple[list[TileGeometry], dict]:
     """Geometry of every tile of one measurement. ``centre``: 'beam_image' (moments on the
     direct-beam image, fallback: file), 'file', or 'calibration' (file + the calibration shift)."""
     ref = min(tiles, key=_beam_offset)                 # the centre tile (beam on the detector)
@@ -173,6 +192,8 @@ def tile_geometries(tiles: list[Measurement], cal: Calibration, *, centre: str =
             shift = cal.centre_shift_px
     elif centre == "calibration":
         shift, used = cal.centre_shift_px, "calibration"
+    elif centre == "manual" and manual_rc is not None:
+        shift, used = (float(manual_rc[0]) - r0, float(manual_rc[1]) - c0), "manual"
     else:
         shift = (0.0, 0.0)
     out = []

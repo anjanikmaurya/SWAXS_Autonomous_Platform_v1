@@ -7,6 +7,25 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint 700 Setup page = mockup v23
+
+- The Reduction page now has the mockup's layout: the instrument in the left column, Setup |
+  Run & monitor on top, the processing-order strip, Ready to watch, Test on one file, the eight
+  step cards with Settings | Guide tabs and one-line summaries, Advanced, Literature, Save/load.
+  The panel is generated from the mockup builder (`tools/build_saxspoint_panel.py`); a test
+  fails if the template and the mockup drift apart.
+- Every mockup option is either wired to a setting (saved to `saxspoint.yml` on change) or shown
+  greyed out with a "not built yet" tag (35 places: e.g. fit now, q check, absolute-scale check,
+  q-map, line cuts, GISAXS, stitched 2D image, gapless, exports, desmearing, merge after
+  background). New in the backend for this: mask files per distance, threshold on/off, direct
+  beam mask/drop/keep, selected frames, geometry from table / offset / stored with interpolation
+  and fallback, manual beam centre, the t / I₀ / T / ΔΩ switches, typed Φ and T, transmission
+  limits and on-failure action, units, azimuth range, bin width, sectors, azimuthal I(χ), cake,
+  1D rebinning, the log copy for fitting, merge by q ranges / distance / source.
+- Four rows the real-data check added (holder shadow, curve ends, tiles per panorama, overlaps)
+  are marked as such. The Test card's "T over the beam core" is information only: a strongly
+  scattering sample spreads the transmitted beam (FAU core 0.27-0.30, whole 0.369).
+
 ### SAXSpoint 700 reduction (Reduction app)
 
 - The Reduction app has an Instrument choice in its sidebar: SSRL BL 1-5 (unchanged) or
