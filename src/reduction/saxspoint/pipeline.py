@@ -119,6 +119,10 @@ class PipelineSettings:
     stitch_bins: tuple | None = None             # None: one pixel pitch
     stitch_average: bool = True                  # average the pixels in a cell (else sum)
     stitch_overlap: str = "one"                  # where tiles overlap: one (the tile farthest from its edge) / average
+    images_2d: tuple = ("detector", "qmap")      # 2D images per measurement: detector (stitched, mm) and/or qmap
+    images_2d_formats: tuple = ("png",)          # png / jpg / tif / pdf / svg
+    images_2d_data: tuple = ()                   # the arrays as well: npz (with axes) / tif (32-bit) / edf
+    images_2d_folder: str = "SAXS/Reduction/2D"  # inside the output folder (1D/), or an absolute folder
     stitch_mask: str = "detector"                # detector (bad pixels, gaps, beamstop only) / all (as the 1D, with the holder shadow)
     stitch_qmap: bool = False
     stitch_cake: bool = False
@@ -468,6 +472,7 @@ class SaxspointPipeline:
                              + ("" if cmpres.get("pass") else "  ⚠ above the limit"), "ok" if cmpres.get("pass") else "warn")
             flags += self._panorama_extras(m, tiles, c, masks, part_path)
             self._frame_extras(m, tiles, c, masks, part_path)
+            self._images_2d(m, tiles, c, masks, idx)
             if self.s.integration.rebin == "res" and curve.q.size > 2:
                 from .rebin import resample                                # noqa: PLC0415
                 rq, rI, rs = resample(curve.q, curve.I, curve.sigma, self.s.integration.resample_points,
@@ -537,6 +542,36 @@ class SaxspointPipeline:
             return False
         summary["waiting"].append(f"{sample}: waiting for the protocol's distances {missing} mm")
         return True
+
+    def _images_2d(self, m, tiles, cal, masks, idx: int) -> list[str]:
+        """The detector image and the q-map of this measurement (images.py), for the eye."""
+        kinds = [k for k in (self.s.images_2d or ()) if k in ("detector", "qmap")]
+        if not kinds:
+            return []
+        import dataclasses                                              # noqa: PLC0415
+        from . import images                                            # noqa: PLC0415
+        from .integrate import _prepare                                 # noqa: PLC0415
+        try:
+            mo = dataclasses.replace(masks, shadow="off", shadow_by_config={})   # every measured pixel
+            geoms, _, mlist, _, comb, *_ = _prepare(tiles, cal, self.s.frames, mo, self.s.integration)
+            folder = Path(self.s.images_2d_folder)
+            folder = folder if folder.is_absolute() else self.s.out_root / folder
+            base = folder / f"{m.sample}_{m.config}_{m.source}_{idx:04d}"
+            c0 = comb[0]
+            nfr = len(c0.used) if c0.used else tiles[0].frames.shape[0]
+            what = (f"{m.sample} {m.config} {m.source}, L = {geoms[0].distance_m * 1e3:.1f} mm, "
+                    f"{len(tiles)} tile(s), {nfr} x {c0.count_time:g} s")
+            out = []
+            for k in kinds:
+                im = images.detector_image(tiles, geoms, mlist, comb) if k == "detector" else \
+                    images.qmap_image(tiles, geoms, mlist, comb)
+                out += images.write(im, base.with_name(base.name + "_" + k), title=what,
+                                    formats=self.s.images_2d_formats, data=self.s.images_2d_data)
+            del geoms, mlist, comb
+            return out
+        except Exception as e:                                          # noqa: BLE001
+            self.log(f"  2D images of {m.sample} {m.config} {m.source} not written: {e}", "warn")
+            return []
 
     def _panorama_extras(self, m, tiles, cal, masks, part_path: Path) -> list[str]:
         if len(tiles) < 2 or not (self.s.stitch or self.s.seam_check):

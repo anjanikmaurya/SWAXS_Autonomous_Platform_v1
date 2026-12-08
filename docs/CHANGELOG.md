@@ -7,6 +7,13 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint 700: detector and q-map images in the pipeline
+
+- Each measurement now also gives a detector image (stitched, mm) and a q-map (q_x, q_y), counts per
+  pixel, in `1D/SAXS/Reduction/2D/` (folder configurable). Step 8, 2D images: which images, figure
+  formats (PNG, JPG, TIFF, PDF, SVG) and arrays (NPZ with axes, 32-bit TIFF, EDF). About 1-2 s per
+  measurement on the 9-tile panoramas. `src/reduction/saxspoint/images.py`.
+
 ### SAXSpoint 700: 2D images scaled from the data
 
 - New `src/reduction/saxspoint/display.py`: log colour scale set without the beam core (inner 2 % of the

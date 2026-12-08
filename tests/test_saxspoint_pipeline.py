@@ -322,3 +322,31 @@ def test_after_background_waits_for_the_blank_and_redoes_samples_when_it_arrives
     _old(write_h5z(data / "Blank_C4" / "Blank_C4_000_SAXS_CuSource" / _fn(100), dist_m=0.10, T=0.9))
     SaxspointPipeline(st()).run_once()
     assert (proj / "1D" / "SAXS" / "Subtracted" / "FAU_C1_0001_SAXS_sub.dat").is_file()
+
+
+def test_2d_images_are_written_to_the_reduction_2d_folder(tmp_path, monkeypatch):
+    monkeypatch.setenv("SWAXS_SLACK_WEBHOOK_URL", "")
+    data = tmp_path / "frames"
+    _old(write_h5z(data / "FAU_C1" / "FAU_C1_000_SAXS_CuSource" / _fn(100), dist_m=0.10))
+    proj = _project(tmp_path)
+    SaxspointPipeline(_settings(data, proj, images_2d_formats=("png", "pdf", "svg", "jpg", "tif"),
+                                images_2d_data=("npz", "tif", "edf"))).run_once()
+    d = proj / "1D" / "SAXS" / "Reduction" / "2D"
+    names = sorted(p.name for p in d.iterdir())
+    for k in ("detector", "qmap"):
+        for ext in ("png", "pdf", "svg", "jpg", "tif"):
+            assert f"FAU_C1_SAXS_Cu_0001_{k}.{ext}" in names
+        for ext in ("npz", "tif", "edf"):
+            assert f"FAU_C1_SAXS_Cu_0001_{k}_data.{ext}" in names
+    z = np.load(d / "FAU_C1_SAXS_Cu_0001_qmap_data.npz")
+    assert z["counts_per_pixel"].ndim == 2 and z["qx"].size == z["counts_per_pixel"].shape[1]
+    assert np.nanmax(z["counts_per_pixel"]) > 0
+
+
+def test_2d_images_can_be_switched_off(tmp_path, monkeypatch):
+    monkeypatch.setenv("SWAXS_SLACK_WEBHOOK_URL", "")
+    data = tmp_path / "frames"
+    _old(write_h5z(data / "FAU_C1" / "FAU_C1_000_SAXS_CuSource" / _fn(100), dist_m=0.10))
+    proj = _project(tmp_path)
+    SaxspointPipeline(_settings(data, proj, images_2d=())).run_once()
+    assert not (proj / "1D" / "SAXS" / "Reduction" / "2D").exists()

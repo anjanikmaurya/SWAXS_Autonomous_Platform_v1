@@ -220,7 +220,31 @@ def replace_demo(soup, mod) -> None:
                 b["type"] = "button"
 
 
+# Rows added later, after a given label (December 2026)
+ADDED_AFTER = [
+    ("c8", "Also export", ("2D images", '<div class="sp-chk">'
+        '<label class="inline" style="gap:6px"><input type="checkbox" id="sp-im-det"><span>detector image (tiles stitched, mm)</span></label>'
+        '<label class="inline" style="gap:6px"><input type="checkbox" id="sp-im-q"><span>q-map (q<sub>x</sub>, q<sub>y</sub>, transmission)</span></label></div>'
+        '<div class="ir"><span class="hint">figures</span>'
+        + "".join(f'<label class="inline" style="gap:4px"><input type="checkbox" id="sp-imf-{f}"><span>{f.upper()}</span></label>'
+                  for f in ("png", "jpg", "tif", "pdf", "svg"))
+        + '<span class="hint">· arrays</span>'
+        + "".join(f'<label class="inline" style="gap:4px"><input type="checkbox" id="sp-imd-{f}"><span>{lab}</span></label>'
+                  for f, lab in (("npz", "NPZ (with axes)"), ("tif", "TIFF 32-bit"), ("edf", "EDF")))
+        + '</div><div class="ir"><span class="hint">folder</span><input type="text" id="sp-im-folder" style="width:220px">'
+        '<span class="hint">inside the output folder, e.g. SAXS/Reduction/2D</span></div>',
+        "Counts per pixel summed over the frames used; every measured pixel shown (the holder shadow is left in, as a check "
+        "of the 2θ cut); overlaps from one tile; colour scale from the data. Names: &lt;sample&gt;_&lt;config&gt;_&lt;source&gt;_0001_detector.png, _qmap.png.")),
+]
+
+
 def add_rows(soup) -> None:
+    for cid, after, (label, cell, note) in ADDED_AFTER:
+        fg = soup.find(id=cid).select_one(":scope > .fg")
+        frag = BeautifulSoup(f'<label>{label} <span class="new-tag">added December 2026</span></label>'
+                             f'<div class="cell">{cell}<span class="fnote">{note}</span></div>', "html.parser")
+        lab = next((x for x in fg.find_all("label", recursive=False) if x.get_text(strip=True).startswith(after)), None)
+        (lab.find_next_sibling() if lab is not None else fg.contents[-1]).insert_after(frag)
     for cid, (label, cell, note) in ADDED.items():
         fg = soup.find(id=cid).select_one(":scope > .fg")
         n = f'<span class="fnote">{note}</span>' if note else ""

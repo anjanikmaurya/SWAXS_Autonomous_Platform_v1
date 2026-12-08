@@ -313,6 +313,11 @@ a pass every N seconds).
   ("used:"). Also: *finest wins*, *weighted* (averages only where the curve is smooth). Overlap ratios
   are flagged; *scale: match* (off by default) scales each configuration to the finer ones (on the
   reference zeolites Extreme WAXS is about 10 % low: another illuminated spot).
+- **2D images** (step 8, on by default): per measurement a detector image (tiles stitched, mm from the beam)
+  and a q-map (q_x, q_y, transmission), counts per pixel over the frames used, in
+  `1D/SAXS/Reduction/2D/<sample>_<config>_<source>_0001_detector.png` / `_qmap.png`. Figures as PNG, JPG,
+  TIFF, PDF or SVG; the arrays optionally as NPZ (with axes), 32-bit TIFF or EDF. Every measured pixel is
+  shown (the holder shadow is left in, as a check of the 2θ cut); colour scale from the data.
 - **Stitched 2D** (step 7): where panorama rows overlap, each cell comes from one tile (farthest from its
   edge), not an average, which showed as a horizontal line at the beam height in sparse images.
 - **Merge after background** (step 8, When to merge): each configuration minus the Blank's same

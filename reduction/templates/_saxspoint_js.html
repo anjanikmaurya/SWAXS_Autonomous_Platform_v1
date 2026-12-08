@@ -151,6 +151,10 @@ const SP_FIELDS = [   // [control id, settings path, kind or {get,set}]
   ['advanced-desmear-line-collimation-5', 'integration.desmear_iterations', 'i'],
 
 ];
+const SP_IM = [['sp-im-det', 'detector', 'images_2d'], ['sp-im-q', 'qmap', 'images_2d'],
+  ['sp-imf-png', 'png', 'images_2d_formats'], ['sp-imf-jpg', 'jpg', 'images_2d_formats'], ['sp-imf-tif', 'tif', 'images_2d_formats'],
+  ['sp-imf-pdf', 'pdf', 'images_2d_formats'], ['sp-imf-svg', 'svg', 'images_2d_formats'],
+  ['sp-imd-npz', 'npz', 'images_2d_data'], ['sp-imd-tif', 'tif', 'images_2d_data'], ['sp-imd-edf', 'edf', 'images_2d_data']];
 function spGet(o, path) { return path.split('.').reduce((a, k) => (a == null ? a : a[k]), o); }
 function spPut(o, path, v) { const ks = path.split('.'); let a = o;
   ks.slice(0, -1).forEach((k, i) => { if (a[k] == null) a[k] = /^\d+$/.test(ks[i + 1]) ? [] : {}; a = a[k]; }); a[ks[ks.length - 1]] = v; }
@@ -182,6 +186,9 @@ function spFill(s) {
   if (s.stitch_bins) { $sp('c7-panorama-1').value = s.stitch_bins[0]; $sp('c7-panorama-2').value = s.stitch_bins[1]; }
   const parts = (s.exports && s.exports.parts) || ['file'];
   [['e_n1', 'file'], ['e_n2', 'frame'], ['e_n3', 'index'], ['e_n4', 'sample'], ['e_n5', 'sdd'], ['e_n6', 'temperature'], ['e_n7', 'xy']].forEach(([id, k]) => { if ($sp(id)) $sp(id).checked = parts.indexOf(k) >= 0; });
+  const im = s.images_2d || [], imf = s.images_2d_formats || [], imd = s.images_2d_data || [];
+  SP_IM.forEach(([id, k, key]) => { if ($sp(id)) $sp(id).checked = (({images_2d: im, images_2d_formats: imf, images_2d_data: imd})[key]).indexOf(k) >= 0; });
+  if ($sp('sp-im-folder')) $sp('sp-im-folder').value = s.images_2d_folder || '';
   $sp('m_src').value = s.masks.source === 'draw' ? 'draw' : (s.masks.source === 'file' ? 'file' : 'auto');
 
   $sp('n_msrc').value = Object.keys(s.composition_by_name || {}).length ? 'pat' : 'all';
@@ -223,6 +230,8 @@ function spCollect() {
   s.merge.sdd_ranges = $sp('c8-output-files-2').value.split(',').map(x => x.trim().split('-').map(Number)).filter(r => r.length === 2 && !r.some(isNaN));
   s.stitch_bins = $sp('p_merge').value === 'man' ? [parseInt($sp('c7-panorama-1').value, 10), parseInt($sp('c7-panorama-2').value, 10)] : null;
   s.exports.parts = [['e_n1', 'file'], ['e_n2', 'frame'], ['e_n3', 'index'], ['e_n4', 'sample'], ['e_n5', 'sdd'], ['e_n6', 'temperature'], ['e_n7', 'xy']].filter(([id]) => $sp(id) && $sp(id).checked).map(([, k]) => k);
+  ['images_2d', 'images_2d_formats', 'images_2d_data'].forEach(key => { s[key] = SP_IM.filter(([id, , k]) => k === key && $sp(id) && $sp(id).checked).map(([, v]) => v); });
+  if ($sp('sp-im-folder')) s.images_2d_folder = $sp('sp-im-folder').value.trim() || 'SAXS/Reduction/2D';
   if (!s.exports.parts.length) s.exports.parts = ['file'];
   SP.fitMode = $sp('g_src').value === 'fit';
 

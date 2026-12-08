@@ -211,7 +211,8 @@ Apps read and write data from a user-selected project folder:
 ├── 1D/
 │   ├── SAXS/
 │   │   ├── Reduction/              # reduction app output (*.dat); SAXSpoint also extra/ (per configuration,
-│   │   │                           #   extra integrations, _log.dat) and superseded/ (rewritten files)
+│   │   │                           #   extra integrations, _log.dat), superseded/ (rewritten files) and, in
+│   │   │                           #   SAXS/Reduction/2D/, detector + q-map images per measurement
 │   │   ├── Averaged/               # average app output
 │   │   ├── Subtracted/             # background app
 │   │   │   ├── Good/               # Quality Gate: accepted
