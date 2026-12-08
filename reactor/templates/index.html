@@ -564,7 +564,7 @@ select{background:var(--surface2);border:1px solid var(--border-strong);border-r
           <div><label for="sp_margin" title="Added to the measurement time before the platform calls it a timeout (SAXSdrive's own timeout is not reliable)">Timeout margin (s)</label><input type="number" id="sp_margin" min="10" step="10"></div>
         </div>
 
-        <div class="dc-sec">Data files into the project (<code>2D/SAXS</code>)</div>
+        <div class="dc-sec">Data files into the project (<code>2D</code>, SAXSdrive's subfolders kept)</div>
         <div class="pick2 dc-pick" role="radiogroup" aria-label="How the data files reach the project">
           <button type="button" class="tpick" data-t="local" onclick="pickTransfer('local')"><b>Local folder</b><span>the platform runs on the SAXSpoint PC</span></button>
           <button type="button" class="tpick" data-t="sftp" onclick="pickTransfer('sftp')"><b>SFTP</b><span>the platform runs on another PC</span></button>

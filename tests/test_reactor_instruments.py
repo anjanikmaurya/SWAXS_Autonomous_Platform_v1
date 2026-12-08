@@ -13,7 +13,7 @@ import yaml
 
 from src.reactor.controller import ReactorController
 from src.reactor.heater import HeaterError, SimHeater, make_heater
-from src.reactor.instruments import check_pair, two_d_saxs
+from src.reactor.instruments import check_pair, project_2d
 from src.reactor.recipe import RecipeError
 
 RECIPE = {"T_reac": 240, "F_tot": 80, "x_ODE": 0.2, "x_TOP": 0.1, "x_oley": 0.1}
@@ -63,7 +63,8 @@ def test_pairs():
     assert check_pair("saxspoint", "separate") == "" and check_pair("saxspoint", "none") == ""
     assert "trigger-only" in check_pair("saxspoint", "instrument")
     assert check_pair("xray", "none") and check_pair("beamline", "gas")
-    assert two_d_saxs("/p") == "/p/2D/SAXS" and two_d_saxs("/p/2D") == "/p/2D/SAXS"
+    # SAXSpoint files go into 2D itself: no SAXS / WAXS split (one measurement holds both)
+    assert project_2d("/p") == "/p/2D" and project_2d("/p/2D") == "/p/2D" and project_2d("/p/2D/SAXS") == "/p/2D"
 
 
 def test_default_is_exactly_as_before(tmp_path):
@@ -179,7 +180,7 @@ def test_a_full_simulated_saxspoint_cycle(tmp_path):
         assert _wait(lambda: len(c.history) == 1 and c.state in ("idle", "ready"), 20)
         rec = c.history[-1]
         assert (rec["instrument"], rec["heater"]) == ("saxspoint", "separate")
-        dest = Path(c._project_root) / "2D" / "SAXS"
+        dest = Path(c._project_root) / "2D"
         assert _wait(lambda: len(list(dest.glob("*_sample.sim.json"))) == 1, 10)
         names = sorted(p.name for p in dest.glob("*.sim.json"))
         rid = rec["recipe_id"]

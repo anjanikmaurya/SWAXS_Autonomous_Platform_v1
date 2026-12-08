@@ -180,7 +180,7 @@ def _sync_data_dir_from_hub(folder: str) -> None:
 
     if getattr(_ctrl, "measure", "beamline") == "saxspoint":
         # SAXSpoint: no SPEC path to translate. The files are copied into the
-        # hub project's 2D/SAXS (src/beamline/saxspoint_transfer.py).
+        # hub project's 2D folder, SAXSdrive's subfolders kept (src/beamline/saxspoint_transfer.py).
         _ctrl.set_data_dir(folder)
         return
 

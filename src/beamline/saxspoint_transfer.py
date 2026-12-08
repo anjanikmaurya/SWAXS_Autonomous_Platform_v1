@@ -3,7 +3,8 @@ src/beamline/saxspoint_transfer.py: bring each SAXSpoint measurement into the pr
 
 SAXSdrive saves its NeXus files on the SAXSpoint PC. After it answers "finished"
 for a postfix, the platform waits for the file(s) carrying that postfix and copies
-them into ``<project>/2D/SAXS/``, where the pipeline looks. Two sources, the same
+them into ``<project>/2D/`` (SAXSdrive's subfolders kept: they carry the sample name; no
+SAXS / WAXS split, one measurement holds both), where the Reduction app looks. Two sources, the same
 rules:
 
   local   the platform runs on the SAXSpoint PC (first test): copy from a folder
@@ -42,7 +43,7 @@ from pathlib import Path, PurePosixPath
 DEFAULTS = {
     "mode": "local",            # local | sftp
     "source_dir": "",           # SAXSdrive data folder (local path, or remote path for sftp)
-    "dest_dir": "",             # <project>/2D/SAXS
+    "dest_dir": "",             # <project>/2D
     "settle_s": 3.0,            # size unchanged this long before copying
     "poll_s": 1.0,
     "arrive_timeout_s": 120.0,  # after "finished"
@@ -158,7 +159,7 @@ class DataTransfer:
         if mode not in ("local", "sftp"):
             raise TransferError(f"transfer mode must be 'local' or 'sftp', got {mode!r}")
         if not self.cfg["dest_dir"]:
-            raise TransferError("no destination folder (dest_dir): set the project's 2D/SAXS folder")
+            raise TransferError("no destination folder (dest_dir): set the project's 2D folder")
         self.dest = Path(self.cfg["dest_dir"])
         if mode == "local":
             if not self.cfg["source_dir"]:

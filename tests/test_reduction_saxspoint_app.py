@@ -129,3 +129,57 @@ def test_repo_route_serves_manuals_and_docs_only(client):
     assert c.get("/repo/docs/ERROR_PROPAGATION.md").status_code == 200
     assert c.get("/repo/src/manifest.py").status_code == 404
     assert c.get("/repo/docs/../src/manifest.py").status_code == 404
+
+
+# ── paths follow the hub project (December 2026 audit) ───────────────────────
+def test_default_data_folder_is_the_project_2d_folder_without_a_saxs_subfolder(tmp_path):
+    from src.reduction.saxspoint.settings import load_settings
+    s = load_settings(str(tmp_path))
+    assert Path(s.data_directory) == tmp_path / "2D"
+    assert s.out_root == tmp_path / "1D" and s.poni_dir == tmp_path / "poni"
+
+
+def test_folders_inside_the_project_are_saved_relative_and_follow_a_moved_project(tmp_path):
+    import shutil
+    import yaml
+    from src.reduction.saxspoint.settings import load_settings, save_settings
+    a = tmp_path / "projA"
+    (a / "2D" / "run1").mkdir(parents=True)
+    s = load_settings(str(a))
+    s.data_directory = str(a / "2D" / "run1")
+    s.poni_directory = str(a / "calib")
+    s.output_directory = "/somewhere/else/1D"                  # outside: stays absolute
+    save_settings(s)
+    raw = yaml.safe_load((a / "saxspoint.yml").read_text())
+    assert raw["data_directory"] == "2D/run1" and raw["poni_directory"] == "calib"
+    assert raw["output_directory"] == "/somewhere/else/1D"
+    b = tmp_path / "projB"
+    shutil.move(str(a), str(b))
+    s2 = load_settings(str(b))
+    assert Path(s2.data_directory) == b / "2D" / "run1" and Path(s2.poni_directory) == b / "calib"
+
+
+def test_relative_config_paths_mean_inside_the_project(client):
+    c, ra, tmp = client
+    proj = tmp / "proj"
+    r = c.post("/api/saxspoint/config", json={"action": "save", "path": "configs/sp.yml"}).get_json()
+    assert r["ok"] and Path(r["path"]) == proj / "configs" / "sp.yml"
+    assert c.post("/api/saxspoint/config", json={"action": "load", "path": "configs/sp.yml"}).get_json()["ok"]
+    assert c.post("/api/save-config", json={"path": "bl.yml", "config": {"a": 1}}).get_json()["path"] == str(proj / "bl.yml")
+
+
+def test_the_watcher_reads_changed_settings_and_stops_when_the_project_changes(client):
+    c, ra, tmp = client
+    s = c.get("/api/saxspoint/settings").get_json()["settings"]
+    s["data_directory"] = str(_data(tmp))
+    c.post("/api/saxspoint/settings", json=s)
+    assert c.post("/api/saxspoint/monitor/start", json={"interval": 1}).get_json()["ok"]
+    s["masks"]["beamstop"] = False
+    s["masks"]["shadow"] = "off"
+    c.post("/api/saxspoint/settings", json=s)                   # changed while watching
+    other = tmp / "other"
+    other.mkdir()
+    c.post("/api/set_project", json={"path": str(other)})
+    time.sleep(0.5)
+    assert not ra._sp_watcher.alive
+    assert any("project changed" in x["msg"] for x in list(ra._log_buffer))

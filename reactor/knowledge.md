@@ -173,7 +173,7 @@ everything real or simulated at once.
   `<recipe_id>_<keyword>`, `stop` only when you press Send stop). The operator
   builds and starts the Automatic Experiment in SAXSdrive (Trigger sequence
   first); exposure, frames, positions and temperature are set there. After
-  `finished` the file with that postfix is copied into `<project>/2D/SAXS` from
+  `finished` the file with that postfix is copied into `<project>/2D` (SAXSdrive's subfolders kept) from
   a local folder or by SFTP (read only on the SAXSpoint PC). If a measurement
   fails, is canceled or its file does not arrive, autonomous mode pauses and
   nothing else starts until the operator restarts the experiment and Ping
@@ -238,7 +238,7 @@ A recipe (`T_reac`, `F_tot`, `x_ODE`, `x_TOP`, `x_oley`) becomes:
 | `heater.room_max_c` / `max_setpoint_c` | 40 °C / `safety.T_max` | Heater None limit; separate heater setpoint ceiling (refused above, never clamped) |
 | `saxspoint.host` / `port` | 192.168.100.1 / 12345 | SAXSdrive Command Interface |
 | `saxspoint.expected_measure_s` / `measure_margin_s` / `sim_measure_s` | 300 / 120 / 20 s | Measurement time, our timeout margin, simulated measurement |
-| `saxspoint.transfer.mode` / `settle_s` / `arrive_timeout_s` | local / 3 s / 120 s | How files reach `2D/SAXS` |
+| `saxspoint.transfer.mode` / `settle_s` / `arrive_timeout_s` | local / 3 s / 120 s | How files reach `2D` |
 | `poll_interval` | 3.0 s | Conditions folder polling |
 
 ### Arming modes

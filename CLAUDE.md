@@ -202,15 +202,16 @@ Apps read and write data from a user-selected project folder:
 ```
 <project_root>/
 ├── 2D/
-│   ├── SAXS/{*.raw, *.raw.pdi}     # raw detector images + PDI metadata; with the SAXSpoint 700,
-│   │                               #   its NeXus files (*.h5, *.nxs), copied in by saxspoint_transfer.py
-│   │                               #   (the pipeline does not read NeXus yet)
-│   ├── WAXS/{*.raw, *.raw.pdi}
+│   ├── SAXS/{*.raw, *.raw.pdi}     # BL 1-5: raw detector images + PDI metadata
+│   ├── WAXS/{*.raw, *.raw.pdi}     # BL 1-5
+│   ├── frames/<sample>/<config>/*.h5z   # SAXSpoint 700: SAXSdrive's own tree, no SAXS / WAXS split
+│   │                               #   (one measurement holds both); copied by saxspoint_transfer.py
 │   └── *.csv                       # experiment-level CSV metadata (CSV mode)
 ├── poni/{*.poni, *.edf}            # pyFAI calibration + detector masks
 ├── 1D/
 │   ├── SAXS/
-│   │   ├── Reduction/              # reduction app output (*.dat)
+│   │   ├── Reduction/              # reduction app output (*.dat); SAXSpoint also extra/ (per configuration,
+│   │   │                           #   extra integrations, _log.dat) and superseded/ (rewritten files)
 │   │   ├── Averaged/               # average app output
 │   │   ├── Subtracted/             # background app
 │   │   │   ├── Good/               # Quality Gate: accepted
@@ -224,7 +225,9 @@ Apps read and write data from a user-selected project folder:
 │   │       │                           #   checked or replotted after the beamtime without redoing it
 │   │       └── QualityReports/         # Quality Gate: CSV reports + accepted lists
 │   ├── WAXS/                       # same tree
-├── config.yml                      # reduction configuration
+├── config.yml                      # reduction configuration (BL 1-5)
+├── saxspoint.yml                   # SAXSpoint 700 reduction settings (folders inside the project saved relative)
+├── poni/saxspoint_calibration.json # SAXSpoint calibrations per (distance, source); poni/mask_<sdd>mm.edf drawn masks
 ├── reactor_limits.json             # persisted pump limits / calibration
 ├── fit_knowledge.json              # legacy (before Oct 25 2026): AI fitter notes; copy into a base in Knowledge
 ├── manifest.db                     # cross-app provenance (SQLite, source of truth)

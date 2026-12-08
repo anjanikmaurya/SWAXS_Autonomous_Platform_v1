@@ -36,19 +36,55 @@ def _sub(cls, d: dict):
     return cls(**kw)
 
 
+# Folders saved relative to the project when they are inside it, so a project folder can be
+# moved or opened on another computer; folders outside it (e.g. the SAXSdrive folder) stay absolute.
+_PATHS = ("data_directory", "output_directory", "poni_directory", "protocol_file")
+_EXPORT_PATHS = ("folder", "pdh_folder", "atsas_folder", "nexus_folder")
+
+
+def _resolve(v: str, root: str) -> str:
+    if not v:
+        return v
+    p = Path(str(v)).expanduser()
+    return str(p if p.is_absolute() else (Path(root) / p))
+
+
+def _relative(v: str, root: str) -> str:
+    if not v or not root:
+        return v
+    try:
+        rel = Path(v).resolve().relative_to(Path(root).resolve())
+        return rel.as_posix() or "."
+    except (ValueError, OSError):
+        return v
+
+
 def settings_from_dict(d: dict, project_root: str) -> PipelineSettings:
     top = {f.name for f in fields(PipelineSettings)} - set(_NESTED)
     kw = {k: (tuple(v) if isinstance(v, list) else v) for k, v in (d or {}).items() if k in top}
     kw["project_root"] = project_root
-    kw.setdefault("data_directory", str(Path(project_root) / "2D" / "SAXS"))
+    kw.setdefault("data_directory", "2D")                                # no SAXS / WAXS split for the SAXSpoint
+    for k in _PATHS:
+        if kw.get(k):
+            kw[k] = _resolve(kw[k], project_root)
     for k, cls in _NESTED.items():
         kw[k] = _sub(cls, (d or {}).get(k, {}))
+    for k in _EXPORT_PATHS:
+        v = getattr(kw["exports"], k, "")
+        if v:
+            setattr(kw["exports"], k, _resolve(v, project_root))
     return PipelineSettings(**kw)
 
 
-def settings_to_dict(s: PipelineSettings) -> dict:
+def settings_to_dict(s: PipelineSettings, relative: bool = False) -> dict:
+    """``relative=True`` for the file on disk: folders inside the project as project-relative."""
     d = asdict(s)
-    d.pop("project_root", None)
+    root = d.pop("project_root", None)
+    if relative and root:
+        for k in _PATHS:
+            d[k] = _relative(d.get(k, ""), root)
+        for k in _EXPORT_PATHS:
+            d["exports"][k] = _relative(d["exports"].get(k, ""), root)
     d.get("masks", {}).pop("user_mask", None)
     def clean(x):
         if isinstance(x, dict):
@@ -67,7 +103,8 @@ def load_settings(project_root: str) -> PipelineSettings:
 
 def load_settings_file(path: str | Path, project_root: str) -> PipelineSettings:
     """Settings from any YAML file: a saxspoint.yml, or a config.yml with a ``saxspoint:`` section."""
-    d = yaml.safe_load(Path(path).read_text()) or {}
+    path = Path(path) if Path(path).is_absolute() else Path(project_root) / path
+    d = yaml.safe_load(path.read_text()) or {}
     if isinstance(d.get("saxspoint"), dict):
         d = d["saxspoint"]
     return settings_from_dict(d, project_root)
@@ -75,7 +112,10 @@ def load_settings_file(path: str | Path, project_root: str) -> PipelineSettings:
 
 def save_settings(s: PipelineSettings, path: str | Path | None = None) -> Path:
     p = Path(path) if path else Path(s.project_root) / SETTINGS_FILE
-    p.write_text(yaml.safe_dump(settings_to_dict(s), sort_keys=False))
+    if not p.is_absolute():                                  # a typed relative path: inside the project
+        p = Path(s.project_root) / p
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(yaml.safe_dump(settings_to_dict(s, relative=True), sort_keys=False))
     return p
 
 
@@ -87,23 +127,33 @@ class SaxspointWatcher:
         self._stop = threading.Event()
         self.last_summary: dict = {}
         self.last_error: str = ""
+        self.project_root: str = ""
 
     @property
     def alive(self) -> bool:
         return self._thread is not None and self._thread.is_alive()
 
-    def start(self, settings: PipelineSettings, interval: float, log: Callable[[str, str], None]) -> bool:
+    def start(self, settings, interval: float, log: Callable[[str, str], None]) -> bool:
+        """``settings``: PipelineSettings (fixed), or a function returning them, called before
+        every pass, so a setting changed while watching is used from the next pass on."""
         if self.alive:
             return False
         self._stop = threading.Event()
         stop = self._stop
+        get = settings if callable(settings) else (lambda: settings)
+        first = get()
+        self.project_root = first.project_root
 
         def loop():
-            pipe = SaxspointPipeline(settings, log=log)
-            log(f"▶ SAXSpoint watch: {settings.data_directory} every {interval:g} s", "info")
+            log(f"▶ SAXSpoint watch: {first.data_directory} every {interval:g} s", "info")
+            last_dir = first.data_directory
             while not stop.is_set():
                 try:
-                    self.last_summary = pipe.run_once()
+                    cur = get()
+                    if cur.data_directory != last_dir:
+                        log(f"  ↪ data directory now {cur.data_directory}", "info")
+                        last_dir = cur.data_directory
+                    self.last_summary = SaxspointPipeline(cur, log=log).run_once()
                     self.last_error = ""
                     w = self.last_summary.get("waiting", [])
                     if w:

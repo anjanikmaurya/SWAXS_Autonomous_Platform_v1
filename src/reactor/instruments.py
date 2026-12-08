@@ -46,16 +46,21 @@ def check_pair(measure: str, heater: str) -> str:
     return ""
 
 
-def two_d_saxs(folder: str) -> str:
-    """The project's 2D/SAXS folder, from a project root or a 2D folder."""
+def project_2d(folder: str) -> str:
+    """The project's 2D folder, from a project root (or a 2D folder, or an old 2D/SAXS one).
+
+    SAXSpoint files go into 2D itself, not 2D/SAXS: one SAXSpoint measurement holds SAXS and
+    WAXS configurations alike, and SAXSdrive's subfolders (frames/<sample>/<configuration>/)
+    are kept because they carry the sample name. The beamline 1-5 layout (2D/SAXS, 2D/WAXS)
+    is not used for the SAXSpoint (December 2026)."""
     if not folder:
         return ""
     p = Path(folder)
-    if p.name.upper() == "SAXS":
-        return str(p)
+    if p.name.upper() == "SAXS" and p.parent.name.upper() == "2D":
+        return str(p.parent)
     if p.name.upper() == "2D":
-        return str(p / "SAXS")
-    return str(p / "2D" / "SAXS")
+        return str(p)
+    return str(p / "2D")
 
 
 def make_saxspoint(cfg: dict, backend: str, project: str):
@@ -71,7 +76,7 @@ def make_saxspoint(cfg: dict, backend: str, project: str):
              **{k: tr.get(k) for k in ("mode", "source_dir", "username", "key_path",
                                        "arrive_timeout_s", "settle_s") if k in tr},
              "sftp_host": tr.get("host", ""), "sftp_port": tr.get("port", 22)}
-    dest = two_d_saxs(project)
+    dest = project_2d(project)
     sim = None
     if str(backend).lower() != "real":
         import tempfile                                                  # noqa: PLC0415

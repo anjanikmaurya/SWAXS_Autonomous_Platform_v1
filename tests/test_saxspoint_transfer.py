@@ -32,7 +32,7 @@ def test_postfix_matching_does_not_confuse_neighbours():
 
 # ── local folder ─────────────────────────────────────────────────────────────
 def test_local_copy_is_read_only_on_the_instrument_side(tmp_path):
-    src, dst = tmp_path / "SAXSdrive" / "Data", tmp_path / "proj" / "2D" / "SAXS"
+    src, dst = tmp_path / "SAXSdrive" / "Data", tmp_path / "proj" / "2D"
     (src / "sub").mkdir(parents=True)
     (src / "sub" / "AutoRun_001_Run4_r013_sample.h5z").write_bytes(b"x" * 5000)
     (src / "AutoRun_002_Run4_r013_bkg.h5z").write_bytes(b"y" * 10)
@@ -76,7 +76,7 @@ def test_no_file_is_an_error_not_a_wait_forever(tmp_path):
 def test_copying_into_the_instrument_folder_is_refused(tmp_path, dest):
     src = tmp_path / "SAXSdrive"
     src.mkdir()
-    d = src if dest == "same" else src / "proj" / "2D" / "SAXS"
+    d = src if dest == "same" else src / "proj" / "2D"
     with pytest.raises(TransferError, match="never into the instrument"):
         DataTransfer({"mode": "local", "source_dir": str(src), "dest_dir": str(d)})
 
@@ -135,10 +135,10 @@ def test_finished_waits_for_the_data_then_reports_the_files(tmp_path):
         d = SaxspointDriver({"saxspoint": {"host": "127.0.0.1", "port": sim.port,
                                            "expected_measure_s": 1, "measure_margin_s": 2},
                              "transfer": _fast({"mode": "local", "source_dir": str(tmp_path / "SAXSdrive"),
-                                                "dest_dir": str(tmp_path / "proj" / "2D" / "SAXS")})})
+                                                "dest_dir": str(tmp_path / "proj" / "2D")})})
         d.collect(recipe_id="Run4_r013", role="sample")
         assert len(d.last_files) == 1 and d.last_files[0].endswith("_Run4_r013_sample.sim.json")
-        assert Path(d.last_files[0]).parent == tmp_path / "proj" / "2D" / "SAXS"
+        assert Path(d.last_files[0]).parent == tmp_path / "proj" / "2D"
         d.close()
     finally:
         sim.close()
@@ -165,7 +165,7 @@ def test_finished_without_a_file_is_reported(tmp_path):
 def test_subfolders_are_kept_because_they_carry_the_sample_name(tmp_path):
     """The SAXSdrive file's sample field is the experiment name; the sample is the folder
     (frames/<sample>/<config>/). Copying flat lost it and renamed clashes to __2."""
-    src, dst = tmp_path / "SAXSdrive", tmp_path / "proj" / "2D" / "SAXS"
+    src, dst = tmp_path / "SAXSdrive", tmp_path / "proj" / "2D"
     name = "20261029_Exp_Cu_BSNi3mm_SDD1598mm_Pano11_frames_Run4_r013_sample.h5z"
     for s in ("FAU_C1", "MFI_A3"):
         d = src / "frames" / s / f"{s}_000_SAXS_CuSource"

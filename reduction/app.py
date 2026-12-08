@@ -707,7 +707,14 @@ def set_project():
     body = request.get_json(force=True)
     project = body.get("path", "").strip()
     if project:
+        old = os.environ.get("SWAXS_PROJECT", "")
         os.environ["SWAXS_PROJECT"] = project
+        # SAXSpoint: a watch belongs to its project; never keep writing into the old one
+        spw = globals().get("_sp_watcher")
+        if spw is not None and spw.alive and Path(spw.project_root).resolve() != Path(project).resolve():
+            spw.stop()
+            _emit(f"■ SAXSpoint watch stopped: the hub project changed from {old} to {project}", "warn")
+            threading.Thread(target=globals().get("_boot_resume_saxspoint", lambda: None), daemon=True).start()
     return jsonify({"ok": True})
 
 
@@ -1186,6 +1193,13 @@ def stream():
 # Routes — config YAML
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _in_project(path: str) -> str:
+    """A typed relative path means inside the hub project, not the app's working folder."""
+    p = Path(path).expanduser()
+    root = os.environ.get("SWAXS_PROJECT", "").strip()
+    return str(p if p.is_absolute() or not root else Path(root) / p)
+
+
 @app.route("/api/save-config", methods=["POST"])
 def save_config():
     data = request.json or {}
@@ -1193,6 +1207,7 @@ def save_config():
     path = data.get("path", "")
     if not path:
         return jsonify({"ok": False, "error": "No path specified"}), 400
+    path = _in_project(path)
     try:
         with open(path, "w", encoding="utf-8") as f:
             yaml.dump(cfg, f, default_flow_style=False, sort_keys=False)
@@ -1206,6 +1221,7 @@ def load_config():
     path = (request.json or {}).get("path", "")
     if not path:
         return jsonify({"ok": False, "error": "No path specified"}), 400
+    path = _in_project(path)
     try:
         with open(path, encoding="utf-8") as f:
             cfg = yaml.safe_load(f)
@@ -1792,10 +1808,15 @@ def sp_monitor_start():
         if _monitoring:
             raise ValueError("the SSRL BL 1-5 watcher is running: stop it first")
         b = request.get_json(silent=True) or {}
-        s = load_settings(root)
-        s.operator = _current_user()
+        user = _current_user()
+
+        def current():                                       # re-read before every pass
+            st = load_settings(root)
+            st.operator = user
+            return st
+        current()                                            # fail now on a bad settings file
         interval = float(b.get("interval", 10))
-        if not _sp_watcher.start(s, interval, _emit):
+        if not _sp_watcher.start(current, interval, _emit):
             return jsonify({"ok": True, "already": True})
         save_monitor(root, _SP_MON_APP, True, {"interval": interval})
         return jsonify({"ok": True})

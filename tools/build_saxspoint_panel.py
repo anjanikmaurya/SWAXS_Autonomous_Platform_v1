@@ -271,6 +271,10 @@ def build() -> str:
 </style>""")
     guide = json.dumps(mod.GUIDE)
     page = str(soup)
+    # wording decided after mockup v23 (December 2026): SAXSpoint files sit in <project>/2D, no 2D/SAXS
+    for a, b in (("the project's 2D/SAXS when the reactor copies files", "the project's 2D folder when the reactor copies files"),
+                 ("project 2D/SAXS", "project 2D")):
+        guide, page = guide.replace(a, b), page.replace(a, b)
     # links relative to docs/mockups/ -> the app's read-only /repo/ route (manuals/, docs/)
     for a, b in (("../../manuals/", "/repo/manuals/"), ("../ERROR_PROPAGATION.md", "/repo/docs/ERROR_PROPAGATION.md")):
         guide, page = guide.replace(a, b), page.replace(a, b)

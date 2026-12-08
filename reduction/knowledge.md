@@ -275,7 +275,15 @@ Settings are saved as soon as they change. Options marked "not built yet" are sh
 Run & monitor is the same tab as for BL 1-5 (Run now = one pass over the folder; Watch for new files =
 a pass every N seconds).
 
-- **Data**: the SAXSdrive experiment folder (or the project's 2D/SAXS when the reactor copies files).
+- **Folders** (they follow the hub project; change the project in the hub and the page reloads them):
+  data = `<project>/2D` by default (no SAXS / WAXS subfolder: one SAXSpoint measurement holds both; the
+  reactor copies SAXSdrive's `frames/<sample>/<config>/` tree there), or the SAXSdrive folder itself;
+  output `<project>/1D`; calibrations and masks `<project>/poni`; settings `<project>/saxspoint.yml`
+  (folders inside the project are saved relative, so a moved project still works). A relative path typed
+  in Save or load config means inside the project. A running SAXSpoint watch stops when the hub switches
+  project (it never writes into the old one) and resumes for the new project if it was running there;
+  settings changed while watching are used from the next pass.
+- **Data**: the SAXSdrive experiment folder, or the project's 2D folder when the reactor copies files.
   Sample names come from the measurement folders, e.g. `frames/FAU_C1/FAU_C1_000_SAXS_CuSource/` gives
   `FAU_C1`; the file's own sample field is the experiment name. A `2nd measurement` subfolder is a repeat
   (index 0002). Folders or files matching `*LaB6*`, `*AgBeh*` are standards and are not reduced.

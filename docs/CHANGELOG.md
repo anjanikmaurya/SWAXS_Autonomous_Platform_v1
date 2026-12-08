@@ -7,6 +7,17 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint 700: folders follow the hub project; no 2D/SAXS for the SAXSpoint
+
+- The reactor copies SAXSpoint files into `<project>/2D` (SAXSdrive's subfolders kept), not
+  `<project>/2D/SAXS`: one SAXSpoint measurement holds SAXS and WAXS; the sample name is in the
+  folders. The Reduction app's SAXSpoint data folder defaults to `<project>/2D`.
+- `saxspoint.yml` saves folders inside the project relative to it (a moved project keeps working).
+  Typed relative config paths (both instruments) mean inside the project.
+- The SAXSpoint watcher re-reads its settings every pass, and stops when the hub switches project
+  (then resumes for the new project if it was running there). The page reloads its settings,
+  calibrations, instrument and watch state on a project change.
+
 ### SAXSpoint 700: the mockup's remaining options built
 
 - Built (were "not built yet"): Fit now (distance from a standard's rings: AgBeh, LaB6, Si,

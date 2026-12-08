@@ -53,7 +53,7 @@ Automatic Experiment.
 ## Getting the data into the project (`src/beamline/saxspoint_transfer.py`)
 
 After `finished`, the driver waits for the file(s) whose name carries the postfix and
-copies them into `<project>/2D/SAXS/`. Two setups, the same rules:
+copies them into `<project>/2D/` (SAXSdrive's subfolders kept; no SAXS / WAXS split). Two setups, the same rules:
 
 | Setup | When | Source |
 |---|---|---|

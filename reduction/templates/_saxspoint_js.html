@@ -463,8 +463,32 @@ async function spConfig(action) {
   };
 })();
 
+// The hub project can change at any time: everything SAXSpoint follows it (settings, calibrations,
+// masks, instrument choice and watch state are per project).
+SP.project = null;
+async function spProjectPoll() {
+  try {
+    const r = ((await (await fetch('/api/project')).json()).project_root || '').trim().replace(/[\\/]+$/, '');
+    if (!r || r === SP.project) return;
+    const first = SP.project === null; SP.project = r;
+    const cfg = $sp('save-or--config-file-path-0');
+    if (cfg && (!cfg.value || cfg.dataset.auto === '1')) { cfg.value = r + '/saxspoint.yml'; cfg.dataset.auto = '1'; }
+    if (first) return;
+    SP.settings = null; SP.ms = []; SP.stds = [];
+    const d = await (await fetch('/api/instrument')).json();
+    await spSetInstrument(d.instrument || 'bl15', false);
+    if (SP.inst === 'saxspoint') {
+      if (!SP.settings) await spLoad();
+      const st = await (await fetch('/api/saxspoint/monitor/status')).json();
+      $sp('mon-tog').checked = !!st.monitoring; S.monitoring = !!st.monitoring; setBadge(st.monitoring ? 'Monitoring…' : 'Ready', st.monitoring ? 'orange' : 'green');
+    }
+  } catch (e) {}
+}
+setInterval(spProjectPoll, 3000);
+document.addEventListener('input', ev => { if (ev.target.id === 'save-or--config-file-path-0') ev.target.dataset.auto = '0'; });
+
 window.addEventListener('DOMContentLoaded', async () => {
-  evalShow(); spSum(); spShow();
+  evalShow(); spSum(); spShow(); spProjectPoll();
   try {
     const d = await (await fetch('/api/instrument')).json();
     await spSetInstrument(d.instrument || 'bl15', false);

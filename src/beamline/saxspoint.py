@@ -462,11 +462,11 @@ class SaxspointDriver(BeamlineDriver):
         return float(self.sp["expected_measure_s"]) if self._collecting else 0.0
 
     def set_project_root(self, path: str) -> None:
-        """The copied files follow the project's 2D/SAXS folder."""
+        """The copied files follow the project's 2D folder (src/reactor/instruments.project_2d)."""
         if not path:
             return
-        from src.reactor.instruments import two_d_saxs        # noqa: PLC0415
-        dest = two_d_saxs(path)
+        from src.reactor.instruments import project_2d        # noqa: PLC0415
+        dest = project_2d(path)
         try:
             if self.transfer is not None:
                 self.transfer.set_dest(dest)
