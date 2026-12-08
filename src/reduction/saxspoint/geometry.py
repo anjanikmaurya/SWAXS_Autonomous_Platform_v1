@@ -166,7 +166,10 @@ class TileGeometry:
     distance_m: float
 
     def integrator(self):
-        from pyFAI.integrator.azimuthal import AzimuthalIntegrator   # noqa: PLC0415
+        try:                                                       # pyFAI >= 2025
+            from pyFAI.integrator.azimuthal import AzimuthalIntegrator   # noqa: PLC0415
+        except ImportError:                                        # pyFAI 2024.x (the pinned version)
+            from pyFAI.azimuthalIntegrator import AzimuthalIntegrator    # noqa: PLC0415
         from pyFAI.detectors import Detector                       # noqa: PLC0415
         m = self.measurement
         py, px = m.pixel_size_m
