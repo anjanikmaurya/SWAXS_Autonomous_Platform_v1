@@ -32,7 +32,12 @@ class MaskOptions:
     source: str = "auto"                        # auto / file (mask files per distance, added to the automatic one)
     files: dict = field(default_factory=dict)   # {"1598": "mask_1598.edf", ...} in the PONI directory
     user_mask: np.ndarray | None = None         # True = masked, same shape as the detector (set by the pipeline)
-    shadow: str = "auto"                        # auto (isotropic samples) / off
+    shadow: str = "auto"                        # auto (isotropic samples) / off: configurations not listed below
+    # per configuration (December 2026): on the reference zeolites "auto" emptied whole q bins of the
+    # 478 mm WAXS panorama (only short arcs of each ring are on it) with no sign of a real shadow in the
+    # WAXS / Extreme WAXS ratio, while Extreme WAXS (59 mm) is shadowed above 2theta ~ 44 deg.
+    # SAXS never reaches the 10 deg where the search starts.
+    shadow_by_config: dict = field(default_factory=lambda: {"SAXS": "off", "WAXS": "off", "ExtremeWAXS": "auto"})
     shadow_ratio: float = 0.8                   # masked where < this x the bright end of the ring
     shadow_smooth_px: int = 31
     shadow_cut_fraction: float = 0.75           # cut above the 2theta where this much of the ring is shadow
@@ -106,7 +111,9 @@ def build_masks(tiles, geoms, opt: MaskOptions) -> tuple[list[np.ndarray], dict]
         masks.append(mk)
     info = {"beamstop_radius_mm": round(r_mm, 3), "arm": arm, "direct_beam_masked_tiles": beside,
             "direct_beam": opt.direct_beam, "user_mask": opt.user_mask is not None}
-    if opt.shadow == "auto":
+    shadow = shadow_for(opt, tiles[0])
+    info["shadow"] = shadow
+    if shadow == "auto":
         imgs = [np.nanmean(m.frames, axis=0) for m in tiles]
         sh, sinfo = shadow_masks(imgs, [g.two_theta() for g in geoms], masks, n_frames=tiles[0].frames.shape[0],
                                  ratio=opt.shadow_ratio, smooth_px=opt.shadow_smooth_px)
@@ -120,6 +127,17 @@ def build_masks(tiles, geoms, opt: MaskOptions) -> tuple[list[np.ndarray], dict]
                                             f"from 2theta = {cut} deg: nothing left to trust beyond it")
     info["masked_fraction"] = [round(float(x.mean()), 4) for x in masks]
     return masks, info
+
+
+def shadow_for(opt: MaskOptions, m) -> str:
+    """The holder-shadow setting for this measurement's configuration (from its folder name)."""
+    by = opt.shadow_by_config or {}
+    if by:
+        from .naming import parse_path                                   # noqa: PLC0415
+        fi = parse_path(getattr(m, "path", "") or "")
+        if fi is not None and fi.config in by:
+            return by[fi.config]
+    return opt.shadow
 
 
 def shadow_masks(images, two_thetas, masks, *, ratio: float = 0.8, bin_deg: float = 0.5,

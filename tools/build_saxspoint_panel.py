@@ -62,11 +62,17 @@ INSERT = [
 
 # Rows the real-data check added (December 2026); not in the mockup
 ADDED = {
-    "c2": ("Holder shadow", '<div class="ir"><select id="sp-shadow"><option value="auto">find it automatically (isotropic samples)</option>'
-           '<option value="off">off (oriented samples)</option></select><span class="hint">mask below</span>'
+    "c2": ("Holder shadow", '<div class="ir">'
+           + "".join(f'<span class="hint">{lab}</span><select id="sp-shadow-{k}" style="width:110px"><option value="auto">find it</option>'
+                     f'<option value="off">off</option></select>' for k, lab in (("SAXS", "SAXS"), ("WAXS", "WAXS"), ("ExtremeWAXS", "Extreme WAXS")))
+           + '<span class="hint">others</span><select id="sp-shadow" style="width:110px"><option value="auto">find it</option>'
+           '<option value="off">off</option></select></div>'
+           '<div class="ir"><span class="hint">mask below</span>'
            '<input type="number" id="sp-shr" step="0.05" style="width:70px"><span class="hint">× the bright end of the ring; cut where ≥</span>'
            '<input type="number" id="sp-shc" step="0.05" style="width:70px"><span class="hint">of the ring is shadow</span></div>',
-           "Above 2θ = 10°. On the reference Extreme WAXS panoramas the holder hid up to 98 % of the upper tiles; the cut fell at 2θ = 44°."),
+           "Per configuration. Searched above 2θ = 10° (isotropic samples; off for oriented ones). On the reference Extreme WAXS "
+           "panoramas the holder hid up to 98 % of the upper tiles and the cut fell at 2θ = 44°; on the 478 mm WAXS panorama "
+           "\"find it\" emptied whole q bins (9.5-14.6 nm⁻¹) with no sign of a real shadow, so WAXS is off by default."),
     "c6": ("Curve ends", '<div class="ir"><span class="hint">drop bins with fewer than</span><input type="number" id="sp-minfrac" step="0.01" style="width:70px">'
            '<span class="hint">× the median pixels per bin</span></div>', "A bin fed by a few corner pixels is not a measurement."),
     "c7": ("Tiles per panorama", '<div class="ir"><input type="number" id="sp-tiles" style="width:70px"><span class="hint">tiles (3 × 3 = 9)</span></div>', ""),

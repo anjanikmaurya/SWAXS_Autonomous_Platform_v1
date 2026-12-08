@@ -7,6 +7,12 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint 700: holder shadow per configuration
+
+- Step 2 sets the holder-shadow search per configuration; default off for SAXS and WAXS, on for
+  Extreme WAXS. On the Ni zeolites the search emptied q bins 9.5-14.6 nm⁻¹ of the 478 mm WAXS panorama
+  without a real shadow, while Extreme WAXS keeps its 2θ = 44° cut (46° for Mo).
+
 ### SAXSpoint 700: stitched 2D takes tile overlaps from one tile
 
 - Where panorama rows overlap (y = 0.5 to 4.2 mm on the reference data) each cell now comes from one

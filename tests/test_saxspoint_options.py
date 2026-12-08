@@ -513,3 +513,14 @@ def test_stitch_takes_the_overlap_strip_from_one_tile(tmp_path):
     assert set(np.unique(one["image"][over])) <= {1.0, 3.0}             # one tile per cell
     assert np.allclose(avg["image"][avg["coverage"] == 2], 2.0)          # the old average
     assert np.nanmean(one["image"][one["coverage"] == 1]) > 0
+
+
+def test_holder_shadow_is_set_per_configuration(tmp_path):
+    from src.reduction.saxspoint.correct import shadow_for  # noqa: PLC0415
+    w = read_measurement(write_h5z(tmp_path / "S" / "S_000_WAXS_CuSource" / FN))
+    e = read_measurement(write_h5z(tmp_path / "S" / "S_000_ExtremeWAXS_CuSource" / FN))
+    x = read_measurement(write_h5z(tmp_path / "loose" / FN))                 # no configuration folder
+    o = MaskOptions()
+    assert (shadow_for(o, w), shadow_for(o, e), shadow_for(o, x)) == ("off", "auto", "auto")
+    o = MaskOptions(shadow="off", shadow_by_config={"WAXS": "auto"})
+    assert (shadow_for(o, w), shadow_for(o, e), shadow_for(o, x)) == ("auto", "off", "off")

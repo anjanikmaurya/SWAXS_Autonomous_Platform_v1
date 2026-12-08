@@ -52,7 +52,7 @@ function evalShow() {
 function spVal(id) { const e = $sp(id); if (!e) return ''; if (e.type === 'checkbox') return e.checked; return e.options ? (e.options[e.selectedIndex] || {}).text || '' : e.value; }
 const SUMS = {
   c1: () => 'data: ' + ($sp('c1-data-directory-2d-0').value.split('/').filter(Boolean).slice(-2).join('/') || '(not set)') + ' · names: ' + spVal('s1name').toLowerCase().replace('from the ', '') +' · file complete after ' + $sp('c1-file-complete-0').value + ' s',
-  c2: () => 'mask: ' + spVal('m_src').split(' (')[0].toLowerCase() + ' · beamstop ' + (spVal('m_bs') ? 'on' : 'off') + ' · threshold ' + (spVal('m_thr') ? 'on' : 'off') + ' · shadow ' + $sp('sp-shadow').value,
+  c2: () => 'mask: ' + spVal('m_src').split(' (')[0].toLowerCase() + ' · beamstop ' + (spVal('m_bs') ? 'on' : 'off') + ' · threshold ' + (spVal('m_thr') ? 'on' : 'off') + ' · shadow SAXS ' + $sp('sp-shadow-SAXS').value + ', WAXS ' + $sp('sp-shadow-WAXS').value + ', Extreme ' + $sp('sp-shadow-ExtremeWAXS').value,
   c3: () => spVal('f_mode') + ' · outliers ' + (spVal('f_out') ? 'rejected' : 'kept') + ' · error: ' + spVal('f_err').toLowerCase(),
   c4: () => spVal('g_src') + ' · beam centre: ' + spVal('g_bc').toLowerCase(),
   c5: () => { const a = document.querySelector('.sp-pills[data-name="spnorm"] .active'); return (a ? a.textContent : '') + ' · T check ' + (spVal('n_tc') ? 'on' : 'off') + ' · self-absorption ' + (spVal('n_sa2') ? 'on' : 'off'); },
@@ -92,7 +92,8 @@ const SP_FIELDS = [   // [control id, settings path, kind or {get,set}]
   ['m_bsshape', 'masks.arm', {get: v => v === 'none' ? 'circle' : 'pie', set: v => v === 'circle' ? 'none' : 'auto'}],
   ['m_thr', 'masks.threshold_on', 'b'], ['c2-threshold-0', 'masks.threshold.0', 'n'], ['c2-threshold-1', 'masks.threshold.1', 'n'],
   ['m_db', 'masks.direct_beam'], ['c2-direct-beam-in-a-panoram-0', 'masks.direct_beam_radius_mm', 'n'],
-  ['sp-shadow', 'masks.shadow'], ['sp-shr', 'masks.shadow_ratio', 'n'], ['sp-shc', 'masks.shadow_cut_fraction', 'n'],
+  ['sp-shadow', 'masks.shadow'], ['sp-shadow-SAXS', 'masks.shadow_by_config.SAXS'], ['sp-shadow-WAXS', 'masks.shadow_by_config.WAXS'],
+  ['sp-shadow-ExtremeWAXS', 'masks.shadow_by_config.ExtremeWAXS'], ['sp-shr', 'masks.shadow_ratio', 'n'], ['sp-shc', 'masks.shadow_cut_fraction', 'n'],
   ['f_mode', 'frames.mode', map({mean: 'average', median: 'median', sel: 'frames'})], ['c3-combine-frames-1', 'frames.frames_text'],
   ['f_out', 'frames.reject_outliers', 'b'], ['c3-reject-outlier-frames-0', 'frames.mad_limit', 'n'], ['f_err', 'frames.error'],
   ['g_src', 'geometry_source', {get: v => ({table: 'poni', offset: 'off', stored: 'raw'})[v] || 'poni', set: v => ({poni: 'table', xml: 'table', off: 'offset', raw: 'stored'})[v] || 'table'}],
