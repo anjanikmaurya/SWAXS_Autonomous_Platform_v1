@@ -732,7 +732,7 @@ class SaxspointPipeline:
     @staticmethod
     def _footer(t, curve: Curve) -> dict:
         g = curve.meta.get("geometry", {})
-        return {"i0": t.i0, "bstop": t.i_exit, "Seconds": float(np.nanmean(t.count_time)),
+        return {"i0": t.i0, "bstop": t.i_exit, "absorber": t.absorber_attenuation, "Seconds": float(np.nanmean(t.count_time)),
                 "sdd": t.distance_m * 1e3, "sdd_used": g.get("distance_m", np.nan) * 1e3,
                 "wavelength_nm": t.wavelength_m * 1e9, "source": SOURCE_CODE.get(t.source, 0),
                 "TEMP": t.sample_temperature_K - 273.15 if np.isfinite(t.sample_temperature_K) else -1.0}

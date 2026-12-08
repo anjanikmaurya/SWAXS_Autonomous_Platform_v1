@@ -52,6 +52,8 @@ ALWAYS = ["m_gap", "m_pix", "m_neg", "g_rec", "o_keep", "p_on", "i_rad", "g_fd"]
 INSERT = [
     ("a_des", '<span class="hint">slit half length</span><input type="number" id="sp-des-len" step="0.01" style="width:80px">'
               '<span class="hint">nm⁻¹ (rectangular slit-length profile)</span>'),
+    ("n_i0", '<label class="inline" style="gap:6px"><input type="checkbox" id="sp-i0abs"><span>× the beam absorber '
+             '(57 Cu, 55 Mo, from the file): Cu and Mo on one flux scale</span></label>'),
     ("n_std", '<button class="btn btn-ghost btn-sm" type="button" onclick="spAbsCheck()">Run the check</button>'
               '<span id="sp-abs-res" class="hint"></span>'),
 ]

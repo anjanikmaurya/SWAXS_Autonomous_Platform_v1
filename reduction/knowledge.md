@@ -293,7 +293,9 @@ a pass every N seconds).
 - **Calibration**: one entry per stored distance and source (Cu / Mo), in
   `poni/saxspoint_calibration.json`: a distance, or an offset added to the stored distance (the
   SAXSanalysis calibrations give +11.76 mm at 478 mm and +11.81 mm at 59 mm). Missing = refused.
-- **Normalisation**: I = counts / (t · I₀ · T · ΔΩ) with ΔΩ absolute, so distances agree; detector
+- **Normalisation**: I = counts / (t · I₀ · A · T · ΔΩ) with ΔΩ absolute, so distances agree; I₀ is the
+  direct-beam image through the low absorber and A its attenuation from the file (57 Cu, 55 Mo), so Cu and
+  Mo share one flux scale; detector
   efficiency (matters for Mo), flat-sample self-absorption, polarisation p = 0. Relative units only;
   absolute units come after the Blank is subtracted.
 - **Masks**: the beamstop moves with the detector (one shadow, disc + arm, on the same pixels in every

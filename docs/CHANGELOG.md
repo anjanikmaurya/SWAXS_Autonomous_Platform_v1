@@ -7,6 +7,15 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint 700: I0 includes the beam absorber
+
+- I0 (flux_entering_sample) equals the counts of the direct-beam image (within 1.5 %), measured through
+  the low absorber (x57 Cu, x55 Mo). The normalisation now divides by I0 x attenuation, so Cu and Mo are
+  on one flux scale (before: Mo vs Cu off by 3.6 %). All intensities drop by that constant (1/57 for Cu);
+  relative within a source, nothing else changes. Option in step 5; the .dat footer adds `absorber`.
+- On MFI_A3 the Extreme WAXS Cu / Mo overlap ratio goes from 0.927 to 0.895: the remaining ~10 % is
+  not the absorber and is still unexplained (flagged in the merged file; Mo stays its own file by default).
+
 ### SAXSpoint 700: audit fixes
 
 - Direct-beam disc in a tile beside the beamstop: 8 mm (was 2 mm). The tile whose edge is next to the
