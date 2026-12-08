@@ -135,7 +135,7 @@ const SP_FIELDS = [   // [control id, settings path, kind or {get,set}]
   ['c6-statistic-per-bin-0', 'integration.clip_sigma', 'n'], ['c6-statistic-per-bin-1', 'integration.clip_iter', 'i'], ['c6-statistic-per-bin-2', 'integration.percentile', 'n'],
   ['i_rbavg', 'integration.coarse_sum', {get: v => !v, set: v => !v}],
   ['c6-rebin-the-1d-2', 'integration.resample_points', 'i'], ['i_resg', 'integration.resample_grid'],
-  ['p_2d', 'stitch', 'b'], ['sp-stov', 'stitch_overlap'], ['p_avg', 'stitch_average', 'b'], ['p_o2', 'stitch_qmap', 'b'], ['p_o3', 'stitch_cake', 'b'],
+  ['p_2d', 'stitch', 'b'], ['sp-stov', 'stitch_overlap'], ['sp-stmask', 'stitch_mask'], ['p_avg', 'stitch_average', 'b'], ['p_o2', 'stitch_qmap', 'b'], ['p_o3', 'stitch_cake', 'b'],
   ['c7-panorama-3', 'seam_sigma', 'n'], ['p_gap', 'gapless', 'b'],
   ['o_late', 'merge.late'],
   ['e_pdh', 'exports.pdh', 'b'], ['e_atsas', 'exports.atsas', 'b'], ['e_nx', 'exports.nexus', 'b'], ['e_2d', 'exports.ascii2d', 'b'],

@@ -13,6 +13,9 @@ this file is the running summary. Dates are when the work landed on `main`.
   area), 2nd-99.5th percentile, at most 4 decades; sparse images averaged in n x n cells until fewer
   than 30 % are 0; 0 counts black, masked grey, colour bar with units. Used for the stitched PNG the
   pipeline writes (was a bare log image without a scale).
+- The stitched image shows every measured pixel by default (only bad pixels, module gaps, beamstop and
+  direct beam masked; the holder shadow and 2θ cut stay in the 1D); "no data" is left white, not grey.
+  Binning is capped at 4 x 4.
 - Fixed: stitching failed when a whole tile was masked (the Extreme WAXS upper tiles beyond the shadow cut).
 
 ### SAXSpoint 700: holder shadow per configuration

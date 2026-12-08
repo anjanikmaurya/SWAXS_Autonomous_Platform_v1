@@ -5,12 +5,12 @@ beam hold 10^4. A fixed or whole-image percentile scale then spends the colours 
 core and shows the rest as noise. Here:
 
 * ``auto_bin``: if most valid cells are 0, average n x n cells (n as small as gives fewer than
-  30 % zeros, at most 8), so a ring of 0.2 counts per pixel shows as a ring;
+  30 % zeros, at most 4: coarser hides the detail), so a ring of 0.2 counts per pixel shows as a ring;
 * ``auto_limits``: the scale is set on the image without its brightest core (the inner 2 % of
   the covered area round the beam, when the radius is known), from the 2nd to the 99.5th
   percentile of the non-zero cells, and at most 4 decades;
-* ``render``: log colour scale, 0 counts drawn black (below the scale), masked or not measured
-  grey, values above the scale (the beam core) at the top colour; the colour bar says so.
+* ``render``: log colour scale, 0 counts drawn black (below the scale), no data (masked
+  pixels, outside the panorama) left blank, values above the scale (the beam core) at the top colour; the colour bar says so.
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from pathlib import Path
 import numpy as np
 
 
-def auto_bin(img: np.ndarray, max_zero_fraction: float = 0.3, choices=(1, 2, 3, 4, 6, 8)) -> tuple[np.ndarray, int]:
+def auto_bin(img: np.ndarray, max_zero_fraction: float = 0.3, choices=(1, 2, 3, 4)) -> tuple[np.ndarray, int]:
     """Average n x n blocks (masked cells ignored) for the smallest n that leaves fewer than
     ``max_zero_fraction`` of the valid cells at 0. Returns (image, n)."""
     img = np.asarray(img, float)
@@ -82,11 +82,11 @@ def render(ax, img: np.ndarray, extent=None, *, origin: str = "lower", label: st
     vmin, vmax = auto_limits(img, radius)
     cm = copy.copy(plt.get_cmap(cmap))
     cm.set_under("black")
-    cm.set_bad((0.55, 0.55, 0.55))
+    cm.set_bad((1, 1, 1, 0))                                           # no data: blank (the page shows through)
     cm.set_over(cm(1.0))
     show = np.where(img == 0, vmin * 0.1, img)                         # 0 counts: below the scale, black
     art = ax.imshow(show, origin=origin, extent=extent, norm=LogNorm(vmin, vmax), cmap=cm, interpolation="nearest")
-    lab = label + (f" (mean of {n} x {n} cells)" if n > 1 else "") + "\nblack: 0 · grey: masked / not measured"
+    lab = label + (f" (mean of {n} x {n} cells)" if n > 1 else "") + "\nblack: 0 counts · white: no data"
     return art, {"vmin": vmin, "vmax": vmax, "bin": n, "label": lab}
 
 

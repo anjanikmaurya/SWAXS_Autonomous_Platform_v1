@@ -119,6 +119,7 @@ class PipelineSettings:
     stitch_bins: tuple | None = None             # None: one pixel pitch
     stitch_average: bool = True                  # average the pixels in a cell (else sum)
     stitch_overlap: str = "one"                  # where tiles overlap: one (the tile farthest from its edge) / average
+    stitch_mask: str = "detector"                # detector (bad pixels, gaps, beamstop only) / all (as the 1D, with the holder shadow)
     stitch_qmap: bool = False
     stitch_cake: bool = False
     seam_check: bool = True
@@ -551,7 +552,15 @@ class SaxspointPipeline:
                 flags.append(f"seam: tiles {m.files[b['tiles'][0]].tile} / {m.files[b['tiles'][1]].tile} differ by "
                              f"{b['median_sigma']:.1f} sigma (ratio {b['ratio']:.3f})")
         if self.s.stitch:
-            st = stitch(tiles, geoms, mlist, comb, average=self.s.stitch_average, overlap=self.s.stitch_overlap,
+            smask = mlist
+            if self.s.stitch_mask == "detector":
+                # the image shows every measured pixel: the holder shadow and the 2theta cut are
+                # for the 1D curves (they are real, and seeing them in 2D is the check); only
+                # bad pixels, module gaps, beamstop and direct beam are left out
+                import dataclasses                                      # noqa: PLC0415
+                from .correct import build_masks                        # noqa: PLC0415
+                smask, _ = build_masks(tiles, geoms, dataclasses.replace(masks, shadow="off", shadow_by_config={}))
+            st = stitch(tiles, geoms, smask, comb, average=self.s.stitch_average, overlap=self.s.stitch_overlap,
                         bins=tuple(self.s.stitch_bins) if self.s.stitch_bins else None)
             base = part_path.with_name(part_path.stem + "_stitched")
             np.savez_compressed(base.with_suffix(".npz"), **st)

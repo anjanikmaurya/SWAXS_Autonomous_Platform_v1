@@ -22,7 +22,10 @@ def test_the_beam_core_does_not_set_the_top_of_the_scale():
 def test_sparse_images_are_binned_until_most_cells_have_counts():
     img, _ = _sparse()
     b, n = auto_bin(img)
-    assert n > 1 and np.mean(b[np.isfinite(b)] == 0) < 0.3
+    assert n == 4 and np.mean(b[np.isfinite(b)] == 0) < np.mean(img == 0)   # capped at 4 x 4: detail kept
+    lam = np.full((200, 200), 0.3)
+    b, n = auto_bin(np.random.default_rng(1).poisson(lam).astype(float))
+    assert 1 < n <= 4 and np.mean(b == 0) < 0.3
     dense = np.full((50, 50), 7.0)
     assert auto_bin(dense)[1] == 1                      # nothing to do
     m = dense.copy(); m[:10] = np.nan                   # masked cells stay out of the average

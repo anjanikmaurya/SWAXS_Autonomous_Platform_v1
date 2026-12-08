@@ -55,7 +55,10 @@ INSERT = [
     ("p_avg", '<div class="ir"><span class="hint">where tiles overlap</span><select id="sp-stov" style="width:330px">'
               '<option value="one">take one tile (farthest from its edge; default)</option>'
               '<option value="average">average the tiles</option></select>'
-              '<span class="hint">an averaged overlap strip shows as a line in sparse images</span></div>'),
+              '<span class="hint">an averaged overlap strip shows as a line in sparse images</span></div>'
+              '<div class="ir"><span class="hint">mask in the image</span><select id="sp-stmask" style="width:330px">'
+              '<option value="detector">detector only: bad pixels, gaps, beamstop (default)</option>'
+              '<option value="all">as the 1D: also the holder shadow and the 2θ cut</option></select></div>'),
     ("n_std", '<button class="btn btn-ghost btn-sm" type="button" onclick="spAbsCheck()">Run the check</button>'
               '<span id="sp-abs-res" class="hint"></span>'),
 ]
