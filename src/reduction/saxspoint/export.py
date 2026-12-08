@@ -172,9 +172,10 @@ def find_saxsanalysis_export(folder: Path, sample: str, config: str, source: str
             if f"_Extreme_WAXS_{source}_" in n:
                 return p
         elif config == "WAXS":
-            if "_WAXS_" in n and "Extreme" not in n:
+            # not an Extreme WAXS export, however it is spelled (Extreme_WAXS, Ext_WAXS_Mo, ...)
+            if "_WAXS_" in n and not any(t in n for t in ("Extreme", "Ext_", "_Mo_")):
                 return p
-        elif any(t in n for t in _CFG_TOKEN.get(config, ())) and "Extreme" not in n:
+        elif any(t in n for t in _CFG_TOKEN.get(config, ())) and not any(t in n for t in ("Extreme", "Ext_")):
             return p
     return None
 

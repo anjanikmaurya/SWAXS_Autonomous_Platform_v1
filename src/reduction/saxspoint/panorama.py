@@ -86,7 +86,12 @@ def seam_check(tiles, geoms, masks, comb, flats, norms, limit_sigma: float = 3.0
             qa, Ia, sa = qa[k], Ia[k], sa[k]
             if len(qa) < 5 or len(qb) < 5:
                 continue
-            z = np.abs(np.interp(qa, qb, Ib) - Ia) / np.sqrt(sa ** 2 + np.interp(qa, qb, sb) ** 2)
-            pairs.append({"tiles": [i, j], "median_sigma": float(np.nanmedian(z)), "ratio": float(np.nanmedian(Ia / np.interp(qa, qb, Ib)))})
+            Ib_ = np.interp(qa, qb, Ib)
+            ok = np.isfinite(Ia) & np.isfinite(Ib_) & (Ia > 0) & (Ib_ > 0) & (sa > 0)
+            if ok.sum() < 5:                         # one tile empty there (behind the holder shadow): nothing to compare
+                continue
+            z = np.abs(Ib_[ok] - Ia[ok]) / np.sqrt(sa[ok] ** 2 + np.interp(qa[ok], qb, sb) ** 2)
+            pairs.append({"tiles": [i, j], "median_sigma": float(np.nanmedian(z)),
+                          "ratio": float(np.nanmedian(Ia[ok] / Ib_[ok]))})
     bad = [p for p in pairs if p["median_sigma"] > limit_sigma]
     return {"pairs": pairs, "flagged": bad, "limit_sigma": limit_sigma}

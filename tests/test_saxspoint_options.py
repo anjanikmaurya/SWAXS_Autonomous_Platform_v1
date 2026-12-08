@@ -539,3 +539,12 @@ def test_stitch_skips_a_tile_masked_out_entirely(tmp_path):
     st = stitch([m, m], [TileGeometry(m, (60.0, 50.0), 0.1)] * 2, [np.zeros(m.shape, bool), np.ones(m.shape, bool)],
                 [Combined(a, a, 1.0)] * 2)
     assert np.nanmax(st["image"]) == 1.0
+
+
+def test_saxsanalysis_export_matching_does_not_take_an_extreme_waxs_file_for_waxs(tmp_path):
+    from src.reduction.saxspoint.export import find_saxsanalysis_export  # noqa: PLC0415
+    for n in ("1wtNiMFI_Ext_WAXS_Mo_1D_x_merge_1D.dat", "1wtNiMFI_Extreme_WAXS_Cu_1D_x_merge_1D.dat"):
+        (tmp_path / n).write_text("1,1,1\n")
+    assert find_saxsanalysis_export(tmp_path, "1wtNiMFI_B3", "WAXS", "Cu", "*_1D_*merge_1D.dat") is None
+    (tmp_path / "1wtNiMFI_WAXS_1D_x_merge_1D.dat").write_text("1,1,1\n")
+    assert find_saxsanalysis_export(tmp_path, "1wtNiMFI_B3", "WAXS", "Cu", "*_1D_*merge_1D.dat").name.startswith("1wtNiMFI_WAXS_")
