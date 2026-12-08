@@ -286,3 +286,39 @@ def test_per_frame_exports_carry_the_frame_number(tmp_path, monkeypatch):
                                 exports=ExportOptions(atsas=True, parts=("sample", "frame")))).run_once()
     names = sorted(p.name for p in (proj / "1D" / "exports" / "atsas").glob("*.dat"))
     assert names == ["FAU_C1.dat", "FAU_C1_f0001.dat", "FAU_C1_f0002.dat", "FAU_C1_f0003.dat"]
+
+
+def test_merge_after_background_subtracts_each_configuration_first(tmp_path, monkeypatch):
+    from src.reduction.saxspoint.merge import MergeOptions                 # noqa: PLC0415
+    monkeypatch.setenv("SWAXS_SLACK_WEBHOOK_URL", "")
+    data = tmp_path / "frames"
+    for name, T in (("FAU_C1", 0.37), ("Blank_C4", 0.9)):
+        _old(write_h5z(data / name / f"{name}_000_SAXS_CuSource" / _fn(100), dist_m=0.10, T=T))
+        _old(write_h5z(data / name / f"{name}_000_WAXS_CuSource" / _fn(30), dist_m=0.03, T=T))
+    proj = _project(tmp_path)
+    s = SaxspointPipeline(_settings(data, proj, merge=MergeOptions(mode="msplit", when="after"))).run_once()
+    sub = proj / "1D" / "SAXS" / "Subtracted" / "FAU_C1_0001_SAXS_sub.dat"
+    red = proj / "1D" / "SAXS" / "Reduction" / "FAU_C1_0001_SAXS.dat"
+    assert sub.is_file() and red.is_file()                                  # both: merged here and after background
+    assert not (proj / "1D" / "SAXS" / "Subtracted" / "Blank_C4_0001_SAXS_sub.dat").exists()
+    _, q, I, sg, _ = read_dat_data_metadata(sub)
+    _, q0, I0, _, _ = read_dat_data_metadata(red)
+    _, qb, Ib, _, _ = read_dat_data_metadata(proj / "1D" / "SAXS" / "Reduction" / "Blank_C4_0001_SAXS.dat")
+    i = len(q) // 2
+    assert I[i] == pytest.approx(np.interp(q[i], q0, I0) - np.interp(q[i], qb, Ib), rel=0.05, abs=1e-9)
+    assert "Merged after background" in sub.read_text()
+    assert any(str(sub) == w for w in s["written"])
+
+
+def test_after_background_waits_for_the_blank_and_redoes_samples_when_it_arrives(tmp_path, monkeypatch):
+    from src.reduction.saxspoint.merge import MergeOptions                 # noqa: PLC0415
+    monkeypatch.setenv("SWAXS_SLACK_WEBHOOK_URL", "")
+    data = tmp_path / "frames"
+    _old(write_h5z(data / "FAU_C1" / "FAU_C1_000_SAXS_CuSource" / _fn(100), dist_m=0.10))
+    proj = _project(tmp_path)
+    st = lambda: _settings(data, proj, merge=MergeOptions(when="after"))   # noqa: E731
+    SaxspointPipeline(st()).run_once()
+    assert not (proj / "1D" / "SAXS" / "Subtracted").exists()             # no Blank yet: nothing subtracted
+    _old(write_h5z(data / "Blank_C4" / "Blank_C4_000_SAXS_CuSource" / _fn(100), dist_m=0.10, T=0.9))
+    SaxspointPipeline(st()).run_once()
+    assert (proj / "1D" / "SAXS" / "Subtracted" / "FAU_C1_0001_SAXS_sub.dat").is_file()

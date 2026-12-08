@@ -499,13 +499,22 @@ class SaxspointPipeline:
         for sk in list(pend):
             s_, i_ = json.loads(sk)
             touched.add((s_, i_))
+        after: set[tuple] = set()
         for sample, idx in sorted(touched):
             if self._should_wait(sample, idx, summary):
                 continue
             pend.pop(json.dumps([sample, idx]), None)
             summary["written"] += self._merge_and_write(sample, idx)
+            if self.s.merge.when == "after":
+                after.add((sample, idx))
             self.state["to_merge"] = [t for t in self.state.get("to_merge", []) if tuple(t) != (sample, idx)]
             self._save_state()
+        if after:                                                      # merge after background
+            if any(self.is_blank(s_) for s_, _ in after):              # a new Blank: every sample again
+                after |= {tuple(json.loads(k)) for k in self.state.get("parts", {})}
+            for sample, idx in sorted(after):
+                if not self.is_blank(sample):
+                    summary["written"] += self._merge_and_write(sample, idx, after_background=True)
         self.state["to_merge"] = [t for t in self.state.get("to_merge", []) if (t[0], t[1]) in
                                   {tuple(json.loads(k)) for k in self.state.get("pending", {})}]
         self._save_state()
@@ -691,10 +700,9 @@ class SaxspointPipeline:
                 "wavelength_nm": t.wavelength_m * 1e9, "source": SOURCE_CODE.get(t.source, 0),
                 "TEMP": t.sample_temperature_K - 273.15 if np.isfinite(t.sample_temperature_K) else -1.0}
 
-    def _merge_and_write(self, sample: str, idx: int) -> list[str]:
-        sk = json.dumps([sample, idx])
+    def _load_parts(self, sample: str, idx: int) -> list[Part]:
         parts = []
-        for rec in self.state["parts"].get(sk, {}).values():
+        for rec in self.state["parts"].get(json.dumps([sample, idx]), {}).values():
             p = self._out_abs(rec["path"])
             if not p.is_file():
                 continue
@@ -703,8 +711,53 @@ class SaxspointPipeline:
                 continue
             parts.append(Part(rec["config"], rec["source"], Curve(a[:, 0], a[:, 1], a[:, 2], rec.get("meta", {})),
                               rec.get("meta", {})))
+        return parts
+
+    def is_blank(self, sample: str) -> bool:
+        pat = (self.s.merge.blank or "").lower()
+        return bool(pat) and pat in sample.lower()
+
+    def _blank_parts(self, exclude: str = "") -> dict[tuple[str, str], tuple[Part, str]]:
+        """(config, source) -> (the Blank's curve, its name): per configuration the latest Blank
+        measurement that has it (the highest index of the last Blank sample in name order)."""
+        out = {}
+        keys = sorted((json.loads(k) for k in self.state.get("parts", {})), key=lambda t: (t[0], t[1]))
+        for b_sample, b_idx in keys:
+            if b_sample == exclude or not self.is_blank(b_sample):
+                continue
+            for p in self._load_parts(b_sample, b_idx):
+                out[(p.config, p.source)] = (p, f"{b_sample}_{b_idx:04d}")
+        return out
+
+    def _subtracted_parts(self, sample: str, parts: list[Part]) -> tuple[list[Part], list[str]]:
+        """Each configuration minus the Blank's same configuration and source, at scale 1 (both
+        are already divided by t, I0, T and the solid angle). A configuration without its Blank is
+        left out, never merged unsubtracted with subtracted ones."""
+        from src.background.core import _subtract                         # noqa: PLC0415
+        blanks = self._blank_parts(exclude=sample)
+        out, notes = [], []
+        for p in parts:
+            b = blanks.get((p.config, p.source))
+            if b is None:
+                notes.append(f"{p.config} {p.source}: no Blank measured in this configuration, left out")
+                continue
+            bp, name = b
+            q, I, sg = _subtract(p.curve.q, p.curve.I, p.curve.sigma, bp.curve.q, bp.curve.I, bp.curve.sigma, 1.0)
+            ok = np.isfinite(I) & np.isfinite(sg)
+            out.append(Part(p.config, p.source, Curve(q[ok], I[ok], sg[ok], p.curve.meta), {**p.meta, "blank": name}))
+        return out, notes
+
+    def _merge_and_write(self, sample: str, idx: int, after_background: bool = False) -> list[str]:
+        parts = self._load_parts(sample, idx)
         if not parts:
             return []
+        notes = []
+        if after_background:
+            parts, notes = self._subtracted_parts(sample, parts)
+            for n in notes:
+                self.log(f"{sample} {idx:04d} (after background): {n}", "warn")
+            if not parts:
+                return []
         written = []
         footer_src = sorted(parts, key=lambda p: p.step)[0]
         for tag, (curve, info) in merge_sample(parts, self.s.merge).items():
@@ -729,7 +782,9 @@ class SaxspointPipeline:
             else:
                 det = detector_of(tag.split("_")[0], 0)
                 name = f"{sample}_{tag.replace('_', '')}_{idx:04d}_{det}.dat"
-            path = self.s.out_root / det / "Reduction" / ("extra" if tag == "full" else "") / name
+            if after_background:
+                name = name[:-4] + "_sub.dat"
+            path = self.s.out_root / det / ("Subtracted" if after_background else "Reduction") / ("extra" if tag == "full" else "") / name
             if path.exists():
                 sup = path.parent / "superseded" / f"{path.stem}_{time.strftime('%Y%m%dT%H%M%S')}{path.suffix}"
                 sup.parent.mkdir(parents=True, exist_ok=True)
@@ -741,7 +796,13 @@ class SaxspointPipeline:
                     f"{info['cut'][1] if info['cut'][1] is not None else 'inf'} nm^-1" if info.get("cut") else
                     ("Merged curve before the q cut" if tag == "full" else "")),
                    f"Overlaps: {json.dumps(info.get('overlaps', []))}",
-                   f"Flags: {'; '.join(info.get('flags', [])) or 'none'}"]
+                   f"Overlap rule: {info.get('overlap', '')}; used: "
+                   + "; ".join(f"{u['part']} {u['q_from']:g}-{u['q_to']:g}" for u in info.get("used", []))
+                   + (f"; scaled: {json.dumps(info['scaled'])}" if info.get("scaled") else ""),
+                   (("Merged after background: each configuration minus the Blank's same configuration at scale 1 ("
+                     + ", ".join(sorted({p.meta.get('blank', '') for p in parts})) + ")"
+                     + (f"; {'; '.join(notes)}" if notes else "")) if after_background else ""),
+                   f"Flags: {'; '.join(info.get('flags', []) + notes) or 'none'}"]
             foot = {"i0": meta.get("i0", np.nan), "bstop": meta.get("i_exit", np.nan),
                     "Seconds": meta.get("count_time_s", np.nan), "sdd": meta.get("sdd_stored_mm", np.nan),
                     "wavelength_nm": meta.get("wavelength_nm", np.nan),
@@ -754,18 +815,19 @@ class SaxspointPipeline:
                 lq, lI, ls = rebin_log(curve.q, curve.I, curve.sigma, points=self.s.integration.fit_copy_points)
                 write_dat(path.parent / "extra" / f"{path.stem}_log.dat", Curve(lq, lI, ls),
                           [f"log-binned copy of {path.name} for fitting ({len(lq)} points, weighted averaging)"], foot)
-            self._manifest(path, det, sample, idx, info, parts)
+            self._manifest(path, det, sample, idx, info, parts, stage="subtracted" if after_background else "reduced")
             written.append(str(path))
             ex = self.s.exports
             if ex.ascii or ex.pdh or ex.atsas or ex.nexus:
                 meta_e = {"sdd_stored_mm": meta.get("sdd_stored_mm"), "wavelength_nm": meta.get("wavelength_nm"),
                           "sample": sample, "index": idx, "temperature_C": meta.get("temperature_C"),
                           "sample_x_mm": meta.get("sample_x_mm"), "sample_y_mm": meta.get("sample_y_mm")}
-                written += export_curve(self.s.out_root, path.stem, curve.q, curve.I, curve.sigma, meta_e, ex)
+                written += export_curve(self.s.out_root, path.stem, curve.q, curve.I, curve.sigma, meta_e, ex)   # *_sub after background
             self.log(f"→ {path.relative_to(self.s.out_root.parent) if self.s.out_root.parent in path.parents else path}"
                      + (f"  ⚠ {'; '.join(info['flags'])}" if info.get("flags") else ""),
                      "warn" if info.get("flags") else "ok")
-        self._report(sample, idx, parts)
+        if not after_background:
+            self._report(sample, idx, parts)
         return written
 
     def _t_between(self, parts: list[Part]) -> str:
@@ -800,13 +862,15 @@ class SaxspointPipeline:
             out["absolute_factor_K"] = self.s.absolute_factor
         return out
 
-    def _manifest(self, path: Path, det: str, sample: str, idx: int, info: dict, parts: list[Part]) -> None:
+    def _manifest(self, path: Path, det: str, sample: str, idx: int, info: dict, parts: list[Part],
+                  stage: str = "reduced") -> None:
         try:
             from src.manifest import add_file_entry, make_provenance, update_manifest   # noqa: PLC0415
             prov = make_provenance("reduction", input_files=[], user=self.s.operator,
                                    config={"instrument": "saxspoint700", "merge": asdict(self.s.merge),
                                            "integration": _jsonable(asdict(self.s.integration))})
             meta = {"instrument": "saxspoint700", "merged": info.get("parts", []),
+                    "blanks": sorted({p.meta.get("blank") for p in parts if p.meta.get("blank")}),
                     "overlaps": info.get("overlaps", []), "flags": info.get("flags", []),
                     "absolute_units": self._sample_units(sample),
                     "configurations": {f"{p.config}_{p.source}": {
@@ -814,7 +878,7 @@ class SaxspointPipeline:
                         "mask": p.meta.get("mask"), "corrections": p.meta.get("corrections"),
                         "frames": p.meta.get("frames"), "flags": p.meta.get("flags")} for p in parts}}
             update_manifest(self.s.project_root, lambda m: add_file_entry(
-                m, path=path, stage="reduced", detector=det.lower(), keyword=sample, scan_idx=idx,
+                m, path=path, stage=stage, detector=det.lower(), keyword=sample, scan_idx=idx,
                 metadata=_jsonable(meta), provenance=prov,
                 quality_flags=list(info.get("flags", []))))
         except Exception as e:                                    # noqa: BLE001

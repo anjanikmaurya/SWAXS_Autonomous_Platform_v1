@@ -2,14 +2,24 @@
 
 Default (mockup v23, step 8): SAXS and WAXS split at q = 7 nm^-1; Mo kept as its own file.
 
-Overlaps: by default the finest configuration (longest distance, smallest q step) is used
-wherever it has data, and a coarser one only beyond it ("finest"). On the reference zeolites
-the configurations do not see the same thing in their overlaps: Bragg peaks at a different
-resolution, and Extreme WAXS a thinner spot of the sample (T 0.46 vs 0.37 for FAU), so
-averaging them would blur the peaks and mix two thicknesses. The SAXSanalysis way
-(SAXSanalysis 8.4), a point-by-point average with weights proportional to the normalisation
-factor (= I / sigma^2 for counting errors) or 1 / sigma^2, is ``overlap="weighted"``.
-Either way a scale mismatch in an overlap is reported, never corrected.
+Overlaps (``overlap``), decided point by point on each configuration's own q points:
+
+* ``crossover`` (default, December 2026): at each q the configuration with the lowest relative
+  error per unit q (sigma / I x sqrt(bin width), smoothed along the curve) is used; a finer one (longer distance) is kept while
+  its error is within ``prefer_finer`` x the best. Each point comes from one measurement, so Bragg
+  peaks keep their resolution, the noisy end of a configuration (corner bins, beamstop edge) is
+  replaced by the next one, and the joins are at the crossovers, which are logged.
+* ``finest``: the finest configuration wherever it has data (before December 2026 the default).
+* ``weighted``: SAXSanalysis 8.4, a point-by-point average with weights F (= I / sigma^2 for
+  counting errors) or 1 / sigma^2; with ``weighted_smooth_only`` only where the curve is smooth,
+  and the crossover choice on peaks (averaging two resolutions blurs them).
+
+A configuration covers a q only where it has points nearby: inside its own gaps (detector module
+gaps, a masked holder shadow) the next configuration is used, never a straight line across the
+gap. For finest and weighted, points noisier than ``trim`` x the best other configuration at that
+q are dropped. On the reference zeolites the configurations do not see the same thing in their
+overlaps (Extreme WAXS a thinner spot: T 0.46 vs 0.37 for FAU); a scale mismatch in an overlap
+is reported, never corrected.
 """
 from __future__ import annotations
 
@@ -31,7 +41,14 @@ class MergeOptions:
     wait_configs_s: float = 7200.0
     q_split: float = 7.0           # nm^-1
     mo: str = "own"                # own / merge (with Cu)
-    overlap: str = "finest"        # finest / weighted
+    overlap: str = "crossover"     # crossover (lowest error wins) / finest / weighted
+    prefer_finer: float = 1.5      # crossover: keep the finer configuration while its error is within this x the best
+    trim: float = 2.0              # finest / weighted: drop points noisier than this x the best other configuration
+    weighted_smooth_only: bool = True   # weighted: average only where the curve is smooth; crossover on peaks
+    fill_holes: bool = True        # inside a configuration's gaps, use the next one (else leave the gap)
+    scale: str = "none"            # none (report the overlap ratios) / match (scale each to the finer ones)
+    when: str = "before"           # before (merge here; the Background app subtracts the merged curve) / after
+    blank: str = "Blank"           # after: the Blank sample's name contains this
     weights: str = "F"             # for weighted: F (= I/sigma^2) / iv (1/sigma^2)
     overlap_limit: float = 0.10    # flag when the median overlap ratio is off by more
 
@@ -69,36 +86,189 @@ def overlap_ratio(a: Curve, b: Curve) -> float | None:
     return float(np.median(r)) if r.size else None
 
 
+def _rolling_median(x: np.ndarray, n: int) -> np.ndarray:
+    if x.size < 3 or n < 3:
+        return x
+    n = min(n | 1, (x.size // 2) * 2 - 1 if x.size % 2 == 0 else x.size)
+    h = n // 2
+    xp = np.pad(x, h, mode="edge")
+    from numpy.lib.stride_tricks import sliding_window_view               # noqa: PLC0415
+    return np.median(sliding_window_view(xp, n), axis=1)
+
+
+def _qwindow_median(q: np.ndarray, x: np.ndarray, frac: float) -> np.ndarray:
+    """Median of x over q +- frac * q: the same q window for every configuration, whatever its bin width."""
+    lo = np.searchsorted(q, q * (1 - frac)); hi = np.searchsorted(q, q * (1 + frac), side="right")
+    out = np.empty_like(x)
+    for i, (a, b) in enumerate(zip(lo, hi)):
+        v = x[a:max(b, a + 1)]
+        v = v[np.isfinite(v)]
+        out[i] = np.median(v) if v.size else np.inf
+    return out
+
+
+class _Cover:
+    """Where one curve has data (pointwise), and its smoothed relative error."""
+
+    def __init__(self, c: Curve, gap: float = 2.5, smooth_frac: float = 0.03):
+        self.q, self.I, self.s = c.q, c.I, c.sigma
+        d = np.diff(self.q)
+        self.step = _rolling_median(d, 9) if d.size else d
+        # relative error per unit q: sigma / I x sqrt(bin width). Per bin, a coarse configuration
+        # always looks better (its bins hold more pixels), so bins of different widths are compared
+        # as if both were binned alike (sigma of n merged bins goes as 1 / sqrt(n)).
+        w = np.gradient(self.q) if self.q.size > 1 else np.ones_like(self.q)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            rel = np.where((np.abs(self.I) > 0) & (self.s > 0), self.s / np.abs(self.I) * np.sqrt(np.abs(w)), np.inf)
+        self.rel = _qwindow_median(self.q, rel, smooth_frac) if rel.size else rel
+        self.gap = gap
+
+    def valid(self, g: np.ndarray) -> np.ndarray:
+        if self.q.size < 2:
+            return np.zeros(g.shape, bool)
+        k = np.clip(np.searchsorted(self.q, g), 1, self.q.size - 1)
+        span = self.q[k] - self.q[k - 1]
+        exact = np.isclose(self.q[k], g, rtol=0, atol=1e-12) | np.isclose(self.q[k - 1], g, rtol=0, atol=1e-12)
+        return ((g >= self.q[0]) & (g <= self.q[-1]) & ((span <= self.gap * self.step[k - 1]) | exact))
+
+    def rel_at(self, g: np.ndarray) -> np.ndarray:
+        return np.interp(g, self.q, self.rel)
+
+
+def _features(q: np.ndarray, I: np.ndarray, rel: np.ndarray, width: int = 21, nsig: float = 3.0) -> np.ndarray:
+    """Points on a peak or a sharp feature: log I off its running median by more than nsig x the
+    relative error (dilated by the window), where averaging two resolutions would change the curve."""
+    if q.size < width:
+        return np.zeros(q.shape, bool)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        l = np.log(np.where(I > 0, I, np.nan))
+    l = np.where(np.isfinite(l), l, np.nanmedian(l))
+    dev = np.abs(l - _rolling_median(l, width))
+    f = dev > nsig * np.where(np.isfinite(rel), rel, np.inf)
+    return np.convolve(f.astype(float), np.ones(width), mode="same") > 0
+
+
+def _steady(chosen: np.ndarray, V: np.ndarray, has: np.ndarray, min_run: int, g=None,
+            min_span: float = 0.02) -> np.ndarray:
+    """No flicker near a crossover, where two errors are equal within the noise: a run of fewer
+    than ``min_run`` candidate points, or narrower than ``min_span`` x its q, goes to the run
+    before it when that part has data there (a run filling a hole of the part before stays)."""
+    c = chosen.copy()
+    idx = np.flatnonzero(has)
+    if idx.size < 2:
+        return c
+    for _ in range(3):
+        cc = c[idx]
+        starts = np.r_[0, np.flatnonzero(np.diff(cc)) + 1]
+        ends = np.r_[starts[1:], cc.size]
+        changed = False
+        for a, e in zip(starts[1:], ends[1:]):
+            cc = c[idx]
+            pts = idx[a:e]
+            short = e - a < min_run or (g is not None and (g[pts[-1]] - g[pts[0]]) < min_span * g[pts[0]])
+            if short:                                                  # to a neighbour run, the finer one first
+                nb = [cc[a - 1]] + ([cc[e]] if e < cc.size else [])
+                for k in sorted(set(int(x) for x in nb)):
+                    if k != cc[a] and V[k, pts].all():
+                        c[pts] = k; changed = True
+                        break
+        if not changed:
+            break
+    return c
+
+
 def combine(parts: list[Part], q_lo: float = -np.inf, q_hi: float = np.inf, weights: str = "F",
-            overlap: str = "finest") -> tuple[Curve, dict]:
-    """Combine curves over [q_lo, q_hi). The grid is each curve's own points where it is the
-    finest curve present (the longest distance first), so no point is invented where a finer
-    measurement exists; overlapping curves are interpolated onto that grid and weighted."""
+            overlap: str = "crossover", prefer_finer: float = 1.5, trim: float = 2.0,
+            smooth_only: bool = True, min_run: int = 12, fill_holes: bool = True,
+            scale: str = "none") -> tuple[Curve, dict]:
+    """Combine curves over [q_lo, q_hi), point by point (see the module notes). Every output point
+    is a point of the configuration chosen there (no point is invented); with ``weighted`` the
+    other configurations covering it are interpolated onto it and averaged."""
     parts = [p for p in parts if p.curve.q.size and p.curve.q.max() >= q_lo and p.curve.q.min() < q_hi]
     if not parts:
         return Curve(np.array([]), np.array([]), np.array([]), {}), {"parts": []}
-    parts = sorted(parts, key=lambda p: p.step)
-    grid, covered = [], []
-    for p in parts:
+    parts = sorted(parts, key=lambda p: p.step)                       # finest first
+    factors = {}
+    if scale == "match" and len(parts) > 1:
+        # each configuration to the finer ones before it, by the median ratio in the overlap
+        # (a correction of a real difference, e.g. another illuminated spot: off by default)
+        scaled = [parts[0]]
+        for p in parts[1:]:
+            f = None
+            for ref in reversed(scaled):                               # the nearest finer one first
+                r = overlap_ratio(ref.curve, p.curve)
+                if r is not None:
+                    f = r
+                    break
+            if f is not None and np.isfinite(f) and f > 0:
+                p = Part(p.config, p.source, Curve(p.curve.q, p.curve.I * f, p.curve.sigma * f, p.curve.meta), p.meta)
+                factors[f"{p.config} {p.source}"] = round(float(f), 4)
+            scaled.append(p)
+        parts = scaled
+    cov = [_Cover(p.curve) for p in parts]
+    # candidate points: every part's own points in the range, with where they come from
+    gq, gsrc = [], []
+    for k, p in enumerate(parts):
         q = p.curve.q[(p.curve.q >= q_lo) & (p.curve.q < q_hi)]
-        for lo, hi in covered:
-            q = q[(q < lo) | (q > hi)]
-        if q.size:
-            grid.append(q)
-            covered.append((p.curve.q.min(), p.curve.q.max()))
-    g = np.unique(np.concatenate(grid)) if grid else np.array([])
-    num = np.zeros_like(g); den = np.zeros_like(g); var = np.zeros_like(g)
-    for p in parts:
-        c = p.curve
-        inside = (g >= c.q.min()) & (g <= c.q.max())
-        if overlap == "finest":
-            inside &= ~(den > 0)          # parts are finest first: keep what a finer one gave
-        I = np.interp(g, c.q, c.I); s = np.interp(g, c.q, c.sigma)
-        w = np.where(inside, _weights(I, s, weights) if overlap == "weighted" else 1.0, 0.0)
-        w = np.where(inside & (s > 0) & np.isfinite(s), w, 0.0)
-        num += w * I; den += w; var += (w * s) ** 2
-    ok = den > 0
-    out = Curve(g[ok], num[ok] / den[ok], np.sqrt(var[ok]) / den[ok], {})
+        gq.append(q); gsrc.append(np.full(q.size, k))
+    g, src = np.concatenate(gq), np.concatenate(gsrc)
+    o = np.lexsort((src, g)); g, src = g[o], src[o]
+    V = np.array([c.valid(g) for c in cov])                            # (parts, points)
+    if not fill_holes:                       # a gap inside a finer part's q range stays a gap
+        for k in range(len(parts)):
+            for j in range(k):
+                V[k] &= ~((g >= parts[j].curve.q[0]) & (g <= parts[j].curve.q[-1]))
+    R = np.array([np.where(V[k], c.rel_at(g), np.inf) for k, c in enumerate(cov)])
+    best = R.min(axis=0)
+    if overlap in ("finest", "weighted") and len(parts) > 1:          # drop points much noisier than another
+        for k in range(len(parts)):
+            others = np.delete(R, k, axis=0).min(axis=0)
+            V[k] &= ~(R[k] > trim * others)
+        R = np.where(V, R, np.inf)
+        best = R.min(axis=0)
+    if overlap == "finest":
+        chosen = np.argmax(V, axis=0)                                  # the first (finest) valid part
+    else:                                                              # crossover: lowest error, finer preferred
+        ok = R <= prefer_finer * best[None, :]
+        chosen = np.argmax(ok, axis=0)
+    has = V.any(axis=0)
+    if overlap != "finest":
+        chosen = _steady(chosen, V, has, min_run, g)
+    keep = has & (chosen == src)                                       # a point of the chosen part
+    g, chosen = g[keep], chosen[keep]
+    outI = np.empty(g.size); outS = np.empty(g.size)
+    for k, p in enumerate(parts):
+        m = chosen == k
+        if m.any():
+            idx = np.searchsorted(p.curve.q, g[m])
+            idx = np.clip(idx, 0, p.curve.q.size - 1)
+            outI[m] = p.curve.I[idx]; outS[m] = p.curve.sigma[idx]
+    if overlap == "weighted" and len(parts) > 1 and g.size:
+        Vg = np.array([c.valid(g) for c in cov]) & np.array([V[k][keep] for k in range(len(parts))])
+        avg = Vg.sum(axis=0) > 1
+        if smooth_only:
+            with np.errstate(divide="ignore", invalid="ignore"):
+                avg &= ~_features(g, outI, outS / np.abs(outI))
+        if avg.any():
+            num = np.zeros(g.size); den = np.zeros(g.size); var = np.zeros(g.size)
+            for k, p in enumerate(parts):
+                Ik = np.interp(g, p.curve.q, p.curve.I); sk = np.interp(g, p.curve.q, p.curve.sigma)
+                w = np.where(Vg[k] & avg & (sk > 0) & np.isfinite(sk), _weights(Ik, sk, weights), 0.0)
+                num += w * Ik; den += w; var += (w * sk) ** 2
+            a = avg & (den > 0)
+            outI[a] = num[a] / den[a]; outS[a] = np.sqrt(var[a]) / den[a]
+    out = Curve(g, outI, outS, {})
+    # which configuration was used where (the joins)
+    used = []
+    for k in chosen:
+        name = f"{parts[k].config} {parts[k].source}"
+        if not used or used[-1]["part"] != name:
+            used.append({"part": name, "n": 0})
+        used[-1]["n"] += 1
+    pos = 0
+    for u in used:
+        u["q_from"], u["q_to"] = round(float(g[pos]), 4), round(float(g[pos + u["n"] - 1]), 4)
+        pos += u["n"]
     ratios = []
     for i in range(len(parts)):
         for j in range(i + 1, len(parts)):
@@ -106,7 +276,8 @@ def combine(parts: list[Part], q_lo: float = -np.inf, q_hi: float = np.inf, weig
             if r is not None:
                 ratios.append({"a": f"{parts[i].config} {parts[i].source}", "b": f"{parts[j].config} {parts[j].source}",
                                "ratio": round(r, 4)})
-    return out, {"parts": [f"{p.config} {p.source}" for p in parts], "overlaps": ratios}
+    return out, {"parts": [f"{p.config} {p.source}" for p in parts], "overlaps": ratios,
+                 "used": [u for u in used if u["n"] >= 3] or used, "overlap": overlap, "scaled": factors}
 
 
 def merge_sample(parts: list[Part], opt: MergeOptions = MergeOptions()) -> dict[str, tuple[Curve, dict]]:
@@ -123,29 +294,29 @@ def merge_sample(parts: list[Part], opt: MergeOptions = MergeOptions()) -> dict[
         for p in parts:
             by.setdefault(p.meta.get("sdd_stored_mm") and int(round(p.meta["sdd_stored_mm"])) or p.config, []).append(p)
         for d, ps in by.items():
-            out[f"{d}mm" if isinstance(d, int) else str(d)] = combine(ps, weights=opt.weights, overlap=opt.overlap)
+            out[f"{d}mm" if isinstance(d, int) else str(d)] = combine(ps, weights=opt.weights, overlap=opt.overlap, prefer_finer=opt.prefer_finer, trim=opt.trim, smooth_only=opt.weighted_smooth_only, fill_holes=opt.fill_holes, scale=opt.scale)
         return _flag(out, opt)
     if opt.mode == "sddr":
         for lo, hi in opt.sdd_ranges:
             ps = [p for p in parts if lo <= (p.meta.get("sdd_stored_mm") or 0) <= hi]
             if ps:
-                out[f"sdd{int(lo)}-{int(hi)}"] = combine(ps, weights=opt.weights, overlap=opt.overlap)
+                out[f"sdd{int(lo)}-{int(hi)}"] = combine(ps, weights=opt.weights, overlap=opt.overlap, prefer_finer=opt.prefer_finer, trim=opt.trim, smooth_only=opt.weighted_smooth_only, fill_holes=opt.fill_holes, scale=opt.scale)
         return _flag(out, opt)
     if opt.mode == "source":
         for src in ("Cu", "Mo"):
             ps = [p for p in parts if p.source == src]
             if ps:
-                out[src] = combine(ps, weights=opt.weights, overlap=opt.overlap)
+                out[src] = combine(ps, weights=opt.weights, overlap=opt.overlap, prefer_finer=opt.prefer_finer, trim=opt.trim, smooth_only=opt.weighted_smooth_only, fill_holes=opt.fill_holes, scale=opt.scale)
         return _flag(out, opt)
     if opt.mode == "ranges":
         edges = [-np.inf] + sorted(float(b) for b in opt.q_bounds) + [np.inf]
         for i in range(len(edges) - 1):
-            c = combine(cu, q_lo=edges[i], q_hi=edges[i + 1], weights=opt.weights, overlap=opt.overlap)
+            c = combine(cu, q_lo=edges[i], q_hi=edges[i + 1], weights=opt.weights, overlap=opt.overlap, prefer_finer=opt.prefer_finer, trim=opt.trim, smooth_only=opt.weighted_smooth_only, fill_holes=opt.fill_holes, scale=opt.scale)
             if c[0].q.size:
                 det = "SAXS" if edges[i + 1] <= opt.q_split else "WAXS"
                 out[f"q{i}_{det}"] = c
         if mo:
-            out["Mo_WAXS"] = combine(mo, weights=opt.weights, overlap=opt.overlap)
+            out["Mo_WAXS"] = combine(mo, weights=opt.weights, overlap=opt.overlap, prefer_finer=opt.prefer_finer, trim=opt.trim, smooth_only=opt.weighted_smooth_only, fill_holes=opt.fill_holes, scale=opt.scale)
         return _flag(out, opt)
     if opt.mode == "msplit":
         # merge first: one curve over the whole q range, then cut that curve at the given q values.
@@ -154,7 +325,7 @@ def merge_sample(parts: list[Part], opt: MergeOptions = MergeOptions()) -> dict[
         # (a merged point depends only on the configurations at that q); this mode fixes the order
         # and keeps the merged curve, so a future range-dependent step cannot change it.
         if cu:
-            full, info = combine(cu, weights=opt.weights, overlap=opt.overlap)
+            full, info = combine(cu, weights=opt.weights, overlap=opt.overlap, prefer_finer=opt.prefer_finer, trim=opt.trim, smooth_only=opt.weighted_smooth_only, fill_holes=opt.fill_holes, scale=opt.scale)
             edges = [-np.inf] + sorted(float(b) for b in opt.split_bounds) + [np.inf]
             n = len(edges) - 1
             for i in range(n):
@@ -169,21 +340,21 @@ def merge_sample(parts: list[Part], opt: MergeOptions = MergeOptions()) -> dict[
             if opt.keep_full:
                 out["full"] = (full, {**info, "cut": None})
         if mo:
-            out["Mo_WAXS"] = combine(mo, weights=opt.weights, overlap=opt.overlap)
+            out["Mo_WAXS"] = combine(mo, weights=opt.weights, overlap=opt.overlap, prefer_finer=opt.prefer_finer, trim=opt.trim, smooth_only=opt.weighted_smooth_only, fill_holes=opt.fill_holes, scale=opt.scale)
         return _flag(out, opt)
     if opt.mode == "single":
         if cu:
-            out["SWAXS"] = combine(cu, weights=opt.weights, overlap=opt.overlap)
+            out["SWAXS"] = combine(cu, weights=opt.weights, overlap=opt.overlap, prefer_finer=opt.prefer_finer, trim=opt.trim, smooth_only=opt.weighted_smooth_only, fill_holes=opt.fill_holes, scale=opt.scale)
     else:
         if cu:
-            s = combine(cu, q_hi=opt.q_split, weights=opt.weights, overlap=opt.overlap)
-            w = combine(cu, q_lo=opt.q_split, weights=opt.weights, overlap=opt.overlap)
+            s = combine(cu, q_hi=opt.q_split, weights=opt.weights, overlap=opt.overlap, prefer_finer=opt.prefer_finer, trim=opt.trim, smooth_only=opt.weighted_smooth_only, fill_holes=opt.fill_holes, scale=opt.scale)
+            w = combine(cu, q_lo=opt.q_split, weights=opt.weights, overlap=opt.overlap, prefer_finer=opt.prefer_finer, trim=opt.trim, smooth_only=opt.weighted_smooth_only, fill_holes=opt.fill_holes, scale=opt.scale)
             if s[0].q.size:
                 out["SAXS"] = s
             if w[0].q.size:
                 out["WAXS"] = w
     if mo:
-        out["Mo_WAXS"] = combine(mo, weights=opt.weights, overlap=opt.overlap)
+        out["Mo_WAXS"] = combine(mo, weights=opt.weights, overlap=opt.overlap, prefer_finer=opt.prefer_finer, trim=opt.trim, smooth_only=opt.weighted_smooth_only, fill_holes=opt.fill_holes, scale=opt.scale)
     return _flag(out, opt)
 
 
@@ -191,4 +362,6 @@ def _flag(out, opt):
     for tag, (c, info) in out.items():
         info["flags"] = [f"overlap {o['a']} / {o['b']} = {o['ratio']:.3f}" for o in info.get("overlaps", [])
                          if abs(o["ratio"] - 1) > opt.overlap_limit]
+        info["flags"] += [f"{k} scaled x {f:.3f} to match the finer configurations" for k, f in (info.get("scaled") or {}).items()
+                          if abs(f - 1) > opt.overlap_limit]
     return out

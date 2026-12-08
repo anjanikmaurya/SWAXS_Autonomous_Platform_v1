@@ -7,6 +7,17 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint 700: merging by lowest error, gap filling, merge after background, centre from the ring fit
+
+- New default for overlaps: lowest error per unit q wins, with one join per crossover (no flicker), each
+  point a measured one. Fixes the noisy SAXS tail near 4.6 nm⁻¹ and the straight lines across WAXS gaps
+  (9-15 nm⁻¹) seen on the Ni zeolites: a configuration's gaps are now filled from the next one. Finest
+  and weighted (weighted now only where the curve is smooth) remain; optional scale matching.
+- Merge after background, in the reduction: per-configuration Blank subtraction, then merge, to
+  `1D/<det>/Subtracted/*_sub.dat`.
+- Fit now picks the best of distance-only and ring-fit (distance + centre, optionally tilt) by the q check
+  and stores a fixed centre with it; 59 mm LaB₆: worst ring 0.40 % → 0.19 %.
+
 ### SAXSpoint 700: the last reduction options built; "Ready to watch" removed
 
 - Detector tilt fit on a standard (points per ring, part of the ring used): pyFAI geometry refinement of

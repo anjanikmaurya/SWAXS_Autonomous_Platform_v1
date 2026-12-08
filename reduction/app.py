@@ -1741,32 +1741,34 @@ def sp_fit():
         tiles = [read_measurement(f.path) for f in m.files]
         centre = s.integration.centre if s.integration.centre != "manual" else "beam_image"
         r = fit_from_tiles(tiles, b.get("standard", "agbeh"), b.get("guess_mm"), masks=s.masks, centre=centre)
+        from src.reduction.saxspoint.calib_fit import best_calibration, fit_geometry_from_tiles   # noqa: PLC0415
         geo = None
-        if b.get("tilt"):                                     # step 2: distance, centre and tilt on ring points
-            from src.reduction.saxspoint.calib_fit import fit_geometry_from_tiles   # noqa: PLC0415
+        try:                                                  # distance + centre (+ tilt) on ring points
             geo = fit_geometry_from_tiles(tiles, r["standard"], r["distance_mm"], [x["q_expected"] for x in r["rings"]],
-                                          masks=s.masks, centre=centre, tilt=True,
+                                          masks=s.masks, centre=centre, tilt=bool(b.get("tilt")),
                                           points_per_q=float(b.get("points_per_q") or 20),
                                           arc_deg=float(b.get("arc_deg") or 360))
             r["geometry"] = {k: (list(v) if isinstance(v, tuple) else v) for k, v in geo.items()}
+        except ValueError as e:                               # too few ring points: distance only
+            r["geometry_error"] = str(e)
+        choice = best_calibration(tiles, r["standard"], m.sdd_mm, r, geo, masks=s.masks, centre=centre)
+        r["candidates"] = [{k: v for k, v in c.items() if k != "calibration"} for c in choice["candidates"]]
+        r["chosen"] = choice["best"]["name"]
         if b.get("apply"):
             path = s.poni_dir / _sp_geo.CAL_FILE
             t = _sp_geo.CalibrationTable.load(path)
-            origin = (f"fit: {r['standard']} {m.files[0].path.name}, {r['n_rings']} rings, "
-                      f"max {r['max_error_pct']:.2f} %")
-            if geo and not geo.get("tilt_significant"):         # the tilt did not help: distance + centre only
-                nt = geo["no_tilt"]
-                t.add(_sp_geo.Calibration(m.sdd_mm, m.source, distance_m=nt["distance_m"],
-                                          centre_shift_px=tuple(nt["centre_shift_px"]),
-                                          origin=origin + f", ring fit without tilt (a tilt of {geo['tilt_mrad']:.2f} mrad "
-                                                          f"lowered the rms by < 10 %)"))
-            elif geo:
-                t.add(_sp_geo.Calibration(m.sdd_mm, m.source, distance_m=geo["distance_m"],
-                                          centre_shift_px=tuple(geo["centre_shift_px"]), rot1=geo["rot1"],
-                                          rot2=geo["rot2"], poni_offset_m=tuple(geo["poni_offset_m"]),
-                                          origin=origin + f", tilt {geo['tilt_mrad']:.2f} mrad from {geo['n_points']} points"))
-            else:
-                t.add(_sp_geo.Calibration(m.sdd_mm, m.source, distance_m=r["distance_mm"] / 1000, origin=origin))
+            cal = choice["best"]["calibration"]
+            cal.origin = (f"fit: {r['standard']} {m.files[0].path.name}, {r['chosen']}, worst ring "
+                          f"{choice['best']['worst_pct']:.2f} %")
+            t.add(cal)
+            other = "Mo" if m.source == "Cu" else "Cu"          # the other source at this distance: same distance,
+            try:                                                # its own centre from its beam image
+                t.get(m.sdd_mm, other)
+            except _sp_geo.CalibrationError:
+                t.add(_sp_geo.Calibration(m.sdd_mm, other, distance_m=cal.distance_m,
+                                          origin=f"distance from the {m.source} fit ({m.files[0].path.name}); "
+                                                 f"centre from the {other} beam image"))
+                r["also_added"] = f"{m.sdd_mm} mm {other}"
             path.parent.mkdir(parents=True, exist_ok=True)
             t.save(path)
             r["applied"] = True

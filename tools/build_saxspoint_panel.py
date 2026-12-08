@@ -36,7 +36,6 @@ NOT_BUILT = {
     # step 7
     "p_wm": "SAXS + WAXS module (no module data or file format yet)",
     # step 8
-    "o_when=after": "merging after background (needs the Background app)",
     "e_ba": "Born Again export (its .pro format is not documented here)",
     "e_pdhl": "line profile in the PDH file for line focus (no line-collimation data to check it on)",
     "e_atl": "beam profile in the ATSAS file for line focus (no line-collimation data to check it on)",
@@ -67,9 +66,23 @@ ADDED = {
     "c6": ("Curve ends", '<div class="ir"><span class="hint">drop bins with fewer than</span><input type="number" id="sp-minfrac" step="0.01" style="width:70px">'
            '<span class="hint">× the median pixels per bin</span></div>', "A bin fed by a few corner pixels is not a measurement."),
     "c7": ("Tiles per panorama", '<div class="ir"><input type="number" id="sp-tiles" style="width:70px"><span class="hint">tiles (3 × 3 = 9)</span></div>', ""),
-    "c8": ("Overlaps", '<div class="ir"><select id="sp-ov"><option value="finest">the finest configuration wins (default)</option>'
-           '<option value="weighted">weighted average (SAXSanalysis 8.4; uses the weights above)</option></select></div>',
-           "Configurations differ in resolution (Bragg peaks) and in the illuminated spot (Extreme WAXS T 0.46 vs 0.37 for FAU): averaging would mix them."),
+    "c8": ("Overlaps", '<div class="ir"><select id="sp-ov" style="width:340px">'
+           '<option value="crossover">lowest error wins, switch at the crossover (default)</option>'
+           '<option value="finest">the finest configuration wins</option>'
+           '<option value="weighted">weighted average (SAXSanalysis 8.4; uses the weights above)</option></select></div>'
+           '<div class="ir"><span class="hint">keep the finer configuration while its error is within</span>'
+           '<input type="number" id="sp-pf" step="0.1" style="width:60px"><span class="hint">× the best</span></div>'
+           '<div class="ir"><span class="hint">finest / weighted: drop points noisier than</span>'
+           '<input type="number" id="sp-trim" step="0.5" style="width:60px"><span class="hint">× the best other configuration</span></div>'
+           '<div class="ir"><label class="inline" style="gap:6px"><input type="checkbox" id="sp-wsm"><span>weighted: average only where the curve is smooth (peaks: lowest error)</span></label></div>'
+           '<div class="ir"><label class="inline" style="gap:6px"><input type="checkbox" id="sp-holes"><span>fill a configuration\'s gaps (module gaps, holder shadow) from the next one</span></label></div>'
+           '<div class="ir"><span class="hint">scale</span><select id="sp-scale" style="width:330px">'
+           '<option value="none">none: report the overlap ratios (default)</option>'
+           '<option value="match">match each configuration to the finer ones</option></select></div>',
+           "Errors are compared per unit q (σ/I × √bin width, over ±3 % in q), so a coarse configuration does not win just by "
+           "having wider bins. Each point comes from one measurement, so Bragg peaks keep their resolution; the q ranges used "
+           "are written in the file header. Scaling corrects a real difference (Extreme WAXS sees another spot: T 0.46 vs 0.37 "
+           "for FAU, about 10 % lower in the reference zeolites): use it knowingly."),
 }
 
 
@@ -313,6 +326,23 @@ def update_wording(soup) -> None:
         if lab.get_text(strip=True).startswith("prepare: q range for centring"):
             lab.string = "prepare: centre on offsets from"
     hint_after("advanced-desmear-line-collimation-2", "mm (blank = all)")
+    # step 8: merge after background (built December 2026, here rather than in the Background app)
+    sel = soup.find(id="o_when")
+    if sel is not None:
+        for o in sel.find_all("option"):
+            if o.get("value") == "after":
+                o.string = "After background: subtract each configuration's Blank, then merge"
+        blk = soup.find("div", attrs={"data-show": "o_when:after"})
+        if blk is not None:
+            blk.clear()
+            blk.append(BeautifulSoup(
+                '<div class="subopt"><div class="ir"><span class="hint">Blank sample name contains</span>'
+                '<input type="text" id="sp-blank" style="width:120px"></div>'
+                '<span class="hint">Each configuration minus the Blank\'s same configuration and source, at scale 1 (both are '
+                'already divided by t, I₀, T and ΔΩ), then merged with the rules below: 1D/SAXS/Subtracted/&lt;sample&gt;_0001_SAXS_sub.dat '
+                'and _WAXS_sub.dat. The merged Reduction files are still written. A configuration without its Blank is left out '
+                '(logged); samples are redone when a new Blank arrives. Do not run the Background app on these samples as well.</span>'
+                '<span class="new-tag">added December 2026</span></div>', "html.parser"))
     # step 8: name parts
     for i, t in (("e_n2", "(per-frame exports, with \"each frame\" in step 3)"), ("e_n7", "(mm, from the sample stage)")):
         e = soup.find(id=i)

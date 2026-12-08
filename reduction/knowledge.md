@@ -301,8 +301,26 @@ a pass every N seconds).
   is found automatically (isotropic samples; switch off for oriented ones) and the data are cut where it
   covers most of the ring (2θ = 44° on the reference Extreme WAXS panoramas).
 - **Output**: `1D/SAXS/Reduction/<sample>_0001_SAXS.dat` (q < 7 nm⁻¹), `1D/WAXS/Reduction/<sample>_0001_WAXS.dat`,
-  `<sample>_Mo_0001_WAXS.dat`; each configuration in `Reduction/extra/`; reports in `1D/reports/`. In an
-  overlap the finest configuration (longest distance) is used; a mismatch is flagged, never rescaled.
+  `<sample>_Mo_0001_WAXS.dat`; each configuration in `Reduction/extra/`; reports in `1D/reports/`.
+- **Overlaps** (step 8, default *lowest error wins*): at each q the configuration with the lowest error per
+  unit q (σ/I × √bin width, over ±3 % in q) is used, a finer one kept while within 1.5 × the best. Every
+  point is a measured point of one configuration (peaks keep their resolution); the noisy end of a
+  configuration is replaced by the next; a configuration's gaps (module gaps, holder shadow) are filled
+  from the next one and never bridged by a straight line. The q ranges used are in the file header
+  ("used:"). Also: *finest wins*, *weighted* (averages only where the curve is smooth). Overlap ratios
+  are flagged; *scale: match* (off by default) scales each configuration to the finer ones (on the
+  reference zeolites Extreme WAXS is about 10 % low: another illuminated spot).
+- **Merge after background** (step 8, When to merge): each configuration minus the Blank's same
+  configuration and source (scale 1; per configuration the latest Blank measurement that has it), then
+  merged: `1D/<det>/Subtracted/<sample>_0001_<det>_sub.dat`. Samples are redone when a Blank arrives; a
+  configuration without a Blank is left out. Don't also run the Background app on these samples.
+- **Calibration check, 59 mm LaB₆ (December 2026)**: with the +11.8 mm offset and the beam-image centre the
+  rings are off by up to +0.40 % (q too high); Fit now gives 70.99 mm with a ring-fit centre 3 px above the
+  beam-image one, worst ring 0.19 %. Fit now now tries the distance fit and the ring fit (distance + centre,
+  + tilt if ticked) and applies the one with the smallest worst ring error; the other source at that
+  distance gets the same distance, with its own beam-image centre. The 478 mm LaB₆ file is one centre
+  tile (q ≤ 6.9 nm⁻¹, below the first LaB₆ ring at 15.1), so it cannot calibrate 478 mm: measure AgBeh
+  there, or a LaB₆ panorama. There is no standard at 1598 mm in this experiment.
 - **Stopping**: Run now has a Stop button; Stop, or switching Watch off, ends the pass after the measurement in
   progress (a few seconds; the badge shows "Stopping…"). Finished measurements are kept and not redone; the
   rest are taken up on the next run. Progress is saved after every measurement, so even a killed app loses

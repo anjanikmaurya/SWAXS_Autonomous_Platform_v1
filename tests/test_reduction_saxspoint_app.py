@@ -127,7 +127,7 @@ def test_not_built_options_are_tagged_and_locked():
         assert not soup.find(id=i).has_attr("disabled"), i
     assert "not built" not in soup.find(id="a_des").find("option", attrs={"value": "lw"}).get_text()
     assert not soup.find(id="a_des").find("option", attrs={"value": "lw"}).has_attr("disabled")
-    assert "(not built yet)" in soup.find(id="o_when").find("option", attrs={"value": "after"}).get_text()
+    assert not soup.find(id="o_when").find("option", attrs={"value": "after"}).has_attr("disabled")   # built Dec 2026
     assert "(not built yet)" not in soup.find(id="g_src").find("option", attrs={"value": "fit"}).get_text()
     assert soup.find(id="c5-transmission-check-0")["value"] == "0"          # opt-in
     assert len(soup.select(".nb-tag")) == 4

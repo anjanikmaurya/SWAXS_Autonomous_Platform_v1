@@ -117,7 +117,9 @@ const SP_FIELDS = [   // [control id, settings path, kind or {get,set}]
   ['i_fitcopy', 'integration.fit_copy', 'b'], ['c6-copy-for-fitting-0', 'integration.fit_copy_points', 'i'],
   ['sp-minfrac', 'integration.min_pixel_fraction', 'n'], ['sp-tiles', 'tiles_expected', 'i'], ['c7-panorama-0', 'wait_tiles_s', minutes],
   ['o_mode', 'merge.mode'], ['c8-output-files-0', 'merge.q_split', 'n'], ['c8-output-files-1', 'merge.q_bounds', nlist],
-  ['o_mo', 'merge.mo'], ['o_w', 'merge.weights'], ['c8-merge-weights-0', 'merge.overlap_limit', pct], ['sp-ov', 'merge.overlap'],
+  ['o_mo', 'merge.mo'], ['o_w', 'merge.weights'], ['c8-merge-weights-0', 'merge.overlap_limit', pct], ['sp-ov', 'merge.overlap'], ['sp-pf', 'merge.prefer_finer', 'n'], ['sp-trim', 'merge.trim', 'n'],
+  ['sp-wsm', 'merge.weighted_smooth_only', 'b'], ['sp-holes', 'merge.fill_holes', 'b'], ['sp-scale', 'merge.scale'],
+  ['o_when', 'merge.when'], ['sp-blank', 'merge.blank'],
   // built after the first port (December 2026)
   ['s1prot', 'protocol'], ['c1-experiment-protocol-0', 'protocol_file'],
   ['c3-combine-frames-0', 'frames.median_n', 'i'], ['f_sep', 'frames.per_file', 'b'],
@@ -346,10 +348,14 @@ async function spFit(apply) {
                                          points_per_q: +$sp('c4-geometry-from-5').value || 20,
                                          arc_deg: +$sp('c4-geometry-from-6').value || 360})})).json();
   if (!d.ok) { $sp('sp-fit-res').innerHTML = '<span class="st-rev">' + d.error + '</span>'; return; }
-  $sp('sp-fit-res').innerHTML = `distance <b>${d.distance_mm.toFixed(2)} mm</b> (stored ${d.stored_mm.toFixed(2)}, offset ${d.offset_mm.toFixed(2)} mm) from ${d.n_rings} rings, worst ${d.max_error_pct.toFixed(2)} %` +
-    (d.geometry ? `<br>with tilt: distance <b>${(d.geometry.distance_m * 1000).toFixed(2)} mm</b>, tilt <b>${d.geometry.tilt_mrad.toFixed(2)} mrad</b> (file ${d.geometry.file_tilt_mrad.toFixed(2)}), beam centre ${d.geometry.beam_rc[1].toFixed(1)}, ${d.geometry.beam_rc[0].toFixed(1)} px, ${d.geometry.n_points} points on ${d.geometry.n_rings} rings, rms ${d.geometry.rms_deg.toFixed(4)}° (${d.geometry.rms_no_tilt_deg.toFixed(4)}° without tilt)` +
-      (d.geometry.tilt_significant ? ' · <span class="st-done">tilt kept</span>' : ' · <span class="st-rev">the tilt lowers the rms by less than 10 %: Apply stores distance and centre without it</span>') : '') +
-    (d.applied ? ' · <span class="st-done">added to the calibration table</span>' : ' · press Apply to use it');
+  const g = d.geometry;
+  $sp('sp-fit-res').innerHTML = `distance fit <b>${d.distance_mm.toFixed(2)} mm</b> (stored ${d.stored_mm.toFixed(2)}, offset ${d.offset_mm.toFixed(2)} mm) from ${d.n_rings} rings` +
+    (g ? `<br>ring fit: ${g.n_points} points on ${g.n_rings} rings, beam centre ${g.beam_rc[1].toFixed(1)}, ${g.beam_rc[0].toFixed(1)} px` +
+         (g.tilt_fitted ? `, tilt ${g.tilt_mrad.toFixed(2)} mrad (file ${g.file_tilt_mrad.toFixed(2)}), rms ${g.rms_deg.toFixed(4)}° vs ${g.rms_no_tilt_deg.toFixed(4)}° without` : '') : '') +
+    (d.geometry_error ? `<br><span class="st-rev">ring fit: ${d.geometry_error}</span>` : '') +
+    '<table class="sp-tbl" style="margin-top:4px"><tr><th>Calibration tried</th><th>ring errors (%)</th><th>worst</th></tr>' +
+    (d.candidates || []).map(c => `<tr><td>${c.name === d.chosen ? '<b>' + c.name + '</b> ✓' : c.name}</td><td class="mono">${c.rings.map(x => (x > 0 ? '+' : '') + x.toFixed(2)).join('  ')}</td><td>${c.worst_pct == null ? '-' : c.worst_pct.toFixed(2) + ' %'}</td></tr>`).join('') + '</table>' +
+    (d.applied ? `<span class="st-done">${d.chosen} added to the calibration table</span>` + (d.also_added ? ` (and ${d.also_added}: same distance, centre from its beam image)` : '') : 'press Apply to use the ✓ one');
   if (d.applied) spCal();
 }
 async function spFitTest() { const x = (SP.stds || [])[+$sp('g_stdf').value]; if (!x) return; SP.testKey = x.key; SP.testStd = $sp('g_std').value; await spTest(); }

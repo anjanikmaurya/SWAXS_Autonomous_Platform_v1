@@ -44,6 +44,7 @@ class Calibration:
     rot1: float = 0.0              # detector tilt (pyFAI rot1, rot2, rad), from a geometry fit or a .poni
     rot2: float = 0.0
     poni_offset_m: tuple[float, float] = (0.0, 0.0)     # pyFAI PONI minus the beam centre (m): 0 without tilt
+    centre_fixed: bool = False     # the centre came from a ring fit on a standard: used instead of the beam image
 
     def distance_for(self, m: Measurement) -> float:
         if self.distance_m is not None:
@@ -209,7 +210,9 @@ def tile_geometries(tiles: list[Measurement], cal: Calibration, *, centre: str =
     ref = min(tiles, key=_beam_offset)                 # the centre tile (beam on the detector)
     r0, c0 = ref.beam_centre_px
     used = "file"
-    if centre == "beam_image":
+    if getattr(cal, "centre_fixed", False) and centre in ("beam_image", "file", "calibration"):
+        shift, used = cal.centre_shift_px, "calibration (ring fit on a standard)"
+    elif centre == "beam_image":
         bc = beam_centre_from_image(ref, box_mm)
         if bc is not None:
             shift, used = (bc[0] - r0, bc[1] - c0), "beam image (moments)"

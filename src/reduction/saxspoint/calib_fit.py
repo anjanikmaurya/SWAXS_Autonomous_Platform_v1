@@ -268,3 +268,39 @@ def fit_geometry_from_tiles(tiles, standard: str, distance_mm: float, rings_q, *
         r["no_tilt"] = {"distance_m": nt["distance_m"],
                         "centre_shift_px": (nt["beam_rc"][0] - r0, nt["beam_rc"][1] - c0)}
     return r
+
+
+def best_calibration(tiles, standard: str, sdd_mm: int, distance_fit: dict, geometry: dict | None, *,
+                     masks=None, centre: str = "beam_image") -> dict:
+    """Which calibration puts the standard's rings closest to their known q: the distance fit with
+    the beam-image centre, the ring fit (distance + centre), or the ring fit with tilt. Each is
+    tried by reducing the standard and running the q check; the one with the smallest worst ring
+    error wins (a tilt only when it was significant)."""
+    import dataclasses                                                 # noqa: PLC0415
+    from .correct import MaskOptions                                   # noqa: PLC0415
+    from .geometry import Calibration                                  # noqa: PLC0415
+    from .integrate import IntegrationOptions, reduce_measurement      # noqa: PLC0415
+    m0 = tiles[0]
+    cands = [("distance fit, beam-image centre",
+              Calibration(sdd_mm, m0.source, distance_m=distance_fit["distance_mm"] / 1e3))]
+    if geometry:
+        nt = geometry.get("no_tilt") or geometry
+        cands.append(("ring fit: distance + centre",
+                      Calibration(sdd_mm, m0.source, distance_m=nt["distance_m"],
+                                  centre_shift_px=tuple(nt["centre_shift_px"]), centre_fixed=True)))
+        if geometry.get("tilt_fitted") and geometry.get("tilt_significant"):
+            cands.append(("ring fit: distance + centre + tilt",
+                          Calibration(sdd_mm, m0.source, distance_m=geometry["distance_m"],
+                                      centre_shift_px=tuple(geometry["centre_shift_px"]), rot1=geometry["rot1"],
+                                      rot2=geometry["rot2"], poni_offset_m=tuple(geometry["poni_offset_m"]),
+                                      centre_fixed=True)))
+    opts = IntegrationOptions(mode="counts", centre=centre, fit_copy=False)
+    out = []
+    for name, cal in cands:
+        c = reduce_measurement(tiles, cal, masks=masks or MaskOptions(shadow="off"), opts=opts)
+        qc = q_check(c.q, c.I, standard)
+        out.append({"name": name, "calibration": cal, "worst_pct": qc["max_error_pct"],
+                    "rings": [round(r["error_pct"], 3) for r in qc["rings"]]})
+    ok = [o for o in out if o["worst_pct"] is not None]
+    best = min(ok, key=lambda o: o["worst_pct"]) if ok else out[0]
+    return {"best": best, "candidates": out}
