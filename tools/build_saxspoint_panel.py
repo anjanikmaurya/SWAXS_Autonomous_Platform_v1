@@ -416,6 +416,15 @@ def build() -> str:
     # wording decided after mockup v23 (December 2026): SAXSpoint files sit in <project>/2D, no 2D/SAXS
     for a, b in (("the project's 2D/SAXS when the reactor copies files", "the project's 2D folder when the reactor copies files"),
                  ("project 2D/SAXS", "project 2D"),
+                 (">also a stitched 2D image<", ">also the stitched image as arrays in extra/ (the pictures: step 8, 2D images)<"),
+                 ("Tick the stitched 2D image only to look at the pattern or draw masks.",
+                  "To look at the pattern use the 2D images of step 8 (detector and q-map, on by default); the stitched image here only adds its arrays to extra/."),
+                 ("In the Background app choose Fixed scale = 1.0: its default (auto) would rescale these data.",
+                  "Merging here (before background): in the Background app choose Fixed scale = 1.0, its default (auto) would rescale these data. With After background the subtracted files are written here: do not also run the Background app on these samples."),
+                 ("Next, in the Background app on 1D: one Blank for all samples or one per sample, at fixed scale 1.0:",
+                  "With When to merge = Here (before background), next in the Background app on 1D: one Blank for all samples or one per sample, at fixed scale 1.0:"),
+                 ("Pixel corrections run on the 2D image before integration;",
+                  "In a run the geometry (step 4) is worked out first, since the beamstop and holder-shadow masks of step 2 need the beam centre and 2θ; pixel corrections then run on the 2D image before integration;"),
                  ("Ready to watch shows \\u2713 for the data directory; the live log lists each new file",
                   "no warning above the steps; the live log lists each new file")):
         guide, page = guide.replace(a, b), page.replace(a, b)

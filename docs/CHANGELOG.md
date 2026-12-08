@@ -7,6 +7,17 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint 700: audit fixes
+
+- Direct-beam disc in a tile beside the beamstop: 8 mm (was 2 mm). The tile whose edge is next to the
+  beam read 2x (Extreme WAXS, to 6 mm) and 3x (SAXS, to 3 mm) the centre tile; per-configuration
+  curves were up to 32 % high at the lowest q (Extreme WAXS) and 3 % (SAXS). Now within 0.5 % of the
+  centre tile. The SAXS curve starts at q 0.07 instead of 0.057: those points came from the halo.
+- The stitched image in step 7 now only adds its arrays to extra/; its picture is step 8's detector image.
+- Guidance: the Background app's fixed scale 1.0 applies when merging before background; with After
+  background the Background app is not run on these samples. The processing-order note says the
+  geometry (step 4) is worked out before the masks of step 2 in a run.
+
 ### SAXSpoint 700: detector and q-map images in the pipeline
 
 - Each measurement now also gives a detector image (stitched, mm) and a q-map (q_x, q_y), counts per

@@ -238,7 +238,9 @@ def test_each_frame_and_each_file_outputs(tmp_path):
     assert (ex / "S_SAXS_Cu_0001_SAXS_tile11.dat").is_file() and (ex / "S_SAXS_Cu_0001_SAXS_tile12.dat").is_file()
     st = np.load(ex / "S_SAXS_Cu_0001_SAXS_stitched.npz")
     assert st["coverage"].max() >= 1 and st["image"].shape[1] > 100             # two tiles side by side
-    assert (ex / "S_SAXS_Cu_0001_SAXS_stitched.png").is_file()
+    assert not (ex / "S_SAXS_Cu_0001_SAXS_stitched.png").exists()          # the picture is step 8's detector image
+    assert (ex.parent / ".." / ".." / "SAXS" / "Reduction" / "2D" / "S_SAXS_Cu_0001_detector.png").resolve().is_file() or \
+        any(ex.parents[2].rglob("S_SAXS_Cu_0001_detector.png"))
 
 
 def test_seam_check_flags_a_tile_on_another_scale(tmp_path):
@@ -254,7 +256,8 @@ def test_seam_check_flags_a_tile_on_another_scale(tmp_path):
     c = tile((60.0, 70.0), 1.5, "c")
     for pair, flagged in (((a, b), False), ((a, c), True)):
         g, _ = tile_geometries(list(pair), CAL, centre="file")
-        mk, _ = build_masks(list(pair), g, NO)
+        import dataclasses  # noqa: PLC0415
+        mk, _ = build_masks(list(pair), g, dataclasses.replace(NO, direct_beam_radius_mm=1.0))   # 8 mm would cover this tiny tile
         comb = [combine_frames(t) for t in pair]
         r = seam_check(list(pair), g, mk, comb, [None, None], [1.0, 1.0])
         assert bool(r["flagged"]) is flagged, r

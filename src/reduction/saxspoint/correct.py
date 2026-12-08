@@ -28,7 +28,10 @@ class MaskOptions:
     threshold_on: bool = True
     threshold: tuple[float, float] = (0.0, 1e100)   # keep min <= I <= max (zero counts are data)
     direct_beam: str = "mask"                   # mask / drop (leave the tile out) / keep (diagnostics only)
-    direct_beam_radius_mm: float = 2.0          # disc round the direct beam in a tile beside the stop
+    direct_beam_radius_mm: float = 8.0          # disc round the direct beam in a tile beside the stop. 8 mm since
+    # December 2026: on the reference panoramas the tile whose edge is next to the beam (Pano21, beam 6 px
+    # off its edge) reads 2x the centre tile up to 6 mm from the beam (Extreme WAXS; 3x to 3 mm for SAXS)
+    # and agrees from 9 mm; 2 mm left that halo in. The same sky is measured by the centre tile.
     source: str = "auto"                        # auto / file (mask files per distance, added to the automatic one)
     files: dict = field(default_factory=dict)   # {"1598": "mask_1598.edf", ...} in the PONI directory
     user_mask: np.ndarray | None = None         # True = masked, same shape as the detector (set by the pipeline)

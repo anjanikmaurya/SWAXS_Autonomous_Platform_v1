@@ -599,8 +599,9 @@ class SaxspointPipeline:
                         bins=tuple(self.s.stitch_bins) if self.s.stitch_bins else None)
             base = part_path.with_name(part_path.stem + "_stitched")
             np.savez_compressed(base.with_suffix(".npz"), **st)
-            _png(st["image"], base.with_suffix(".png"), st["extent_mm"],
-                 title=f"{m.sample} {m.config} {m.source}: {len(tiles)} tile(s)")
+            if "detector" not in (self.s.images_2d or ()):            # else step 8 draws it (images.py)
+                _png(st["image"], base.with_suffix(".png"), st["extent_mm"],
+                     title=f"{m.sample} {m.config} {m.source}: {len(tiles)} tile(s)")
             if self.s.stitch_qmap or self.s.stitch_cake:
                 from .pixels import cake, pixel_set, qmap                  # noqa: PLC0415
                 ps = pixel_set(tiles, geoms, mlist, comb, flats, norms)
