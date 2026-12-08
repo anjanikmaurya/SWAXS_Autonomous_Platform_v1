@@ -28,6 +28,10 @@ def stitch(tiles, geoms, masks, comb, *, average: bool = True, bins: tuple[int, 
         per.append((((C - g.beam_rc[1]) * px * 1e3)[ok], (-(R - g.beam_rc[0]) * py * 1e3)[ok],
                     c.image[ok], c.variance[ok], edge[ok].astype(float)))
         del R, C, edge
+    per = [t for t in per if t[0].size]                             # a tile masked out entirely (shadow cut)
+    if not per:
+        return {"image": np.full((1, 1), np.nan), "sigma": np.full((1, 1), np.nan), "coverage": np.zeros((1, 1)),
+                "extent_mm": [0.0, 0.0, 0.0, 0.0], "overlap": overlap}
     xmin = min(t[0].min() for t in per); xmax = max(t[0].max() for t in per)
     ymin = min(t[1].min() for t in per); ymax = max(t[1].max() for t in per)
     nx = bins[0] if bins else max(1, int(np.ceil((xmax - xmin) / pitch)) + 1)

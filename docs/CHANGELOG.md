@@ -7,6 +7,14 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint 700: 2D images scaled from the data
+
+- New `src/reduction/saxspoint/display.py`: log colour scale set without the beam core (inner 2 % of the
+  area), 2nd-99.5th percentile, at most 4 decades; sparse images averaged in n x n cells until fewer
+  than 30 % are 0; 0 counts black, masked grey, colour bar with units. Used for the stitched PNG the
+  pipeline writes (was a bare log image without a scale).
+- Fixed: stitching failed when a whole tile was masked (the Extreme WAXS upper tiles beyond the shadow cut).
+
 ### SAXSpoint 700: holder shadow per configuration
 
 - Step 2 sets the holder-shadow search per configuration (default off for SAXS, on for WAXS and

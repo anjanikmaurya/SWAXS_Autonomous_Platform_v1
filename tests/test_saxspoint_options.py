@@ -525,3 +525,14 @@ def test_holder_shadow_is_set_per_configuration(tmp_path):
     assert shadow_for(MaskOptions(shadow_by_config={"WAXS": "off"}), w) == "off"
     o = MaskOptions(shadow="off", shadow_by_config={"WAXS": "auto"})
     assert (shadow_for(o, w), shadow_for(o, e), shadow_for(o, x)) == ("auto", "off", "off")
+
+
+def test_stitch_skips_a_tile_masked_out_entirely(tmp_path):
+    from src.reduction.saxspoint.correct import Combined  # noqa: PLC0415
+    from src.reduction.saxspoint.geometry import TileGeometry  # noqa: PLC0415
+    from src.reduction.saxspoint.panorama import stitch  # noqa: PLC0415
+    m = read_measurement(write_h5z(tmp_path / FN, bad_pixel=None))
+    a = np.ones(m.shape)
+    st = stitch([m, m], [TileGeometry(m, (60.0, 50.0), 0.1)] * 2, [np.zeros(m.shape, bool), np.ones(m.shape, bool)],
+                [Combined(a, a, 1.0)] * 2)
+    assert np.nanmax(st["image"]) == 1.0

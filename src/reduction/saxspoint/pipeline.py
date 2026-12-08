@@ -56,21 +56,11 @@ def _walk(root: Path):
     return sorted(out)
 
 
-def _png(img, path: Path) -> None:
-    import matplotlib                                                   # noqa: PLC0415
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt                                     # noqa: PLC0415
-    try:
-        from src.plot_lock import MPL_LOCK as lock                      # noqa: PLC0415
-    except Exception:                                                   # noqa: BLE001
-        import threading                                                # noqa: PLC0415
-        lock = threading.Lock()
-    with lock:
-        fig, ax = plt.subplots(figsize=(6, 6))
-        ax.imshow(np.log10(np.clip(img, 1e-3, None)), cmap="magma")
-        ax.set_axis_off()
-        fig.savefig(path, dpi=100, bbox_inches="tight")
-        plt.close(fig)
+def _png(img, path: Path, extent=None, title: str = "") -> None:
+    """The stitched image as a PNG, with a colour scale chosen from the data (display.py)."""
+    from .display import save_png                                       # noqa: PLC0415
+    save_png(img, path, extent, title=title, origin="upper", label="counts per pixel (mean frame)",
+             xlabel="x (mm, from the beam)", ylabel="y (mm)")
 
 
 def load_mask_file(path: Path) -> np.ndarray:
@@ -565,7 +555,8 @@ class SaxspointPipeline:
                         bins=tuple(self.s.stitch_bins) if self.s.stitch_bins else None)
             base = part_path.with_name(part_path.stem + "_stitched")
             np.savez_compressed(base.with_suffix(".npz"), **st)
-            _png(st["image"], base.with_suffix(".png"))
+            _png(st["image"], base.with_suffix(".png"), st["extent_mm"],
+                 title=f"{m.sample} {m.config} {m.source}: {len(tiles)} tile(s)")
             if self.s.stitch_qmap or self.s.stitch_cake:
                 from .pixels import cake, pixel_set, qmap                  # noqa: PLC0415
                 ps = pixel_set(tiles, geoms, mlist, comb, flats, norms)
