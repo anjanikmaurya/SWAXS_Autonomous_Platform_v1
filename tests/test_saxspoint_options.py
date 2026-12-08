@@ -230,7 +230,9 @@ def test_each_frame_and_each_file_outputs(tmp_path):
         os.utime(p, (time.time() - 60, time.time() - 60))
     proj = tmp_path / "proj"; (proj / "poni").mkdir(parents=True)
     CalibrationTable([CAL]).save(proj / "poni" / CAL_FILE)
-    s = PipelineSettings(data_directory=str(tmp_path / "frames"), project_root=str(proj), masks=NO, tiles_expected=2,
+    import dataclasses  # noqa: PLC0415
+    s = PipelineSettings(data_directory=str(tmp_path / "frames"), project_root=str(proj),
+                         masks=dataclasses.replace(NO, direct_beam_radius_mm=1.0), tiles_expected=2,   # 20 mm > this 9 mm tile
                          frames=FO(each_frame=True, per_file=True), stitch=True, seam_check=True)
     SaxspointPipeline(s).run_once()
     ex = proj / "1D" / "SAXS" / "Reduction" / "extra"
