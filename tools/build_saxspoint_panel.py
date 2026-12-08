@@ -385,10 +385,7 @@ def update_wording(soup) -> None:
     # defaults of December 2026 (the page shows them until the settings load)
     e = soup.find(id="c2-direct-beam-in-a-panoram-0")
     if e is not None:
-        e["value"] = "8"
-        h = e.find_next_sibling("span", class_="hint")
-        if h is not None and "2 mm" in h.get_text():
-            h.string = h.get_text().replace("2 mm", "8 mm")
+        e["value"] = "20"
     e = soup.find(id="c8-compare-with-saxsanalysi-1")
     if e is not None:
         e["value"] = "5"
@@ -454,7 +451,9 @@ def build() -> str:
                  ("project 2D/SAXS", "project 2D"),
                  (">also a stitched 2D image<", ">also the stitched image as arrays in extra/ (the pictures: step 8, 2D images)<"),
                  ("Mask, leave out, or keep.</td><td>mask, 2 mm</td><td>0.5 to 10 mm</td>",
-                  "Mask, leave out, or keep. 8 mm: that tile's edge next to the beam reads 2-3x high up to 6 mm.</td><td>mask, 8 mm</td><td>2 to 15 mm</td>"),
+                  "Mask, leave out, or keep. 20 mm: in the tile beside the stop the beam is not behind the beamstop; its tails read up to 20x high near the beam (Blank) and 1.06x at 16-22 mm. The centre tile measures the same q.</td><td>mask, 20 mm</td><td>2 to 30 mm</td>"),
+                 ("when a SAXSanalysis 1D export of the same measurement is found",
+                  "when a SAXSanalysis 1D export of the same measurement is found (WAXS and Extreme WAXS; its SAXS exports are not in counts)"),
                  ("Tick the stitched 2D image only to look at the pattern or draw masks.",
                   "To look at the pattern use the 2D images of step 8 (detector and q-map, on by default); the stitched image here only adds its arrays to extra/."),
                  ("In the Background app choose Fixed scale = 1.0: its default (auto) would rescale these data.",

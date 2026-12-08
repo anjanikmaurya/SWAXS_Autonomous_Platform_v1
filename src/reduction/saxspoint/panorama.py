@@ -59,7 +59,8 @@ def stitch(tiles, geoms, masks, comb, *, average: bool = True, bins: tuple[int, 
             "extent_mm": [float(ex[0]), float(ex[-1]), float(ey[0]), float(ey[-1])], "overlap": overlap}
 
 
-def seam_check(tiles, geoms, masks, comb, flats, norms, limit_sigma: float = 3.0, nbins: int = 60) -> dict:
+def seam_check(tiles, geoms, masks, comb, flats, norms, limit_sigma: float = 3.0, nbins: int = 60,
+               min_pixels: int = 20) -> dict:
     """Tiles that see the same q must agree: for each overlapping pair, the median of
     |I_a - I_b| / sqrt(s_a^2 + s_b^2) over the shared q range, against the limit."""
     from .pixels import bin1d, pixel_set                                # noqa: PLC0415
@@ -87,7 +88,10 @@ def seam_check(tiles, geoms, masks, comb, flats, norms, limit_sigma: float = 3.0
             if len(qa) < 5 or len(qb) < 5:
                 continue
             Ib_ = np.interp(qa, qb, Ib)
-            ok = np.isfinite(Ia) & np.isfinite(Ib_) & (Ia > 0) & (Ib_ > 0) & (sa > 0)
+            nb_ = np.interp(qa, qb, nb)
+            # bins both tiles really see (a tile almost all behind the holder shadow keeps a few pixels)
+            ok = np.isfinite(Ia) & np.isfinite(Ib_) & (Ia > 0) & (Ib_ > 0) & (sa > 0) & \
+                (na[k] >= min_pixels) & (nb_ >= min_pixels)
             if ok.sum() < 5:                         # one tile empty there (behind the holder shadow): nothing to compare
                 continue
             z = np.abs(Ib_[ok] - Ia[ok]) / np.sqrt(sa[ok] ** 2 + np.interp(qa[ok], qb, sb) ** 2)

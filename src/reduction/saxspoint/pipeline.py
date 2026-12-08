@@ -470,7 +470,7 @@ class SaxspointPipeline:
                 f"{m.sample}_{m.config}_{m.source}_{idx:04d}_{det}.dat"
             write_dat(part_path, curve, self._header(m, curve), self._footer(tiles[0], curve))
             self._write_extra(part_path, curve)
-            if self.s.exports.compare:
+            if self.s.exports.compare and m.config in (self.s.exports.compare_configs or ()):
                 ex = find_saxsanalysis_export(m.files[0].path.parent.parent, m.sample, m.config, m.source,
                                               self.s.exports.compare_pattern)
                 if ex is not None:

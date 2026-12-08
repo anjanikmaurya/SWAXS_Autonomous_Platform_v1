@@ -7,6 +7,15 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint 700: second real-data pass
+
+- Direct-beam disc in the tile beside the stop: 20 mm (was 8). That tile's beam is not behind the
+  beamstop (it moves with the detector); on the Blank it reads 9-23x the centre tile at 2-8 mm, 3.5x at
+  8-12, 1.4x at 12-16 mm (SAXS, WAXS), 1.06x at 16-22 mm (Extreme WAXS). The centre tile covers that q.
+- Seam check: bins compared only where both tiles have at least 20 pixels (a tile almost wholly behind
+  the holder shadow gave ratios of 4-11).
+- Compare with SAXSanalysis: WAXS and Extreme WAXS only; its SAXS exports are not in counts (ratio 0.02).
+
 ### SAXSpoint 700: defaults from the Ni-zeolite run
 
 - Merge after background is the default (each configuration minus its own Blank, then merged); the

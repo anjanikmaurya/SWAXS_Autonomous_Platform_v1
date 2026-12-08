@@ -40,6 +40,8 @@ class ExportOptions:
     compare: bool = False            # compare with a SAXSanalysis 1D export of the same measurement
     compare_pattern: str = "*_1D_*merge_1D.dat"
     compare_mode: str = "counts"     # counts (like for like with a SAXSanalysis export in counts) / norm
+    compare_configs: tuple = ("WAXS", "ExtremeWAXS")   # SAXSanalysis's SAXS exports are not in counts like its
+                                                       # WAXS ones (ratio 0.02, shape 20-40 % on all reference samples)
     compare_limit: float = 0.05      # shape: 1-5 % is normal binning difference on the reference data (WAXS within 0.2 % in scale)
 
 
