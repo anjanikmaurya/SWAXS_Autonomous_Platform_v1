@@ -76,7 +76,8 @@ SWAXS_Autonomous_Platform_v1/
 │   ├── reduction/              # core.py (Experiment, pyFAI) · process_metadata.py
 │   │                           #   · read_raw_file.py · csv_wait.py
 │   │                           #   · saxspoint/ (SAXSpoint 700 .h5z: reader · naming · geometry
-│   │                           #     · correct · integrate · rebin · merge · pipeline · preview · settings)
+│   │                           #     · correct · integrate · pixels · rebin · merge · panorama · calib_fit · export
+│   │                           #     · protocol · extras · pipeline · preview · settings)
 │   ├── utils/read_dat_metadata.py   # .dat parser (q, I, sigma + metadata footer)
 │   ├── background/core.py      # subtraction maths, truncate_rebin
 │   ├── quality/core.py         # grade_profile, score_metrics

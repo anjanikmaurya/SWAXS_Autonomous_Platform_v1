@@ -33,46 +33,41 @@ OUT = ROOT / "reduction" / "templates" / "_saxspoint_panel.html"
 # Options the backend does not do yet (control ids, after id assignment). Each is shown
 # greyed out with a "not built yet" tag; see docs/design/SAXSPOINT_REDUCTION_SPEC.md.
 NOT_BUILT = {
-    # step 1
-    "s1name=prot": "sample names from the protocol",
-    "s1prot": "experiment protocol (sample names, sequence, T)",
-    # step 2
-    "m_src=draw": "drawing masks", "m_shape": "drawing masks",
-    # step 3
-    "f_mode=none": "one .dat per frame", "f_sep": "separate output per input file",
-    "f_err=azim": "spread within each ring",
     # step 4
-    "g_src=fit": "beamline parameter fit (use the Calibration app, then import the .poni)",
-    "g_bc=click": "beam centre by click", "g_al": "image alignment (line beam)",
-    "g_qt=gi": "GISAXS q transformation", "g_qc": "q check against the standard",
+    "g_fm": "fitting the detector tilt (the tilt comes from the file)",
+    "c4-geometry-from-5": "points per ring (rings are found on the 1D profile)",
+    "c4-geometry-from-6": "part of the ring used",
     # step 5
-    "n_std": "absolute-scale check (water / glassy carbon)", "n_sag=cap": "capillary self-absorption",
-    # step 6
-    "i_qmap": "q-map", "i_cut": "line cuts", "i_gi": "GISAXS cuts",
-    "i_auto=log": "log-spaced direct integration (use the copy for fitting)",
-    "i_st=clip": "sigma-clipped mean", "i_st=med": "median per bin",
-    "i_rb2": "coarser 2D grid", "i_rb1=res": "resampling (display only)",
+    "c5-transmission-check-0": "T spread over the beam spot (shown in the Test card as information, not checked per file)",
     # step 7
-    "p_2d": "stitched 2D image", "p_gap": "gapless pairs (no gapless data yet)", "p_wm": "SAXS + WAXS module",
+    "p_wm": "SAXS + WAXS module (no module data or file format yet)",
     # step 8
-    "o_mode=sddr": "distance ranges", "o_late=wait": "waiting for the protocol's configurations",
-    "o_when=after": "merging after background (Background app)",
-    "e_pdh": "PDH export", "e_atsas": "ATSAS export", "e_nx": "NeXus export", "e_2d": "2D ASCII export",
-    "e_ba": "Born Again export", "a_cmp": "comparison with a SAXSanalysis export (use tools/saxspoint_check.py)",
-    "c3-combine-frames-0": "median over N frames (the median is over all frames)",
-    "c5-transmission-check-0": "T spread over the beam spot (shown in the Test card, not checked per file)",
-    "n_dsrc=prot": "thickness from the protocol / recipe",
-    "c7-panorama-3": "seam check between tiles",
-    "c8-output-files-2": "distance ranges",
+    "o_when=after": "merging after background (needs the Background app)",
+    "e_ba": "Born Again export (its .pro format is not documented here)",
+    "e_pdhl": "line profile for line focus (line collimation only)",
+    "e_atl": "beam profile for line focus (line collimation only)",
+    "e_n2": "frame number in the name (the pipeline files are averaged)",
+    "e_n7": "sample X / Y in the name",
     # advanced
-    "a_des": "desmearing",
+    "a_des=lw": "desmearing with a length and width profile",
+    "advanced-desmear-line-collimation-0": "a measured beam profile file (format not available)",
+    "advanced-desmear-line-collimation-1": "centring the beam profile",
+    "advanced-desmear-line-collimation-2": "centring the beam profile",
+    "advanced-desmear-line-collimation-3": "smoothing the beam profile",
+    "advanced-desmear-line-collimation-4": "beam profile points",
 }
 
-NOT_BUILT.update({k: "export name options" for k in
-                  ["c8-also-export-3", "c8-also-export-4", "e_n1", "e_n2", "e_n3", "e_n4", "e_n5", "e_n6", "e_n7", "e_ow"]})
 
 # Always applied (shown ticked and locked, as information)
-ALWAYS = ["m_gap", "m_pix", "m_neg", "g_rec", "o_keep", "p_on", "i_rad"]
+ALWAYS = ["m_gap", "m_pix", "m_neg", "g_rec", "o_keep", "p_on", "i_rad", "g_fd", "p_o1"]
+
+# Inputs the built tools need that the mockup did not have: (after this id, html)
+INSERT = [
+    ("a_des", '<span class="hint">slit half length</span><input type="number" id="sp-des-len" step="0.01" style="width:80px">'
+              '<span class="hint">nm⁻¹ (rectangular slit-length profile)</span>'),
+    ("n_std", '<button class="btn btn-ghost btn-sm" type="button" onclick="spAbsCheck()">Run the check</button>'
+              '<span id="sp-abs-res" class="hint"></span>'),
+]
 
 # Rows the real-data check added (December 2026); not in the mockup
 ADDED = {
@@ -192,8 +187,7 @@ def replace_demo(soup, mod) -> None:
         elif txt.startswith("Load from YAML"):
             b["onclick"] = "spConfig('load')"
         elif txt.startswith("Start from a SAXSanalysis template"):
-            b["disabled"] = "disabled"
-            b.insert_after(BeautifulSoup('<span class="nb-tag">not built yet</span>', "html.parser"))
+            b["onclick"], b["type"] = "spTemplate()", "button"
         elif txt.startswith("Browse"):
             prev = b.find_previous_sibling("input")
             if prev is not None and prev.get("id") and not b.get("onclick"):
@@ -227,6 +221,34 @@ def lock_always(soup) -> None:
             e["data-always"] = "1"
 
 
+def insert_inputs(soup) -> None:
+    for after, html in INSERT:
+        e = soup.find(id=after)
+        if e is not None:
+            (e.find_parent("label") or e).insert_after(BeautifulSoup(html, "html.parser"))
+    # Fit now: a dynamic list of standard files, a result line, and the buttons
+    f = soup.find(id="g_stdf")
+    if f is not None:
+        for o in f.find_all("option"):
+            o.decompose()
+    for b in soup.select("button"):
+        t = b.get_text(strip=True)
+        on = {"Update overlay": "spFitTest()", "Fit": "spFit(false)", "Apply": "spFit(true)",
+              "Show calibration": "spShowCal()", "Draw on the test file": "spDrawStart()",
+              "Open in the Calibration app": "window.open('http://localhost:5101','_blank')",
+              "Unmask all": "spDrawClear()", "Save as .edf": "spDrawSave()"}.get(t)
+        if on:
+            b["onclick"], b["type"] = on, "button"
+            if t == "Apply":
+                b.insert_after(BeautifulSoup('<span id="sp-fit-res" class="hint" style="display:block;margin-top:4px"></span>', "html.parser"))
+    # a drawing layer over the Test image
+    img = soup.find(id="lfImg")
+    if img is not None:
+        wrap = BeautifulSoup('<div id="lfWrap" style="position:relative;display:inline-block"></div>', "html.parser").div
+        img.wrap(wrap)
+        wrap.append(BeautifulSoup('<canvas id="lfDraw" style="position:absolute;left:0;top:0;width:100%;height:100%;cursor:crosshair;display:none"></canvas>', "html.parser"))
+
+
 def build() -> str:
     mod = _load_mock()
     soup = BeautifulSoup(mod.SP_SETUP, "html.parser")
@@ -235,6 +257,7 @@ def build() -> str:
     mark_not_built(soup)
     lock_always(soup)
     add_rows(soup)
+    insert_inputs(soup)
     # step 4, SAXSanalysis .xml: an Import button next to the path
     x = soup.find(id="c4-geometry-from-4")
     if x is not None:

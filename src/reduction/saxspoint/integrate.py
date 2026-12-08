@@ -68,6 +68,33 @@ class IntegrationOptions:
     azimuthal_bins: int = 360
     cake: bool = False
     cake_bins: tuple[int, int] = (500, 360)
+    # per-pixel path (pixels.py): statistics other than the mean, direct log bins, maps and cuts
+    statistic: str = "mean"           # mean / clip (sigma-clipped mean) / median
+    clip_sigma: float = 3.0
+    clip_iter: int = 5
+    percentile: float = 50.0
+    log_points: int = 300             # for npt_mode 'log' (integrated directly onto log-spaced bins)
+    qmap: bool = False
+    qmap_bins: tuple[int, int] = (500, 500)
+    cuts: bool = False
+    cut_dir: str = "b"                # h / v / b
+    cut_width_px: float = 5.0
+    cut_offset_px: float = 0.0
+    gisaxs: bool = False
+    alpha_i_deg: float = 0.2
+    yoneda_qz: float | None = None
+    gi_width: float = 0.05
+    coarse_2d: int = 1                # n x n coarser grid for the 2D outputs (cake, q-map) only
+    coarse_sum: bool = False          # sum the n x n pixels (as SAXSanalysis' "sum"), else average
+    resample_points: int = 500        # rebin 'res': a resampled copy, display only
+    self_absorption_geometry: str = "flat"   # flat (plate normal to the beam) / cap (vertical capillary)
+    desmear: str = "off"              # off / len (line collimation: Lake, rectangular slit length)
+    desmear_length_q: float = 0.0     # half slit length in q units (nm^-1)
+    desmear_iterations: int = 30
+    align: bool = False               # rotate the images so a line-shaped beam is horizontal (SAXSanalysis 6.2.1)
+    align_mode: str = "fit"           # fit (from the direct-beam image) / man
+    align_angle_deg: float = 0.0
+    resample_grid: str = "lin"
 
 
 @dataclass
@@ -89,6 +116,15 @@ def _prepare(tiles, cal, frames, masks, opts):
                                    manual_rc=opts.manual_centre_rc)
     mlist, minfo = build_masks(tiles, geoms, masks)
     comb: list[Combined] = [combine_frames(m, frames) for m in tiles]
+    if opts.align:
+        from .correct import beam_angle, rotate_about                    # noqa: PLC0415
+        ref = min(range(len(tiles)), key=lambda i: abs(tiles[i].x_translation_m) + abs(tiles[i].height_m))
+        ang = (beam_angle(tiles[ref]) or 0.0) if opts.align_mode == "fit" else float(opts.align_angle_deg)
+        for i, (g, c) in enumerate(zip(geoms, comb)):
+            c.image = rotate_about(c.image, -ang, g.beam_rc)
+            c.variance = rotate_about(c.variance, -ang, g.beam_rc)
+            mlist[i] = (rotate_about(mlist[i].astype(float), -ang, g.beam_rc, order=0, cval=1.0) > 0.5) | ~np.isfinite(c.image)
+        ginfo["aligned_deg"] = round(float(ang), 3)
     data, var, flats, norms = [], [], [], []
     counts = opts.mode == "counts"
     for m, g, c in zip(tiles, geoms, comb):
@@ -102,7 +138,14 @@ def _prepare(tiles, cal, frames, masks, opts):
         f = np.ones(m.shape)
         if opts.detector_efficiency:
             f = f * detector_efficiency(tth, m)
-        if opts.self_absorption:
+        if opts.self_absorption and opts.self_absorption_geometry == "cap":
+            from .extras import capillary_absorption                     # noqa: PLC0415
+            py, px = m.pixel_size_m
+            R, C = np.indices(m.shape)
+            sa = capillary_absorption((C - g.beam_rc[1]) * px * 1e3, -(R - g.beam_rc[0]) * py * 1e3,
+                                      g.distance_m * 1e3, m.transmittance)
+            f = f * np.where(np.degrees(tth) >= opts.self_absorption_min_deg, sa, 1.0)
+        elif opts.self_absorption:
             sa = self_absorption_flat(tth, m.transmittance)
             f = f * np.where(np.degrees(tth) >= opts.self_absorption_min_deg, sa, 1.0)
         flats.append(f)
@@ -147,9 +190,26 @@ def reduce_measurement(tiles: list[Measurement], cal: Calibration, *,
     kw = dict(correctSolidAngle=(not counts) and opts.solid_angle, lst_variance=var,
               polarization_factor=None if counts else opts.polarization_factor,
               normalization_factor=norms, lst_mask=mlist, lst_flat=None if counts else flats, method=method)
+    azim_err = frames.error == "azim"
+    if azim_err:                                      # spread within each ring (pyFAI 'azimuthal' model)
+        kw = {**kw, "lst_variance": None, "error_model": "azimuthal"}
+    need_px = (opts.statistic != "mean" or opts.npt_mode == "log" or opts.qmap or opts.cuts or opts.gisaxs
+               or (opts.cake and opts.coarse_2d > 1))
+    ps = None
+    if need_px:
+        from .pixels import pixel_set                                   # noqa: PLC0415
+        ps = pixel_set(tiles, geoms, mlist, comb, flats, norms, counts=counts,
+                       solid_angle=opts.solid_angle, polarization=None if counts else opts.polarization_factor)
     res = mg.integrate1d(data, npt, **kw)
     q, I = np.asarray(res.radial), np.asarray(res.intensity)
     s = np.asarray(res.sigma) if res.sigma is not None else np.full_like(I, np.nan)
+    if ps is not None and (opts.statistic != "mean" or opts.npt_mode == "log") and opts.unit == "q_nm^-1":
+        from .pixels import bin1d                                       # noqa: PLC0415
+        lo, hi = float(np.nanmin(ps.q[ps.q > 0])), float(np.nanmax(ps.q))
+        edges = (np.logspace(np.log10(lo), np.log10(hi), int(opts.log_points) + 1) if opts.npt_mode == "log"
+                 else np.linspace(lo, hi, npt + 1))
+        q, I, s, n_ = bin1d(ps.q, ps.v, ps.var, edges, stat=opts.statistic, clip_sigma=opts.clip_sigma,
+                            clip_iter=opts.clip_iter, percentile=opts.percentile)
     ok = np.isfinite(I) & (I != 0) | (np.isfinite(I) & np.isfinite(s) & (s > 0))
     # pixels per bin: a bin fed by a few corner pixels is not a measurement (the curve ends)
     edges = np.concatenate([[q[0] - (q[1] - q[0]) / 2], (q[1:] + q[:-1]) / 2, [q[-1] + (q[-1] - q[-2]) / 2]])
@@ -167,6 +227,9 @@ def reduce_measurement(tiles: list[Measurement], cal: Calibration, *,
         q, I, s = rebin_log(q, I, s, per_decade=opts.rebin_per_decade, npix=npix)
         npix = None
 
+    if opts.desmear == "len" and opts.desmear_length_q > 0 and q.size > 5:
+        from .extras import lake_desmear                                   # noqa: PLC0415
+        I = lake_desmear(q, I, opts.desmear_length_q, opts.desmear_iterations)
     extra = {}
     if opts.sectors:
         for c0 in opts.sector_centres_deg:
@@ -188,7 +251,26 @@ def reduce_measurement(tiles: list[Measurement], cal: Calibration, *,
             good = den > 0
             extra[f"sector{int(round(c0))}"] = (xs[good], (w * np.nan_to_num(Is)).sum(0)[good] / den[good],
                                                1 / np.sqrt(den[good]))
-    if opts.cake or opts.azimuthal:
+    if ps is not None:
+        from .pixels import block, cake as pcake, gisaxs as pgi, line_cuts, qmap as pqmap   # noqa: PLC0415
+        p2 = block(ps, int(opts.coarse_2d))
+        if opts.coarse_sum and opts.coarse_2d > 1:
+            p2.v = p2.v * opts.coarse_2d ** 2
+            p2.var = p2.var * opts.coarse_2d ** 4
+        if opts.qmap:
+            qx, qy, M, V = pqmap(p2, int(opts.qmap_bins[0]), int(opts.qmap_bins[1]))
+            extra["qmap"] = ("map", qx, qy, M, V)
+        if opts.cuts:
+            extra.update(line_cuts(ps, opts.cut_dir, opts.cut_width_px, opts.cut_offset_px, npt=min(npt, 1000)))
+        if opts.gisaxs:
+            gi = pgi(ps, opts.alpha_i_deg, opts.yoneda_qz, opts.gi_width, npt=min(npt, 1000))
+            for kname in ("gi_qy", "gi_qz"):
+                if kname in gi:
+                    extra[kname] = gi[kname]
+        if opts.cake and opts.coarse_2d > 1:
+            cq, cchi, cI = pcake(p2, int(opts.cake_bins[0]), int(opts.cake_bins[1]))
+            extra["cake"] = ("cake", cq, cchi, cI)
+    if (opts.cake and "cake" not in extra) or opts.azimuthal:
         nq, nchi = (int(opts.cake_bins[0]), int(opts.cake_bins[1])) if opts.cake else (npt, int(opts.azimuthal_bins))
         mg2 = MultiGeometry(ais, unit=opts.unit, azimuth_range=(-180, 180), empty=np.nan,
                             radial_range=(float(q.min()), float(q.max())) if q.size else None)
@@ -196,7 +278,7 @@ def reduce_measurement(tiles: list[Measurement], cal: Calibration, *,
                              polarization_factor=kw["polarization_factor"], normalization_factor=norms,
                              lst_mask=mlist, lst_flat=kw["lst_flat"], method=("full", "histogram", "cython"))
         cq, cchi, cI = np.asarray(r2.radial), np.asarray(r2.azimuthal), np.asarray(r2.intensity)
-        if opts.cake:
+        if opts.cake and "cake" not in extra:
             extra["cake"] = ("cake", cq, cchi, cI)
         if opts.azimuthal:
             band = (cq >= opts.azimuthal_q[0]) & (cq <= opts.azimuthal_q[1])
@@ -206,6 +288,12 @@ def reduce_measurement(tiles: list[Measurement], cal: Calibration, *,
             good = np.isfinite(Ichi)
             extra["azimuthal"] = (cchi[good], Ichi[good], Ichi[good] / np.sqrt(np.maximum(nb[good], 1)))
 
+    for ai in ais:                                     # pyFAI caches an engine per range: free them
+        try:
+            ai.reset()
+        except Exception:                                  # noqa: BLE001
+            pass
+    del ps
     m0 = tiles[0]
     meta = {
         "mode": opts.mode, "tiles": len(tiles), "npt": npt, "radial_extent_px": round(float(extent), 1),
@@ -213,7 +301,8 @@ def reduce_measurement(tiles: list[Measurement], cal: Calibration, *,
         "frames": [{"used": c.used, "rejected": c.rejected, "error": c.error_from} for c in comb],
         "count_time_s": comb[0].count_time, "i0": m0.i0, "i_exit": m0.i_exit, "transmittance": m0.transmittance,
         "wavelength_nm": m0.wavelength_m * 1e9, "source": m0.source, "sdd_stored_mm": m0.distance_m * 1e3,
-        "rebin": opts.rebin,
+        "sample_thickness_m": m0.sample_thickness_m, "desmeared": opts.desmear != "off",
+        "rebin": opts.rebin, "statistic": opts.statistic, "error_model": "azimuthal" if azim_err else frames.error,
         "corrections": [] if counts else
         ([n for n, on in (("t", opts.divide_time), ("I0", opts.divide_i0), ("T", opts.divide_transmission),
                           ("solid angle (absolute)", opts.solid_angle)) if on])

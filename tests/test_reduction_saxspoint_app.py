@@ -115,10 +115,13 @@ def test_not_built_options_are_tagged_and_locked():
     from bs4 import BeautifulSoup
     root = Path(__file__).resolve().parents[1] / "reduction" / "templates"
     soup = BeautifulSoup((root / "_saxspoint_panel.html").read_text(encoding="utf-8"), "html.parser")
-    for i in ("a_des", "e_pdh", "p_gap", "i_qmap", "g_qc", "s1prot"):
+    for i in ("p_wm", "e_ba", "g_fm", "e_pdhl"):                       # still not built
         assert soup.find(id=i).has_attr("disabled"), i
-    assert "(not built yet)" in soup.find(id="g_src").find("option", attrs={"value": "fit"}).get_text()
-    assert len(soup.select(".nb-tag")) >= 20
+    for i in ("a_des", "e_pdh", "p_gap", "i_qmap", "g_qc", "s1prot", "n_std", "p_2d"):   # built since
+        assert not soup.find(id=i).has_attr("disabled"), i
+    assert "(not built yet)" in soup.find(id="a_des").find("option", attrs={"value": "lw"}).get_text()
+    assert "(not built yet)" not in soup.find(id="g_src").find("option", attrs={"value": "fit"}).get_text()
+    assert len(soup.select(".nb-tag")) >= 5
 
 
 def test_repo_route_serves_manuals_and_docs_only(client):

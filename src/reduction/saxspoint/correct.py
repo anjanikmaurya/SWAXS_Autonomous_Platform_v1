@@ -196,6 +196,9 @@ class FrameOptions:
     mode: str = "average"            # average / median / frames
     frames: list[int] | None = None  # 0-based indices for mode 'frames'
     frames_text: str = ""            # the same as typed, 1-based: "1-5, 8"
+    median_n: int = 0                # mode 'median': median over groups of N frames, then their mean (0 = all frames)
+    each_frame: bool = False         # also one .dat per frame (time series), in extra/frames/
+    per_file: bool = False           # also one .dat per input file (tile), in extra/
     reject_outliers: bool = True
     mad_limit: float = 5.0
     error: str = "max"               # max / poisson / spread
@@ -230,7 +233,12 @@ def combine_frames(m: Measurement, opt: FrameOptions = FrameOptions()) -> Combin
             idx = [i for i, k in zip(idx, keep) if k]
     sel = f[idx]
     k = len(idx)
-    img = np.nanmedian(sel, axis=0) if opt.mode == "median" else np.nanmean(sel, axis=0)
+    if opt.mode == "median" and 1 < int(opt.median_n or 0) < k:
+        n_ = int(opt.median_n)
+        groups = [sel[i:i + n_] for i in range(0, k - k % n_ or k, n_)]
+        img = np.nanmean([np.nanmedian(g, axis=0) for g in groups], axis=0)
+    else:
+        img = np.nanmedian(sel, axis=0) if opt.mode == "median" else np.nanmean(sel, axis=0)
     var_p = np.clip(np.nansum(sel, axis=0), 0, None) / k ** 2           # Poisson: var of the mean
     error_from = "poisson"
     var = var_p
@@ -284,3 +292,37 @@ def self_absorption_flat(two_theta: np.ndarray, T: float) -> np.ndarray:
     with np.errstate(invalid="ignore", divide="ignore"):
         f = (np.exp(-x * c) - np.exp(-x)) / (x * (1 - c)) / np.exp(-x)
     return np.where(np.abs(c - 1) < 1e-9, 1.0, f)
+
+
+# ── image alignment (line-shaped beam) ───────────────────────────────────────
+def beam_angle(m: Measurement) -> float | None:
+    """Angle (deg) of the long axis of the direct beam, from its second moments."""
+    b = m.direct_beam
+    if b is None:
+        return None
+    w = np.clip(np.nan_to_num(b) - np.nanmedian(b), 0, None)
+    if w.sum() <= 0:
+        return None
+    R, C = np.indices(b.shape)
+    r0, c0 = (w * R).sum() / w.sum(), (w * C).sum() / w.sum()
+    mrr = (w * (R - r0) ** 2).sum(); mcc = (w * (C - c0) ** 2).sum(); mrc = (w * (R - r0) * (C - c0)).sum()
+    return float(np.degrees(0.5 * np.arctan2(2 * mrc, mcc - mrr)))
+
+
+def rotate_about(img: np.ndarray, angle_deg: float, centre_rc, order: int = 1, cval=np.nan) -> np.ndarray:
+    """Rotate an image by angle_deg about centre_rc (pixel indices), same shape."""
+    from scipy.ndimage import affine_transform                           # noqa: PLC0415
+    a = np.radians(angle_deg)
+    rot = np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]])
+    c = np.asarray(centre_rc, float)
+    offset = c - rot @ c
+    return affine_transform(img, rot, offset=offset, order=order, cval=cval, mode="constant")
+
+
+def align_tiles(tiles, angle_deg: float, centres) -> None:
+    """Rotate every tile's frames and mask in place so a line-shaped beam is horizontal."""
+    if not angle_deg:
+        return
+    for m, rc in zip(tiles, centres):
+        m.frames = np.stack([rotate_about(f, angle_deg, rc) for f in m.frames])
+        m.pixel_mask = rotate_about(m.pixel_mask.astype(float), angle_deg, rc, order=0, cval=1.0) > 0.5

@@ -24,6 +24,9 @@ from .integrate import Curve
 class MergeOptions:
     mode: str = "split"            # split / ranges / single / sdd / source / separate
     q_bounds: tuple = (2.0, 7.0, 20.0)   # for 'ranges': edges between the output files
+    sdd_ranges: tuple = ((1000, 2000), (300, 600), (50, 120))   # for 'sddr' (mm): merged within each range
+    late: str = "rewrite"          # rewrite (when a later configuration arrives) / wait (for the protocol's distances)
+    wait_configs_s: float = 7200.0
     q_split: float = 7.0           # nm^-1
     mo: str = "own"                # own / merge (with Cu)
     overlap: str = "finest"        # finest / weighted
@@ -119,6 +122,12 @@ def merge_sample(parts: list[Part], opt: MergeOptions = MergeOptions()) -> dict[
             by.setdefault(p.meta.get("sdd_stored_mm") and int(round(p.meta["sdd_stored_mm"])) or p.config, []).append(p)
         for d, ps in by.items():
             out[f"{d}mm" if isinstance(d, int) else str(d)] = combine(ps, weights=opt.weights, overlap=opt.overlap)
+        return _flag(out, opt)
+    if opt.mode == "sddr":
+        for lo, hi in opt.sdd_ranges:
+            ps = [p for p in parts if lo <= (p.meta.get("sdd_stored_mm") or 0) <= hi]
+            if ps:
+                out[f"sdd{int(lo)}-{int(hi)}"] = combine(ps, weights=opt.weights, overlap=opt.overlap)
         return _flag(out, opt)
     if opt.mode == "source":
         for src in ("Cu", "Mo"):

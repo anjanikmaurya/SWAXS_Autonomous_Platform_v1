@@ -294,8 +294,21 @@ a pass every N seconds).
   overlap the finest configuration (longest distance) is used; a mismatch is flagged, never rescaled.
 - **Background app**: choose **Fixed scale = 1.0** for these files (its default, auto, would rescale
   data that are already divided by I₀ and T).
+- **Calibration tools** (step 4): *Fit now* fits the distance to a standard's rings (AgBeh, LaB6, Si,
+  Al2O3) found in the data folder; *Apply* adds it to the table; *Update overlay* runs the Test card on the
+  standard with the q check (limit 0.5 %). Beam centre *by click* on the Test image.
+- **Masks drawn** on the Test image (step 2, Create by drawing): rectangle 2 clicks, pie centre + 2,
+  arc centre + 3, polygon clicks + double-click; Save as .edf writes `poni/mask_<sdd>mm.edf`.
+- **Protocol** (step 1): with `Samples.xml` next to the data, names by holder position (C1 → FAU) and,
+  with Later configurations = wait, the merge waits for the planned distances (2 h at most).
+- **Absolute-scale check** (step 5): water (expected value by temperature) or glassy carbon (certified
+  curve) gives K, stored and applied after the Blank is subtracted.
+- **Extras**: sectors, azimuthal I(χ), cake, q-map, line cuts, GISAXS cuts, stitched image, per-frame and
+  per-file curves, resampled copy, log copy for fitting; exports PDH / ATSAS / NeXus; comparison with a
+  SAXSanalysis export (counts, like for like).
 - Routes: `/api/instrument`, `/api/saxspoint/settings`, `/calibration`, `/scan`, `/test` (one
-  measurement, writes nothing), `/run`, `/monitor/start|stop|status`.
+  measurement, writes nothing), `/fileinfo`, `/standards`, `/fit`, `/mask`, `/template`, `/abscheck`,
+  `/config`, `/run`, `/monitor/start|stop|status`.
 
 ## Troubleshooting
 

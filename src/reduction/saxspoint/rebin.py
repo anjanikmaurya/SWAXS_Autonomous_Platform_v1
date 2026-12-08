@@ -7,7 +7,8 @@
 Weights are the pixels per bin when known, else 1/sigma^2; sigma is propagated, so merging
 n equal bins lowers it by about sqrt(n). A log edge narrower than one input bin keeps that
 bin as it is: a point is never split or invented. Resampling (interpolation onto a new grid)
-is deliberately not here: its points are correlated and not for fitting (SAXSanalysis §6.1.11).
+is kept apart (``resample``) and only ever written as a marked copy: its points are correlated
+and not for fitting (SAXSanalysis §6.1.11).
 """
 from __future__ import annotations
 
@@ -58,3 +59,10 @@ def rebin_log(q, I, s, *, points: int | None = None, per_decade: int | None = No
     which = np.digitize(q, edges) - 1
     groups = [np.where(which == b)[0] for b in range(n)]
     return _combine(q, I, s, _weights(s, npix), [g for g in groups if g.size])
+
+
+def resample(q, I, s, n: int = 500, grid: str = "lin"):
+    """Interpolate onto a new grid (display / grid matching only; points are correlated)."""
+    q = np.asarray(q, float)
+    g = np.logspace(np.log10(q[q > 0].min()), np.log10(q.max()), int(n)) if grid == "log" else np.linspace(q.min(), q.max(), int(n))
+    return g, np.interp(g, q, I), np.interp(g, q, s)

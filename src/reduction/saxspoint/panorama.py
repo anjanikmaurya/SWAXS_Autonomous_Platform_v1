@@ -1,0 +1,65 @@
+"""Panorama extras (step 7): the stitched 2D image and the seam check between tiles.
+
+The 1D curve never uses the stitched image: every tile keeps its own geometry. The image is
+for looking (and drawing masks): tiles placed by their detector translations on one grid of
+one pixel pitch (or a chosen grid), summed or averaged where they overlap, with a coverage map.
+"""
+from __future__ import annotations
+
+import numpy as np
+
+
+def stitch(tiles, geoms, masks, comb, *, average: bool = True, bins: tuple[int, int] | None = None) -> dict:
+    """Mosaic in the lab frame: image, sigma, coverage (tiles per cell), and its extent in mm."""
+    xs, ys, vs, ws = [], [], [], []
+    for m, g, mk, c in zip(tiles, geoms, masks, comb):
+        py, px = m.pixel_size_m
+        R, C = np.indices(m.shape)
+        ok = ~mk & np.isfinite(c.image)
+        xs.append(((C - g.beam_rc[1]) * px * 1e3)[ok]); ys.append((-(R - g.beam_rc[0]) * py * 1e3)[ok])
+        vs.append(c.image[ok]); ws.append(c.variance[ok])
+    x, y, v, w = (np.concatenate(a) for a in (xs, ys, vs, ws))
+    pitch = tiles[0].pixel_size_m[1] * 1e3
+    nx = bins[0] if bins else max(1, int(np.ceil((x.max() - x.min()) / pitch)) + 1)
+    ny = bins[1] if bins else max(1, int(np.ceil((y.max() - y.min()) / pitch)) + 1)
+    ex, ey = np.linspace(x.min(), x.max(), nx + 1), np.linspace(y.min(), y.max(), ny + 1)
+    S, _, _ = np.histogram2d(y, x, bins=[ey, ex], weights=v)
+    V, _, _ = np.histogram2d(y, x, bins=[ey, ex], weights=w)
+    N, _, _ = np.histogram2d(y, x, bins=[ey, ex])
+    with np.errstate(invalid="ignore", divide="ignore"):
+        img = S / N if average else np.where(N > 0, S, np.nan)
+        sig = np.sqrt(V) / N if average else np.where(N > 0, np.sqrt(V), np.nan)
+    return {"image": img[::-1], "sigma": sig[::-1], "coverage": N[::-1], "extent_mm": [float(ex[0]), float(ex[-1]), float(ey[0]), float(ey[-1])]}
+
+
+def seam_check(tiles, geoms, masks, comb, flats, norms, limit_sigma: float = 3.0, nbins: int = 60) -> dict:
+    """Tiles that see the same q must agree: for each overlapping pair, the median of
+    |I_a - I_b| / sqrt(s_a^2 + s_b^2) over the shared q range, against the limit."""
+    from .pixels import bin1d, pixel_set                                # noqa: PLC0415
+    per = []                       # per tile: (q range, binned curve on a fine log grid): small, not the pixels
+    for i in range(len(tiles)):
+        ps = pixel_set([tiles[i]], [geoms[i]], [masks[i]], [comb[i]], [flats[i]], [norms[i]])
+        if ps.q.size <= 50:
+            per.append(None)
+            continue
+        lo, hi = float(ps.q.min()), float(ps.q.max())
+        e = np.linspace(lo, hi, 4 * nbins + 1)
+        per.append((lo, hi, bin1d(ps.q, ps.v, ps.var, e)))
+        del ps
+    pairs = []
+    for i in range(len(per)):
+        for j in range(i + 1, len(per)):
+            if per[i] is None or per[j] is None:
+                continue
+            (la, ha, (qa, Ia, sa, na)), (lb, hb, (qb, Ib, sb, nb)) = per[i], per[j]
+            lo, hi = max(la, lb), min(ha, hb)
+            if hi <= lo * 1.05:
+                continue
+            k = (qa >= lo) & (qa <= hi)
+            qa, Ia, sa = qa[k], Ia[k], sa[k]
+            if len(qa) < 5 or len(qb) < 5:
+                continue
+            z = np.abs(np.interp(qa, qb, Ib) - Ia) / np.sqrt(sa ** 2 + np.interp(qa, qb, sb) ** 2)
+            pairs.append({"tiles": [i, j], "median_sigma": float(np.nanmedian(z)), "ratio": float(np.nanmedian(Ia / np.interp(qa, qb, Ib)))})
+    bad = [p for p in pairs if p["median_sigma"] > limit_sigma]
+    return {"pairs": pairs, "flagged": bad, "limit_sigma": limit_sigma}

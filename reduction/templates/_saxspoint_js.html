@@ -119,6 +119,31 @@ const SP_FIELDS = [   // [control id, settings path, kind or {get,set}]
   ['sp-minfrac', 'integration.min_pixel_fraction', 'n'], ['sp-tiles', 'tiles_expected', 'i'], ['c7-panorama-0', 'wait_tiles_s', minutes],
   ['o_mode', 'merge.mode'], ['c8-output-files-0', 'merge.q_split', 'n'], ['c8-output-files-1', 'merge.q_bounds', nlist],
   ['o_mo', 'merge.mo'], ['o_w', 'merge.weights'], ['c8-merge-weights-0', 'merge.overlap_limit', pct], ['sp-ov', 'merge.overlap'],
+  // built after the first port (December 2026)
+  ['s1prot', 'protocol'], ['c1-experiment-protocol-0', 'protocol_file'],
+  ['c3-combine-frames-0', 'frames.median_n', 'i'], ['f_sep', 'frames.per_file', 'b'],
+  ['g_al', 'integration.align', 'b'], ['g_alm', 'integration.align_mode'], ['c4-align-image-to-beam-0', 'integration.align_angle_deg', 'n'],
+  ['c4-q-scale-transformation-0', 'integration.alpha_i_deg', 'n'], ['g_qc', 'q_check', {get: v => v === false ? 'off' : 'on', set: v => v === 'on'}],
+  ['c4-q-check-0', 'q_check_limit', pct], ['n_sag', 'integration.self_absorption_geometry'],
+  ['c6-integration-types-7', 'integration.qmap_bins.0', 'i'], ['c6-integration-types-8', 'integration.qmap_bins.1', 'i'], ['i_qmap', 'integration.qmap', 'b'],
+  ['i_cut', 'integration.cuts', 'b'], ['i_cutd', 'integration.cut_dir'], ['c6-integration-types-9', 'integration.cut_width_px', 'n'], ['c6-integration-types-10', 'integration.cut_offset_px', 'n'],
+  ['c6-integration-types-11', 'integration.yoneda_qz', 'nn'], ['c6-integration-types-12', 'integration.gi_width', 'n'],
+  ['c6-number-of-points-3', 'integration.log_points', 'i'],
+  ['i_st', 'integration.statistic', map({mean: 'mean', clip: 'clip', med: 'median'})],
+  ['c6-statistic-per-bin-0', 'integration.clip_sigma', 'n'], ['c6-statistic-per-bin-1', 'integration.clip_iter', 'i'], ['c6-statistic-per-bin-2', 'integration.percentile', 'n'],
+  ['i_rbavg', 'integration.coarse_sum', {get: v => !v, set: v => !v}],
+  ['c6-rebin-the-1d-2', 'integration.resample_points', 'i'], ['i_resg', 'integration.resample_grid'],
+  ['p_2d', 'stitch', 'b'], ['p_avg', 'stitch_average', 'b'], ['p_o2', 'stitch_qmap', 'b'], ['p_o3', 'stitch_cake', 'b'],
+  ['c7-panorama-3', 'seam_sigma', 'n'], ['p_gap', 'gapless', 'b'],
+  ['o_late', 'merge.late'],
+  ['e_pdh', 'exports.pdh', 'b'], ['e_atsas', 'exports.atsas', 'b'], ['e_nx', 'exports.nexus', 'b'], ['e_2d', 'exports.ascii2d', 'b'],
+  ['c8-also-export-0', 'exports.pdh_folder'], ['c8-also-export-1', 'exports.atsas_folder'], ['c8-also-export-2', 'exports.nexus_folder'],
+  ['c8-also-export-3', 'exports.prefix'], ['c8-also-export-4', 'exports.postfix'], ['e_ow', 'exports.overwrite', 'b'],
+  ['a_cmp', 'exports.compare', 'b'], ['c8-compare-with-saxsanalysi-0', 'exports.compare_pattern'],
+  ['a_cmpm', 'exports.compare_mode', map({counts: 'counts', norm: 'norm'})], ['c8-compare-with-saxsanalysi-1', 'exports.compare_limit', pct],
+  ['a_des', 'integration.desmear', map({off: 'off', len: 'len'})], ['sp-des-len', 'integration.desmear_length_q', 'n'],
+  ['advanced-desmear-line-collimation-5', 'integration.desmear_iterations', 'i'],
+
 ];
 function spGet(o, path) { return path.split('.').reduce((a, k) => (a == null ? a : a[k]), o); }
 function spPut(o, path, v) { const ks = path.split('.'); let a = o;
@@ -136,7 +161,23 @@ function spFill(s) {
   $sp('i_chr').checked = !!s.integration.azimuth_range; ['c6-azimuthal-range-0', 'c6-azimuthal-range-1'].forEach((id, i) => $sp(id).value = s.integration.azimuth_range ? s.integration.azimuth_range[i] : '');
   spPairs(['c5-normalise-by-1', 'c5-normalise-by-2', 'c5-normalise-by-3', 'c5-normalise-by-4', 'c5-normalise-by-5', 'c5-normalise-by-6'], s.thickness_by_name || {});
   spPairs(['c5-normalise-by-8', 'c5-normalise-by-9', 'c5-normalise-by-10', 'c5-normalise-by-11'], s.composition_by_name || {});
-  $sp('n_dsrc').value = Object.keys(s.thickness_by_name || {}).length ? 'pat' : 'all';
+  $sp('n_dsrc').value = s.thickness_source === 'file' ? 'prot' : (Object.keys(s.thickness_by_name || {}).length ? 'pat' : 'all');
+  if (s.sample_name === 'prot') $sp('s1name').value = 'prot';
+  if (s.frames.each_frame) $sp('f_mode').value = 'none';
+  $sp('g_qt').value = s.integration.gisaxs ? 'gi' : 'std'; $sp('i_gi').checked = !!s.integration.gisaxs;
+  if (s.geometry_source === 'table' && SP.fitMode) $sp('g_src').value = 'fit';
+  const cz = s.integration.coarse_2d || 1;
+  $sp('i_rb2').value = cz <= 1 ? 'no' : (cz === 2 ? (s.integration.coarse_sum ? '2s' : '2a') : (cz === 4 ? '4s' : 'c'));
+  $sp('c6-coarser-2d-grid-2d-outpu-0').value = cz; $sp('c6-coarser-2d-grid-2d-outpu-1').value = cz;
+  if (s.integration.rebin === 'res') $sp('i_rb1').value = 'res';
+  $sp('o_mode').value = s.merge.mode || 'split';
+  $sp('c8-output-files-2').value = (s.merge.sdd_ranges || []).map(r => r[0] + '-' + r[1]).join(', ');
+  $sp('p_merge').value = s.stitch_bins ? 'man' : 'auto';
+  if (s.stitch_bins) { $sp('c7-panorama-1').value = s.stitch_bins[0]; $sp('c7-panorama-2').value = s.stitch_bins[1]; }
+  const parts = (s.exports && s.exports.parts) || ['file'];
+  [['e_n1', 'file'], ['e_n3', 'index'], ['e_n4', 'sample'], ['e_n5', 'sdd'], ['e_n6', 'temperature']].forEach(([id, k]) => { if ($sp(id)) $sp(id).checked = parts.indexOf(k) >= 0; });
+  $sp('m_src').value = s.masks.source === 'draw' ? 'draw' : (s.masks.source === 'file' ? 'file' : 'auto');
+
   $sp('n_msrc').value = Object.keys(s.composition_by_name || {}).length ? 'pat' : 'all';
   SP.loading = false; evalShow(); spSum();
 }
@@ -163,6 +204,22 @@ function spCollect() {
   s.thickness_by_name = $sp('n_dsrc').value === 'pat' ? spPairsGet(['c5-normalise-by-1', 'c5-normalise-by-2', 'c5-normalise-by-3', 'c5-normalise-by-4', 'c5-normalise-by-5', 'c5-normalise-by-6'], true) : {};
   s.composition_by_name = $sp('n_msrc').value === 'pat' ? spPairsGet(['c5-normalise-by-8', 'c5-normalise-by-9', 'c5-normalise-by-10', 'c5-normalise-by-11'], false) : {};
   if (s.masks && s.masks.files) Object.keys(s.masks.files).forEach(k => { if (!s.masks.files[k]) delete s.masks.files[k]; });
+  s.masks.source = $sp('m_src').value;
+  s.sample_name = $sp('s1name').value;
+  s.thickness_source = ({prot: 'file', pat: 'pat', all: 'all'})[$sp('n_dsrc').value] || 'all';
+  s.frames.each_frame = $sp('f_mode').value === 'none'; if (s.frames.each_frame) s.frames.mode = 'average';
+  s.integration.gisaxs = $sp('i_gi').checked || $sp('g_qt').value === 'gi';
+  const rb = $sp('i_rb2').value;
+  s.integration.coarse_2d = rb === 'no' ? 1 : (rb === '4s' ? 4 : (rb === 'c' ? (parseInt($sp('c6-coarser-2d-grid-2d-outpu-0').value, 10) || 2) : 2));
+  if (rb === '2s' || rb === '4s') s.integration.coarse_sum = true; else if (rb === '2a') s.integration.coarse_sum = false;
+  if ($sp('i_rb1').value === 'res') s.integration.rebin = 'res';
+  s.merge.mode = $sp('o_mode').value;
+  s.merge.sdd_ranges = $sp('c8-output-files-2').value.split(',').map(x => x.trim().split('-').map(Number)).filter(r => r.length === 2 && !r.some(isNaN));
+  s.stitch_bins = $sp('p_merge').value === 'man' ? [parseInt($sp('c7-panorama-1').value, 10), parseInt($sp('c7-panorama-2').value, 10)] : null;
+  s.exports.parts = [['e_n1', 'file'], ['e_n3', 'index'], ['e_n4', 'sample'], ['e_n5', 'sdd'], ['e_n6', 'temperature']].filter(([id]) => $sp(id) && $sp(id).checked).map(([, k]) => k);
+  if (!s.exports.parts.length) s.exports.parts = ['file'];
+  SP.fitMode = $sp('g_src').value === 'fit';
+
   return s;
 }
 function spChanged() { evalShow(); spSum(); if (SP.loading || !SP.settings) return; clearTimeout(SP.saveT); SP.saveT = setTimeout(spSave, 600); }
@@ -171,7 +228,7 @@ document.addEventListener('change', ev => { if (ev.target.closest && ev.target.c
 async function spLoad() {
   const d = await (await fetch('/api/saxspoint/settings')).json();
   if (!d.ok) { $sp('sp-ready').textContent = '⚠ ' + d.error; return; }
-  spFill(d.settings); spCal(); spScan();
+  spFill(d.settings); spCal(); spScan(); spStandards();
 }
 async function spSave() {
   const d = await (await fetch('/api/saxspoint/settings', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(spCollect())})).json();
@@ -213,9 +270,11 @@ document.addEventListener('toggle', ev => { if (ev.target.id === 'rfBox' || (ev.
 // ── Test on one file ─────────────────────────────────────────────────────────
 async function spTest() {
   const t = $sp('testCard'); t.style.display = '';
-  const m = SP.ms[+$sp('lfSel').value];
+  const m = SP.ms[+$sp('lfSel').value], key = SP.testKey || (m ? m.key : null), std = SP.testStd || null;
+  SP.testKey = null; SP.testStd = null;
   $sp('lfChk').innerHTML = '<tr><td>Reducing… nothing is written</td></tr>';
-  const d = await (await fetch('/api/saxspoint/test', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key: m ? m.key : null})})).json();
+  const d = await (await fetch('/api/saxspoint/test', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key, standard: std})})).json();
+  if (d.ok) SP.lastTest = {sdd_mm: d.sdd_mm, shape: d.shape || [1062, 1028]};
   if (!d.ok) { $sp('lfChk').innerHTML = `<tr><td class="st-rev">${d.error}</td></tr>`; return; }
   const im = d.images || {}; $sp('lfImg').src = im.image || ''; $sp('lfD').src = im.beam_direct || ''; $sp('lfT').src = im.beam_trans || ''; $sp('lfM').src = im.tmap || '';
   const c = d.checks || {}, fl = b => b ? '<span class="st-rev">⚠</span>' : '<span class="st-done">✓</span>';
@@ -235,6 +294,8 @@ async function spTest() {
     ['Points', `${d.q.length} shown of ${d.meta.npt} bins (${d.meta.unit})`]].map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('') +
     (d.values || []).map(r => `<tr><td class="muted">${r[0]}</td><td class="muted">${r[2]} <span class="mono">(${r[1]})</span></td></tr>`).join('');
   spPlot($sp('lf1d'), [[d.q_stored, d.I_stored, '#94a3b8'], [d.q, d.I, '#16a34a']]);
+  if (d.q_check) { const qc = d.q_check;
+    $sp('lfChk').innerHTML += `<tr><td>q check (${qc.standard})</td><td>${qc.rings.length} rings, worst ${qc.max_error_pct == null ? '-' : qc.max_error_pct.toFixed(2)} %</td><td>${qc.pass ? '<span class="st-done">✓</span>' : '<span class="st-rev">⚠</span>'}</td></tr>`; }
 }
 function spPlot(cv, lines) {
   const g = cv.getContext('2d'), W = cv.width, H = cv.height, m = {l: 44, r: 8, t: 8, b: 24}; g.clearRect(0, 0, W, H);
@@ -273,6 +334,103 @@ function spCalXml() {
   spCalPost({sdd_mm: +$sp('sp-cal-sdd').value, source: $sp('sp-cal-src').value, xml: paths[0]});
 }
 function spCalDel(sdd, src) { spCalPost({sdd_mm: sdd, source: src}, 'DELETE'); }
+
+// ── step 4: Fit now, q check, beam centre by click ────────────────────────────
+async function spStandards() {
+  const d = await (await fetch('/api/saxspoint/standards')).json(); if (!d.ok) return;
+  SP.stds = d.standards; const sel = $sp('g_stdf'); if (!sel) return; sel.innerHTML = '';
+  d.standards.forEach((x, i) => { const o = document.createElement('option'); o.value = i; o.textContent = `${x.name} · ${x.sdd_mm} mm ${x.source} (found)`; sel.appendChild(o); });
+  if (!d.standards.length) sel.innerHTML = '<option>no standard file found (names: ' + $sp('c1-calibration-standards-0').value + ')</option>';
+}
+async function spFit(apply) {
+  const x = (SP.stds || [])[+$sp('g_stdf').value]; if (!x) { alert('No standard file found.'); return; }
+  $sp('sp-fit-res').textContent = 'fitting…';
+  const d = await (await fetch('/api/saxspoint/fit', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                   body: JSON.stringify({key: x.key, standard: $sp('g_std').value, apply})})).json();
+  if (!d.ok) { $sp('sp-fit-res').innerHTML = '<span class="st-rev">' + d.error + '</span>'; return; }
+  $sp('sp-fit-res').innerHTML = `distance <b>${d.distance_mm.toFixed(2)} mm</b> (stored ${d.stored_mm.toFixed(2)}, offset ${d.offset_mm.toFixed(2)} mm) from ${d.n_rings} rings, worst ${d.max_error_pct.toFixed(2)} %` +
+    (d.applied ? ' · <span class="st-done">added to the calibration table</span>' : ' · press Apply to use it');
+  if (d.applied) spCal();
+}
+async function spFitTest() { const x = (SP.stds || [])[+$sp('g_stdf').value]; if (!x) return; SP.testKey = x.key; SP.testStd = $sp('g_std').value; await spTest(); }
+function spShowCal() { $sp('g_src').value = 'poni'; evalShow(); $sp('sp-cal').scrollIntoView({behavior: 'smooth', block: 'center'}); }
+document.addEventListener('click', ev => {
+  if (ev.target.id !== 'lfImg' || $sp('g_bc').value !== 'click' || !SP.lastTest) return;
+  const r = ev.target.getBoundingClientRect(), sh = SP.lastTest.shape;
+  const col = (ev.clientX - r.left) / r.width * sh[1], row = (ev.clientY - r.top) / r.height * sh[0];
+  $sp('g_bc').value = 'man'; $sp('c4-beam-centre-1').value = col.toFixed(1); $sp('c4-beam-centre-2').value = row.toFixed(1); spChanged();
+});
+
+// ── step 2: draw masks on the Test image ─────────────────────────────────────
+SP.shapes = []; SP.drawPts = [];
+function spDrawStart() { if ($sp('testCard').style.display === 'none' || !SP.lastTest) openTest();
+  $sp('lfDraw').style.display = ''; SP.drawPts = []; spDrawPaint(); }
+function spDrawClear() { SP.shapes = []; SP.drawPts = []; spDrawPaint(); }
+function spPix(ev) { const c = $sp('lfDraw'), r = c.getBoundingClientRect(), sh = (SP.lastTest || {}).shape || [1062, 1028];
+  return [(ev.clientY - r.top) / r.height * sh[0], (ev.clientX - r.left) / r.width * sh[1]]; }
+document.addEventListener('click', ev => {
+  if (ev.target.id !== 'lfDraw') return;
+  const p = spPix(ev), kind = $sp('m_shape').value; SP.drawPts.push(p);
+  if (kind === 'box' && SP.drawPts.length === 2) { const [a, b] = SP.drawPts; SP.shapes.push({type: 'rect', r0: a[0], c0: a[1], r1: b[0], c1: b[1]}); SP.drawPts = []; }
+  if ((kind === 'pie' || kind === 'arc') && SP.drawPts.length === (kind === 'pie' ? 3 : 4)) {
+    const c = SP.drawPts[0], d = q => Math.hypot(q[0] - c[0], q[1] - c[1]), ang = q => (Math.atan2(-(q[0] - c[0]), q[1] - c[1]) * 180 / Math.PI + 360) % 360;
+    const a = SP.drawPts[1], b = SP.drawPts[2], e = SP.drawPts[3];
+    SP.shapes.push(kind === 'pie' ? {type: 'pie', r: c[0], c: c[1], r_out: Math.max(d(a), d(b)), a0: ang(a), a1: ang(b)}
+                                  : {type: 'arc', r: c[0], c: c[1], r_in: Math.min(d(a), d(e)), r_out: Math.max(d(a), d(e)), a0: ang(a), a1: ang(b)});
+    SP.drawPts = [];
+  }
+  spDrawPaint();
+});
+document.addEventListener('dblclick', ev => { if (ev.target.id === 'lfDraw' && $sp('m_shape').value === 'poly' && SP.drawPts.length >= 3) {
+  SP.shapes.push({type: 'poly', points: SP.drawPts.slice()}); SP.drawPts = []; spDrawPaint(); } });
+function spDrawPaint() {
+  const c = $sp('lfDraw'); if (!c) return; const sh = (SP.lastTest || {}).shape || [1062, 1028];
+  c.width = c.clientWidth || 300; c.height = c.clientHeight || 300;
+  const g = c.getContext('2d'), X = col => col / sh[1] * c.width, Y = row => row / sh[0] * c.height;
+  g.clearRect(0, 0, c.width, c.height); g.strokeStyle = '#22d3ee'; g.fillStyle = 'rgba(34,211,238,.25)'; g.lineWidth = 1.5;
+  SP.shapes.forEach(s => { g.beginPath();
+    if (s.type === 'rect') g.rect(X(Math.min(s.c0, s.c1)), Y(Math.min(s.r0, s.r1)), Math.abs(X(s.c1) - X(s.c0)), Math.abs(Y(s.r1) - Y(s.r0)));
+    else if (s.type === 'poly') s.points.forEach((p, i) => i ? g.lineTo(X(p[1]), Y(p[0])) : g.moveTo(X(p[1]), Y(p[0])));
+    else { const rx = s.r_out / sh[1] * c.width; g.moveTo(X(s.c), Y(s.r)); g.arc(X(s.c), Y(s.r), rx, -s.a1 * Math.PI / 180, -s.a0 * Math.PI / 180); }
+    g.closePath(); g.fill(); g.stroke(); });
+  SP.drawPts.forEach(p => g.fillRect(X(p[1]) - 2, Y(p[0]) - 2, 4, 4));
+}
+async function spDrawSave() {
+  if (!SP.lastTest) { alert('Run "Test on one file" first: the mask is drawn on its image.'); return; }
+  if (!SP.shapes.length) { alert('Draw at least one shape (rectangle: 2 clicks · pie: centre + 2 · arc: centre + 3 · polygon: clicks, double-click to close).'); return; }
+  const d = await (await fetch('/api/saxspoint/mask', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                   body: JSON.stringify({sdd_mm: SP.lastTest.sdd_mm, shapes: SP.shapes, shape: SP.lastTest.shape, add: true})})).json();
+  if (!d.ok) { alert(d.error); return; }
+  spFill(d.settings); alert(`Saved ${d.masked} masked pixels to ${d.path}; used for ${SP.lastTest.sdd_mm} mm.`); SP.shapes = []; spDrawPaint();
+}
+
+// ── step 5: absolute-scale check ─────────────────────────────────────────────
+async function spAbsCheck() {
+  const find = name => { const m = (SP.ms || []).concat(SP.stds || []).find(x => name && (x.sample === name || (x.name || '').indexOf(name) >= 0)); return m && m.key; };
+  const kind = $sp('n_std').value, d = parseFloat($sp('c5-normalise-by-0').value);
+  if (kind === 'none') return;
+  if (!d) { alert('Give the thickness (capillary diameter, mm) under Absolute, volume.'); return; }
+  const body = kind === 'water'
+    ? {kind, water_key: find($sp('c5-absolute-scale-check-0').value.trim()), empty_key: find($sp('c5-absolute-scale-check-1').value.trim()),
+       thickness_mm: d, temp_C: parseFloat($sp('c5-absolute-scale-check-3').value) || 20,
+       expected: parseFloat($sp('c5-absolute-scale-check-2').value) || null}
+    : {kind, gc_key: find($sp('c5-absolute-scale-check-5').value.trim()), certified: $sp('c5-absolute-scale-check-6').value.trim(), thickness_mm: d};
+  $sp('sp-abs-res').textContent = ' running…';
+  const r = await (await fetch('/api/saxspoint/abscheck', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})).json();
+  const warn = (parseFloat($sp(kind === 'water' ? 'c5-absolute-scale-check-4' : 'c5-absolute-scale-check-7').value) || 5) / 100;
+  const dev = kind === 'water' ? r.flatness : r.spread;
+  $sp('sp-abs-res').innerHTML = r.ok ? ` K = <b>${(+r.K).toPrecision(4)}</b> (relative → cm⁻¹), stored; applied after background` +
+      (dev != null ? ` · ${kind === 'water' ? 'plateau flatness' : 'spread vs certified'} ${(100 * dev).toFixed(1)} % ` + (dev > warn ? '<span class="st-rev">⚠ above the limit</span>' : '<span class="st-done">✓</span>') : '')
+    : ` <span class="st-rev">${r.error}</span>`;
+}
+
+// ── SAXSanalysis template ────────────────────────────────────────────────────
+async function spTemplate() {
+  const path = prompt('Path of the SAXSanalysis template (.sast):'); if (!path) return;
+  const d = await (await fetch('/api/saxspoint/template', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({path})})).json();
+  if (!d.ok) { alert(d.error); return; }
+  spFill(d.settings); spCal(); alert('Applied: ' + JSON.stringify(d.applied) + (d.calibrations.length ? '\nCalibrations: ' + d.calibrations.join(', ') : ''));
+}
 
 // ── Save or load config (YAML) ───────────────────────────────────────────────
 async function spConfig(action) {

@@ -19,10 +19,12 @@ from .merge import MergeOptions
 from .pipeline import PipelineSettings, SaxspointPipeline
 
 SETTINGS_FILE = "saxspoint.yml"
-_NESTED = {"frames": FrameOptions, "masks": MaskOptions, "integration": IntegrationOptions, "merge": MergeOptions}
+from .export import ExportOptions
+_NESTED = {"frames": FrameOptions, "masks": MaskOptions, "integration": IntegrationOptions, "merge": MergeOptions,
+           "exports": ExportOptions}
 _SKIP = {"user_mask"}                                   # arrays are not settings
 _TUPLES = {"threshold", "q_range", "method", "azimuth_range", "manual_centre_rc", "sector_centres_deg",
-           "azimuthal_q", "cake_bins", "q_bounds"}
+           "azimuthal_q", "cake_bins", "q_bounds", "sdd_ranges", "parts", "qmap_bins", "stitch_bins"}
 
 
 def _sub(cls, d: dict):

@@ -7,6 +7,31 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint 700: the mockup's remaining options built
+
+- Built (were "not built yet"): Fit now (distance from a standard's rings: AgBeh, LaB6, Si,
+  Al2O3; LaB6 at 59 mm fits 70.92 mm, SAXSanalysis 70.65), the q check, beam centre by click,
+  masks drawn on the Test image (rectangle, polygon, pie, arc; saved as mask_<sdd>mm.edf),
+  sample names and planned distances from Samples.xml (wait for them, then merge), thickness
+  from the file, a SAXSanalysis template (.sast), the absolute-scale check (water by
+  temperature, glassy carbon against a certified curve: K stored, applied after background),
+  median over N frames, one .dat per frame, one per input file, image alignment for a line beam,
+  the spread within each ring as error, sigma-clipped and median bins, direct log bins, q-map
+  (SAXSanalysis 2D ASCII layout), line cuts, GISAXS cuts (q_y at the Yoneda band, q_z at
+  q_y = 0), the coarser 2D grid, a marked resampled copy, capillary self-absorption, Lake
+  desmearing (rectangular slit length), the stitched 2D image (+ q-map, cake), the seam check,
+  gapless shots, distance-range merging, PDH / ATSAS / NeXus (NXcanSAS) exports with name
+  options and folders, and the comparison with a SAXSanalysis export (counts, like for like:
+  FAU WAXS ratio 1.009, median shape difference 2.9 %).
+- Still not built (tagged on the page): tilt fit, points per ring and opening angle of the fit,
+  SAXS + WAXS module, Born Again export, merging after background (Background app), line-focus
+  profiles and the measured beam profile for desmearing, frame number and sample X / Y in
+  export names, the T spread over the beam spot as a per-file check (information only: a
+  scattering sample spreads the transmitted beam).
+- Memory: one 9-tile panorama needs about 2.2 GB with pyFAI's exact pixel splitting; the per-pixel
+  options add ~0.4 GB (float32, engines freed after each measurement). Folders are searched
+  following links.
+
 ### SAXSpoint 700 Setup page = mockup v23
 
 - The Reduction page now has the mockup's layout: the instrument in the left column, Setup |

@@ -21,6 +21,7 @@ T, the geometry and the corrections go to the manifest.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import time
 from dataclasses import dataclass, field, asdict
@@ -37,6 +38,39 @@ from .naming import (DEFAULT_EXCLUDE, DEFAULT_INCLUDE, DEFAULT_STANDARDS, FileIn
                      is_excluded, is_standard, parse_path)
 from .reader import ReadError, read_measurement
 from .rebin import rebin_log
+from .export import ExportOptions, compare_with_export, export_curve, find_saxsanalysis_export
+
+
+def _walk(root: Path):
+    """Every file under root, following linked folders (sorted, each real folder once)."""
+    import os                                                           # noqa: PLC0415
+    seen = set()
+    out = []
+    for d, dirs, files in os.walk(root, followlinks=True):
+        real = os.path.realpath(d)
+        if real in seen:
+            dirs[:] = []
+            continue
+        seen.add(real)
+        out += [Path(d) / f for f in files]
+    return sorted(out)
+
+
+def _png(img, path: Path) -> None:
+    import matplotlib                                                   # noqa: PLC0415
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt                                     # noqa: PLC0415
+    try:
+        from src.plot_lock import MPL_LOCK as lock                      # noqa: PLC0415
+    except Exception:                                                   # noqa: BLE001
+        import threading                                                # noqa: PLC0415
+        lock = threading.Lock()
+    with lock:
+        fig, ax = plt.subplots(figsize=(6, 6))
+        ax.imshow(np.log10(np.clip(img, 1e-3, None)), cmap="magma")
+        ax.set_axis_off()
+        fig.savefig(path, dpi=100, bbox_inches="tight")
+        plt.close(fig)
 
 
 def load_mask_file(path: Path) -> np.ndarray:
@@ -72,7 +106,12 @@ class PipelineSettings:
     merge: MergeOptions = field(default_factory=MergeOptions)
     operator: str = ""
     # step 1
-    sample_name: str = "folder"                  # folder / file (protocol: not built yet)
+    sample_name: str = "folder"                  # folder / prot (Samples.xml: position -> name) / file
+    protocol: str = "use"                        # use (when present) / file (protocol_file) / off
+    protocol_file: str = ""
+    thickness_source: str = "all"                # all (one value) / pat (by name) / file (the file's sample_thickness)
+    absolute_factor: float | None = None         # K from the absolute-scale check (applied after background)
+    exports: ExportOptions = field(default_factory=ExportOptions)
     # step 4: where the distance comes from
     geometry_source: str = "table"               # table (calibration per distance) / offset (file + offset) / stored
     geometry_offset_m: float = 0.0118
@@ -84,6 +123,17 @@ class PipelineSettings:
     thickness_by_name: dict = field(default_factory=dict)
     composition: str = ""
     composition_by_name: dict = field(default_factory=dict)
+    # step 7
+    gapless: bool = True                         # integrate gapless (shifted) shots with the others
+    stitch: bool = False                         # also a stitched 2D image (for looking, not for the 1D)
+    stitch_bins: tuple | None = None             # None: one pixel pitch
+    stitch_average: bool = True                  # average where tiles overlap (else sum)
+    stitch_qmap: bool = False
+    stitch_cake: bool = False
+    seam_check: bool = True
+    seam_sigma: float = 3.0
+    q_check: bool = True                         # q check of a standard (Test card, Fit now)
+    q_check_limit: float = 0.005
     t_check: bool = True
     t_images_tol: float = 0.01                   # file T vs the two beam images
     i0_drift_tol: float = 0.05                   # I0 vs the last file of the same source
@@ -179,7 +229,7 @@ class SaxspointPipeline:
         root = Path(self.s.data_directory)
         groups: dict[tuple, list[FileInfo]] = {}
         skipped = {"standards": 0, "excluded": 0, "unknown_name": 0}
-        for p in sorted(root.rglob("*")):
+        for p in _walk(root):
             if not p.is_file() or p.suffix.lower() not in (".h5z", ".h5", ".nxs"):
                 continue
             if is_excluded(p, self.s.include, self.s.exclude):
@@ -192,8 +242,41 @@ class SaxspointPipeline:
             if info is None:
                 skipped["unknown_name"] += 1
                 continue
+            if self.s.sample_name == "prot":
+                info = self._protocol_name(info)
             groups.setdefault(info.measurement_key, []).append(info)
         return [Measurement_(k, sorted(v, key=lambda f: f.tile)) for k, v in groups.items()], skipped
+
+    def protocol(self):
+        if getattr(self, "_proto", None) is None:
+            from .protocol import Protocol, read_protocol              # noqa: PLC0415
+            if self.s.protocol == "off":
+                self._proto = Protocol()
+            else:
+                self._proto = read_protocol(self.s.data_directory,
+                                            self.s.protocol_file if self.s.protocol == "file" and self.s.protocol_file else None)
+        return self._proto
+
+    def _protocol_name(self, info: FileInfo) -> FileInfo:
+        """FAU_C1 -> the protocol's name for position C1 (+ the position, so names stay unique)."""
+        import dataclasses                                              # noqa: PLC0415
+        mpos = re.search(r"_([A-Z]\d{1,2})$", info.sample)
+        if not mpos:
+            return info
+        name = self.protocol().name_for(mpos.group(1))
+        return dataclasses.replace(info, sample=f"{name}_{mpos.group(1)}") if name else info
+
+    def standards(self) -> list[Measurement_]:
+        """The calibration standards found (by name), grouped like measurements: for Fit now
+        and the q check. Not reduced as samples."""
+        root = Path(self.s.data_directory)
+        groups: dict[tuple, list[FileInfo]] = {}
+        for p in _walk(root):
+            if p.is_file() and p.suffix.lower() in (".h5z", ".h5", ".nxs") and is_standard(p, self.s.standards):
+                info = parse_path(p)
+                if info is not None:
+                    groups.setdefault(info.measurement_key, []).append(info)
+        return [Measurement_(k, sorted(v, key=lambda f: f.tile)) for k, v in groups.items()]
 
     def ready(self, m: Measurement_) -> tuple[bool, str]:
         now = self.now()
@@ -227,6 +310,9 @@ class SaxspointPipeline:
                 summary["refused"].append(f"{m.sample} {m.config} {m.source}: {e}")
                 self.log(f"⛔ {m.sample} {m.config} {m.source}: {e}", "error")
                 continue
+            if not self.s.gapless:
+                m = Measurement_(m.key, [f for f in m.files if "gapless" not in f.path.name.lower()]) \
+                    if any("gapless" not in f.path.name.lower() for f in m.files) else m
             try:
                 tiles = [read_measurement(f.path) for f in m.files]
             except ReadError as e:
@@ -253,7 +339,11 @@ class SaxspointPipeline:
                 continue
             t0 = time.time()
             masks = self._masks_for(m)
-            curve = reduce_measurement(tiles, c, frames=self.s.frames, masks=masks, opts=self.s.integration)
+            iopts = self.s.integration
+            if self.s.exports.ascii2d and not iopts.qmap:                  # the 2D ASCII export needs the q-map
+                import dataclasses                                          # noqa: PLC0415
+                iopts = dataclasses.replace(iopts, qmap=True)
+            curve = reduce_measurement(tiles, c, frames=self.s.frames, masks=masks, opts=iopts)
             if curve.q.size < 10:
                 summary["refused"].append(f"{m.sample} {m.config}: no valid points after masking")
                 self.log(f"⛔ {m.sample} {m.config} {m.source}: no valid points after masking", "error")
@@ -272,6 +362,31 @@ class SaxspointPipeline:
                 f"{m.sample}_{m.config}_{m.source}_{idx:04d}_{det}.dat"
             write_dat(part_path, curve, self._header(m, curve), self._footer(tiles[0], curve))
             self._write_extra(part_path, curve)
+            if self.s.exports.compare:
+                ex = find_saxsanalysis_export(m.files[0].path.parent.parent, m.sample, m.config, m.source,
+                                              self.s.exports.compare_pattern)
+                if ex is not None:
+                    cq, cI = curve.q, curve.I
+                    if self.s.exports.compare_mode == "counts":       # like for like: no corrections, counts
+                        import dataclasses                              # noqa: PLC0415
+                        cc = reduce_measurement(tiles, c, frames=self.s.frames, masks=masks,
+                                                opts=dataclasses.replace(iopts, mode="counts", statistic="mean",
+                                                                         npt_mode="auto", rebin="no", desmear="off"))
+                        cq, cI = cc.q, cc.I
+                    cmpres = compare_with_export(cq, cI, ex, self.s.exports.compare_mode, self.s.exports.compare_limit)
+                    curve.meta["compare_saxsanalysis"] = cmpres
+                    self.log(f"  ≟ {m.sample} {m.config} {m.source} vs {ex.name}: shape within "
+                             f"{100 * cmpres.get('shape_deviation_median', float('nan')):.1f} % (median), ratio "
+                             f"{cmpres.get('ratio_median', float('nan')):.4g}"
+                             + ("" if cmpres.get("pass") else "  ⚠ above the limit"), "ok" if cmpres.get("pass") else "warn")
+            flags += self._panorama_extras(m, tiles, c, masks, part_path)
+            self._frame_extras(m, tiles, c, masks, part_path)
+            if self.s.integration.rebin == "res" and curve.q.size > 2:
+                from .rebin import resample                                # noqa: PLC0415
+                rq, rI, rs = resample(curve.q, curve.I, curve.sigma, self.s.integration.resample_points,
+                                      self.s.integration.resample_grid)
+                write_dat(part_path.with_name(part_path.stem + "_resampled.dat"), Curve(rq, rI, rs),
+                          ["RESAMPLED (interpolated): points are correlated; for display or grid matching only, never for fitting"], {})
             sk = json.dumps([m.sample, idx])
             self.state["parts"].setdefault(sk, {})[f"{m.config}_{m.source}"] = {
                 "path": str(part_path), "config": m.config, "source": m.source, "meta": _jsonable(curve.meta)}
@@ -280,7 +395,17 @@ class SaxspointPipeline:
             summary["reduced"].append(f"{m.sample} {m.config} {m.source} ({len(tiles)} tiles, {time.time() - t0:.1f} s)")
             self.log(f"✓ {m.sample} {m.config} {m.source}: {len(tiles)} tiles, T = {tiles[0].transmittance:.3f}"
                      + (f"  ⚠ {'; '.join(flags)}" if flags else ""), "warn" if flags else "ok")
+            del tiles, curve
+            import gc                                                   # noqa: PLC0415
+            gc.collect()
+        pend = self.state.setdefault("pending", {})
+        for sk in list(pend):
+            s_, i_ = json.loads(sk)
+            touched.add((s_, i_))
         for sample, idx in sorted(touched):
+            if self._should_wait(sample, idx, summary):
+                continue
+            pend.pop(json.dumps([sample, idx]), None)
             summary["written"] += self._merge_and_write(sample, idx)
         self._save_state()
         return summary
@@ -292,6 +417,71 @@ class SaxspointPipeline:
             return 1
         digits = "".join(ch for ch in m.repeat.split()[0] if ch.isdigit())
         return int(digits) if digits else 2
+
+    def _should_wait(self, sample: str, idx: int, summary: dict) -> bool:
+        if self.s.merge.late != "wait":
+            return False
+        planned = set(self.protocol().sdd_mm)
+        if not planned:
+            return False
+        sk = json.dumps([sample, idx])
+        have = {round((r.get("meta") or {}).get("sdd_stored_mm") or 0) for r in self.state["parts"].get(sk, {}).values()}
+        missing = sorted(d for d in planned if not any(abs(d - h) <= 3 for h in have))
+        if not missing:
+            return False
+        first = self.state.setdefault("pending", {}).setdefault(sk, self.now())
+        if self.now() - first >= self.s.merge.wait_configs_s:
+            self.log(f"  ⌛ {sample}: still missing {missing} mm after {self.s.merge.wait_configs_s / 60:.0f} min: merging what is there", "warn")
+            return False
+        summary["waiting"].append(f"{sample}: waiting for the protocol's distances {missing} mm")
+        return True
+
+    def _panorama_extras(self, m, tiles, cal, masks, part_path: Path) -> list[str]:
+        if len(tiles) < 2 or not (self.s.stitch or self.s.seam_check):
+            return []
+        from .integrate import _prepare                                # noqa: PLC0415
+        from .panorama import seam_check, stitch                        # noqa: PLC0415
+        geoms, ginfo, mlist, minfo, comb, data, var, flats, norms = _prepare(tiles, cal, self.s.frames, masks,
+                                                                             self.s.integration)
+        flags = []
+        if self.s.seam_check:
+            sc = seam_check(tiles, geoms, mlist, comb, flats, norms, self.s.seam_sigma)
+            for b in sc["flagged"]:
+                flags.append(f"seam: tiles {m.files[b['tiles'][0]].tile} / {m.files[b['tiles'][1]].tile} differ by "
+                             f"{b['median_sigma']:.1f} sigma (ratio {b['ratio']:.3f})")
+        if self.s.stitch:
+            st = stitch(tiles, geoms, mlist, comb, average=self.s.stitch_average,
+                        bins=tuple(self.s.stitch_bins) if self.s.stitch_bins else None)
+            base = part_path.with_name(part_path.stem + "_stitched")
+            np.savez_compressed(base.with_suffix(".npz"), **st)
+            _png(st["image"], base.with_suffix(".png"))
+            if self.s.stitch_qmap or self.s.stitch_cake:
+                from .pixels import cake, pixel_set, qmap                  # noqa: PLC0415
+                ps = pixel_set(tiles, geoms, mlist, comb, flats, norms)
+                if self.s.stitch_qmap:
+                    qx, qy, M, V = qmap(ps)
+                    np.savez_compressed(base.with_name(base.name + "_qmap.npz"), qx=qx, qy=qy, I=M, var=V)
+                if self.s.stitch_cake:
+                    cq, cchi, cI = cake(ps, 500, 360)
+                    np.savez_compressed(base.with_name(base.name + "_cake.npz"), q=cq, chi=cchi, I=cI)
+        return flags
+
+    def _frame_extras(self, m, tiles, cal, masks, part_path: Path) -> None:
+        import copy                                                     # noqa: PLC0415
+        fo = self.s.frames
+        if fo.each_frame:
+            n = tiles[0].frames.shape[0]
+            for i in range(n):
+                f1 = copy.copy(fo); f1.mode, f1.frames, f1.frames_text, f1.reject_outliers = "frames", [i], "", False
+                c1 = reduce_measurement(tiles, cal, frames=f1, masks=masks, opts=self.s.integration)
+                write_dat(part_path.parent / "frames" / f"{part_path.stem}_f{i + 1:04d}.dat", c1,
+                          [f"frame {i + 1} of {n} (time series)"], {})
+        if fo.per_file and len(tiles) > 1:
+            for t, f in zip(tiles, m.files):
+                c1 = reduce_measurement([t], cal, frames=fo, masks=masks, opts=self.s.integration)
+                if c1.q.size:
+                    write_dat(part_path.with_name(part_path.stem + f"_tile{f.tile or 'x'}.dat"), c1,
+                              [f"one input file: {f.path.name}"], {})
 
     def _calibration(self, cal: CalibrationTable, m: Measurement_):
         from .geometry import Calibration                              # noqa: PLC0415
@@ -317,7 +507,7 @@ class SaxspointPipeline:
         """The mask options, with this distance's mask file loaded when masks come from files."""
         import copy                                                    # noqa: PLC0415
         mo = copy.copy(self.s.masks)
-        if mo.source == "file":
+        if mo.source in ("file", "draw"):
             name = mo.files.get(str(m.sdd_mm)) or mo.files.get(m.sdd_mm)
             if name:
                 p = Path(name) if Path(name).is_absolute() else self.s.poni_dir / name
@@ -349,6 +539,16 @@ class SaxspointPipeline:
     def _write_extra(self, part_path: Path, curve: Curve) -> None:
         """Extra integration types next to the configuration's curve, in extra/."""
         for name, val in (curve.extra or {}).items():
+            if isinstance(val[0], str) and val[0] == "map":
+                _, qx, qy, M, V = val
+                gx, gy = np.meshgrid(qx, qy)
+                ok = np.isfinite(M)
+                out = part_path.with_name(part_path.stem + f"_{name}.txt")
+                with open(out, "w") as fh:
+                    pass
+                from .export import write_ascii_2d                         # noqa: PLC0415
+                write_ascii_2d(out, gx[ok], gy[ok], M[ok], V[ok])          # the SAXSanalysis 2D ASCII layout
+                continue
             if isinstance(val[0], str) and val[0] == "cake":
                 _, q, chi, I = val
                 out = part_path.with_name(part_path.stem + f"_{name}.txt")
@@ -438,6 +638,11 @@ class SaxspointPipeline:
                           [f"log-binned copy of {path.name} for fitting ({len(lq)} points, weighted averaging)"], foot)
             self._manifest(path, det, sample, idx, info, parts)
             written.append(str(path))
+            ex = self.s.exports
+            if ex.ascii or ex.pdh or ex.atsas or ex.nexus:
+                meta_e = {"sdd_stored_mm": meta.get("sdd_stored_mm"), "wavelength_nm": meta.get("wavelength_nm"),
+                          "sample": sample, "index": idx}
+                written += export_curve(self.s.out_root, path.stem, curve.q, curve.I, curve.sigma, meta_e, ex)
             self.log(f"→ {path.relative_to(self.s.out_root.parent) if self.s.out_root.parent in path.parents else path}"
                      + (f"  ⚠ {'; '.join(info['flags'])}" if info.get("flags") else ""),
                      "warn" if info.get("flags") else "ok")
@@ -462,12 +667,19 @@ class SaxspointPipeline:
         for pat, v in (self.s.thickness_by_name or {}).items():
             if pat and pat in sample:
                 d = v
+        if self.s.thickness_source == "file":                         # the file's sample_thickness (m), if set
+            ts = [rec.get("meta", {}).get("sample_thickness_m")
+                  for sk, recs in self.state["parts"].items() if json.loads(sk)[0] == sample for rec in recs.values()]
+            d = next((t * 1e3 for t in ts if t), d)
         comp = self.s.composition
         for pat, v in (self.s.composition_by_name or {}).items():
             if pat and pat in sample:
                 comp = v
-        return {"normalise_to": self.s.normalise_to, "thickness_mm": d, "composition": comp,
-                "applied": False, "note": "to be applied after background subtraction"}
+        out = {"normalise_to": self.s.normalise_to, "thickness_mm": d, "composition": comp,
+               "applied": False, "note": "to be applied after background subtraction"}
+        if self.s.absolute_factor:
+            out["absolute_factor_K"] = self.s.absolute_factor
+        return out
 
     def _manifest(self, path: Path, det: str, sample: str, idx: int, info: dict, parts: list[Part]) -> None:
         try:

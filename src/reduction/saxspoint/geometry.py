@@ -122,6 +122,12 @@ def calibration_from_saxsanalysis_xml(path: str | Path, sdd_mm: int, source: str
     return Calibration(sdd_mm=sdd_mm, source=source, offset_m=y - x, origin=f"SAXSanalysis {Path(path).name}")
 
 
+def saxsanalysis_xml_sdd(path: str | Path) -> int:
+    """The stored distance (mm) a SAXSanalysis calibration .xml was made at (its first X)."""
+    m = re.search(r"<X>([^<]+)</X>", Path(path).read_text(encoding="utf-8-sig"))
+    return round(float(m.group(1)) * 1000) if m else 0
+
+
 def calibration_from_poni(path: str | Path, m_ref: Measurement, sdd_mm: int, source: str) -> Calibration:
     """A pyFAI .poni fitted on the centre tile ``m_ref``: its distance, and its beam centre
     as a shift from the file centre (so it carries to the other tiles)."""

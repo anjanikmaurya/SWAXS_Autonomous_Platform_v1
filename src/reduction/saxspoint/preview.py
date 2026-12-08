@@ -138,7 +138,8 @@ def run_test(settings, measurement, calibration) -> dict:
     chk = {k: v for k, v in tc.items() if k not in ("tmap", "crop")}
     return {"q": thin(c.q), "I": thin(c.I), "sigma": thin(c.sigma), "q_stored": thin(raw.q), "I_stored": thin(raw.I),
             "meta": c.meta, "checks": chk, "images": imgs, "values": file_values(tiles[ref]),
-            "tile": measurement.files[ref].tile, "transmittance": tiles[ref].transmittance}
+            "tile": measurement.files[ref].tile, "transmittance": tiles[ref].transmittance,
+            "shape": list(tiles[ref].shape)}
 
 
 def _beam_off(rc, shape) -> float:

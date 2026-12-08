@@ -170,3 +170,240 @@ def test_settings_roundtrip_with_every_new_field(tmp_path):
     s2 = load_settings(str(tmp_path))
     assert s2.integration.sector_centres_deg == (0, 45) and s2.merge.q_bounds == (1, 2)
     assert s2.masks.files == {"59": "a.edf"} and s2.geometry_source == "offset" and s2.t_fail == "stop"
+
+
+# ── batch 2: per-pixel path ──────────────────────────────────────────────────
+def test_median_and_clipped_mean_reject_a_hot_spot(tmp_path):
+    rng = np.random.default_rng(5)
+    f = rng.poisson(100, size=(2, 120, 100)).astype(np.int32)
+    f[:, 80, 60] = 100000                                             # one hot pixel
+    m = read_measurement(write_h5z(tmp_path / FN, frames=f, beam_rc=(60.0, 50.0), bad_pixel=None))
+    o = dict(detector_efficiency=False, self_absorption=False, polarization_factor=None)
+    mean = reduce_measurement([m], CAL, masks=MaskOptions(beamstop=False, shadow="off", threshold_on=False), opts=IntegrationOptions(**o))
+    med = reduce_measurement([m], CAL, masks=MaskOptions(beamstop=False, shadow="off", threshold_on=False), opts=IntegrationOptions(statistic="median", **o))
+    clip = reduce_measurement([m], CAL, masks=MaskOptions(beamstop=False, shadow="off", threshold_on=False), opts=IntegrationOptions(statistic="clip", **o))
+    spread = lambda c: np.nanmax(c.I) / np.nanmedian(c.I)
+    assert spread(mean) > 5 and spread(med) < 1.5 and spread(clip) < 1.5
+
+
+def test_direct_log_bins(tmp_path):
+    c = reduce_measurement([_m(tmp_path)], CAL, masks=NO, opts=IntegrationOptions(npt_mode="log", log_points=60))
+    d = np.diff(np.log10(c.q))
+    assert 30 < len(c.q) <= 60 and np.all(d > 0) and np.std(d[5:-5]) / np.mean(d[5:-5]) < 0.5
+
+
+def test_qmap_cuts_gisaxs_and_coarse_cake(tmp_path):
+    c = reduce_measurement([_m(tmp_path)], CAL, masks=NO,
+                           opts=IntegrationOptions(qmap=True, qmap_bins=(40, 40), cuts=True, gisaxs=True, alpha_i_deg=0.2,
+                                                   cake=True, cake_bins=(50, 36), coarse_2d=2))
+    assert c.extra["qmap"][3].shape == (40, 40)
+    assert {"cut_h", "cut_v", "gi_qz", "cake"} <= set(c.extra)
+    x, I, s = c.extra["cut_h"]
+    assert x.min() < 0 < x.max()                                      # signed q through the beam
+
+
+def test_spread_within_each_ring_error_model(tmp_path):
+    c = reduce_measurement([_m(tmp_path)], CAL, masks=NO, frames=FrameOptions(error="azim"))
+    assert c.meta["error_model"] == "azimuthal" and np.all(np.isfinite(c.sigma))
+
+
+def test_resampled_copy_is_marked_and_kept_apart(tmp_path):
+    pipe, proj = _pipe(tmp_path, integration=IntegrationOptions(rebin="res", resample_points=100))
+    pipe.run_once()
+    f = proj / "1D" / "SAXS" / "Reduction" / "extra" / "S_SAXS_Cu_0001_SAXS_resampled.dat"
+    assert f.is_file() and "never for fitting" in f.read_text()
+
+
+# ── batch 3: frames and panorama ─────────────────────────────────────────────
+def test_median_over_groups_of_n_frames(tmp_path):
+    f = np.stack([np.full((120, 100), v, np.int32) for v in (10, 10, 1000, 20, 20, 20)])
+    m = read_measurement(write_h5z(tmp_path / FN, frames=f, bad_pixel=None))
+    c = combine_frames(m, FrameOptions(mode="median", median_n=3, reject_outliers=False))
+    assert np.allclose(c.image, 15)                     # medians 10 and 20 of the two groups, then their mean
+
+
+def test_each_frame_and_each_file_outputs(tmp_path):
+    from src.reduction.saxspoint.correct import FrameOptions as FO
+    data = tmp_path / "frames" / "S" / "S_000_SAXS_CuSource"
+    for t, rc in (("11", (60.0, 50.0)), ("12", (60.0, 140.0))):
+        p = write_h5z(data / FN.replace("_frames", f"_Pano{t}_frames"), beam_rc=rc, dist_m=0.10, n=3, seed=int(t))
+        os.utime(p, (time.time() - 60, time.time() - 60))
+    proj = tmp_path / "proj"; (proj / "poni").mkdir(parents=True)
+    CalibrationTable([CAL]).save(proj / "poni" / CAL_FILE)
+    s = PipelineSettings(data_directory=str(tmp_path / "frames"), project_root=str(proj), masks=NO, tiles_expected=2,
+                         frames=FO(each_frame=True, per_file=True), stitch=True, seam_check=True)
+    SaxspointPipeline(s).run_once()
+    ex = proj / "1D" / "SAXS" / "Reduction" / "extra"
+    assert sorted(p.name for p in (ex / "frames").iterdir()) == [f"S_SAXS_Cu_0001_SAXS_f000{i}.dat" for i in (1, 2, 3)]
+    assert (ex / "S_SAXS_Cu_0001_SAXS_tile11.dat").is_file() and (ex / "S_SAXS_Cu_0001_SAXS_tile12.dat").is_file()
+    st = np.load(ex / "S_SAXS_Cu_0001_SAXS_stitched.npz")
+    assert st["coverage"].max() >= 1 and st["image"].shape[1] > 100             # two tiles side by side
+    assert (ex / "S_SAXS_Cu_0001_SAXS_stitched.png").is_file()
+
+
+def test_seam_check_flags_a_tile_on_another_scale(tmp_path):
+    from src.reduction.saxspoint.geometry import tile_geometries
+    from src.reduction.saxspoint.correct import build_masks
+    from src.reduction.saxspoint.panorama import seam_check
+    rng = np.random.default_rng(2)
+    from saxspoint_fixture import ring_image
+    def tile(rc, scale, sub):
+        lam = ring_image(rc, 0.1, 1.5418e-10, amp=0, bg=200) * scale
+        return read_measurement(write_h5z(tmp_path / sub / FN, frames=rng.poisson(np.stack([lam] * 2)).astype(np.int32), beam_rc=rc))
+    a, b = tile((60.0, 50.0), 1.0, "a"), tile((60.0, 70.0), 1.0, "b")
+    c = tile((60.0, 70.0), 1.5, "c")
+    for pair, flagged in (((a, b), False), ((a, c), True)):
+        g, _ = tile_geometries(list(pair), CAL, centre="file")
+        mk, _ = build_masks(list(pair), g, NO)
+        comb = [combine_frames(t) for t in pair]
+        r = seam_check(list(pair), g, mk, comb, [None, None], [1.0, 1.0])
+        assert bool(r["flagged"]) is flagged, r
+
+
+def test_alignment_angle_from_a_line_beam():
+    from src.reduction.saxspoint.correct import beam_angle
+    class M: pass
+    m = M()
+    b = np.zeros((101, 101)); R, C = np.indices(b.shape)
+    a = np.radians(20)
+    u = (C - 50) * np.cos(a) - (R - 50) * np.sin(a)
+    v = (C - 50) * np.sin(a) + (R - 50) * np.cos(a)
+    b[(np.abs(u) < 30) & (np.abs(v) < 2)] = 100.0
+    m.direct_beam = b
+    assert abs(abs(beam_angle(m)) - 20) < 1.5
+
+
+def test_alignment_runs_in_the_integration(tmp_path):
+    c = reduce_measurement([_m(tmp_path)], CAL, masks=NO, opts=IntegrationOptions(align=True, align_mode="man", align_angle_deg=10))
+    assert c.meta["geometry"]["aligned_deg"] == 10 and c.q.size > 20
+
+
+# ── batch 4 ──────────────────────────────────────────────────────────────────
+def test_exports_write_every_format(tmp_path):
+    from src.reduction.saxspoint.export import ExportOptions, export_curve
+    q = np.linspace(0.1, 5, 50); I = np.exp(-q); s = I * 0.01
+    out = export_curve(tmp_path, "FAU_C1_0001_SAXS", q, I, s, {"wavelength_nm": 0.15418, "sdd_stored_mm": 1598},
+                       ExportOptions(ascii=True, pdh=True, atsas=True, nexus=True, parts=("sample", "sdd"), prefix="x_"))
+    names = sorted(Path(p).name for p in out)
+    assert names == ["x_FAU_C1_0001_SAXS_1598mm.dat", "x_FAU_C1_0001_SAXS_1598mm.dat", "x_FAU_C1_0001_SAXS_1598mm.h5z",
+                     "x_FAU_C1_0001_SAXS_1598mm.pdh"]
+    pdh = (tmp_path / "exports" / "pdh" / "x_FAU_C1_0001_SAXS_1598mm.pdh").read_text().splitlines()
+    assert int(pdh[2].split()[0]) == 50 and len(pdh) == 5 + 50
+    a = np.loadtxt(tmp_path / "exports" / "ascii" / "x_FAU_C1_0001_SAXS_1598mm.dat", delimiter=",", comments="#")
+    assert a.shape == (50, 3)
+    import zipfile, io, h5py
+    z = zipfile.ZipFile(tmp_path / "exports" / "nexus" / "x_FAU_C1_0001_SAXS_1598mm.h5z")
+    with h5py.File(io.BytesIO(z.read(z.namelist()[0])), "r") as h:
+        assert h["sasentry01/definition"][()] == b"NXcanSAS" and h["sasentry01/sasdata01/Q"].shape == (50,)
+
+
+def test_compare_with_a_saxsanalysis_export(tmp_path):
+    from src.reduction.saxspoint.export import compare_with_export, find_saxsanalysis_export
+    q = np.linspace(0.1, 5, 200); I = q ** -3
+    f = tmp_path / "FAU_SAXS_1D_SelectedFiles_merge_1D.dat"
+    np.savetxt(f, np.c_[q, 40 * I, I * 0.01], delimiter=",", header="1D Dataset")
+    (tmp_path / "FAU_Extreme_WAXS_Mo_1D_x_merge_1D.dat").write_text("# x\n")
+    assert find_saxsanalysis_export(tmp_path, "FAU_C1", "SAXS", "Cu", "*_1D_*merge_1D.dat") == f
+    assert find_saxsanalysis_export(tmp_path, "FAU_C1", "ExtremeWAXS", "Mo", "*_1D_*merge_1D.dat").name.startswith("FAU_Extreme_WAXS_Mo")
+    r = compare_with_export(q, I, f)
+    assert r["pass"] and abs(r["ratio_median"] - 1 / 40) < 1e-6
+
+
+def test_protocol_names_and_planned_distances(tmp_path):
+    from src.reduction.saxspoint.protocol import read_protocol
+    (tmp_path / "Samples.xml").write_text('<?xml version="1.0"?><AutomaticExperimentDataSerializable><SequencesItem>'
+        '<SddListItem><SddValue><Value>1.5979</Value></SddValue></SddListItem>'
+        '<SamplePositions><Position>C1</Position><CustomName>FAU</CustomName></SamplePositions></SequencesItem>'
+        '</AutomaticExperimentDataSerializable>')
+    (tmp_path / "frames").mkdir()
+    p = read_protocol(tmp_path / "frames")
+    assert p.name_for("C1") == "FAU" and p.sdd_mm == [1598]
+
+
+def test_sample_names_from_the_protocol_and_wait_for_its_distances(tmp_path):
+    (tmp_path / "Samples.xml").write_text('<?xml version="1.0"?><AutomaticExperimentDataSerializable><SequencesItem>'
+        '<SddListItem><SddValue><Value>0.100</Value></SddValue></SddListItem><SddListItem><SddValue><Value>0.030</Value></SddValue></SddListItem>'
+        '<SamplePositions><Position>C1</Position><CustomName>Zeolite Y</CustomName></SamplePositions></SequencesItem>'
+        '</AutomaticExperimentDataSerializable>')
+    data = tmp_path / "frames"
+    p = write_h5z(data / "FAU_C1" / "FAU_C1_000_SAXS_CuSource" / FN, dist_m=0.10)
+    os.utime(p, (time.time() - 60, time.time() - 60))
+    proj = tmp_path / "proj"; (proj / "poni").mkdir(parents=True)
+    CalibrationTable([CAL]).save(proj / "poni" / CAL_FILE)
+    s = PipelineSettings(data_directory=str(data), project_root=str(proj), masks=NO, sample_name="prot",
+                         merge=MergeOptions(late="wait", wait_configs_s=3600))
+    r = SaxspointPipeline(s).run_once()
+    assert r["reduced"] == ["Zeolite_Y_C1 SAXS Cu (1 tiles, " + r["reduced"][0].split("tiles, ")[1]]
+    assert "waiting for the protocol's distances [30] mm" in r["waiting"][0]
+    assert not (proj / "1D" / "SAXS" / "Reduction" / "Zeolite_Y_C1_0001_SAXS.dat").exists()
+    later = SaxspointPipeline(s, now=lambda: time.time() + 7200).run_once()
+    assert (proj / "1D" / "SAXS" / "Reduction" / "Zeolite_Y_C1_0001_SAXS.dat").is_file()
+
+
+def test_distance_range_merge():
+    mk = lambda sdd: Part("X", "Cu", Curve(np.linspace(0.1, 5, 50), np.ones(50), np.full(50, .1)), {"sdd_stored_mm": sdd})
+    r = merge_sample([mk(1598), mk(478), mk(59)], MergeOptions(mode="sddr", sdd_ranges=((1000, 2000), (50, 600))))
+    assert set(r) == {"sdd1000-2000", "sdd50-600"}
+
+
+def test_drawn_masks():
+    from src.reduction.saxspoint.extras import rasterize
+    m = rasterize((100, 100), [{"type": "rect", "r0": 10, "c0": 10, "r1": 19, "c1": 29},
+                               {"type": "poly", "points": [[50, 50], [50, 60], [60, 55]]},
+                               {"type": "pie", "r": 80, "c": 80, "r_out": 5, "a0": 0, "a1": 90}])
+    assert m[15, 20] and not m[25, 20] and m[53, 55] and m[78, 82] and not m[82, 78]
+    arc = rasterize((100, 100), [{"type": "arc", "r": 50, "c": 50, "r_in": 10, "r_out": 20, "a0": 0, "a1": 360}])
+    assert arc[50, 65] and not arc[50, 55] and not arc[50, 75]
+
+
+def test_capillary_absorption_limits():
+    from src.reduction.saxspoint.extras import capillary_absorption
+    A = capillary_absorption(np.array([0.0, 30.0, 0.0]), np.array([0.0, 0.0, 30.0]), 100.0, np.exp(-1.0))
+    assert A[0] == pytest.approx(1.0, abs=0.02)            # forward: what T already divides out
+    assert A[1] == pytest.approx(1.0, abs=0.03)            # in the horizontal plane: a circle, nearly the same path
+    assert A[2] < A[0] - 0.01                              # out of the plane: 1/cos(17°) longer exit path, ~2 %
+    assert np.allclose(capillary_absorption(np.array([10.0]), np.array([0.0]), 100.0, 1.0), 1.0)
+
+
+def test_lake_desmearing_recovers_the_pinhole_curve():
+    from src.reduction.saxspoint.extras import lake_desmear, slit_smear
+    q = np.linspace(0.05, 3, 400)
+    true = np.exp(-(q * 2.0) ** 2 / 3) + 1e-3
+    smeared = slit_smear(q, true, 0.8)
+    back = lake_desmear(q, smeared, 0.8, iterations=40)
+    s = q < 1.5
+    assert np.max(np.abs(back[s] / true[s] - 1)) < 0.05 < np.max(np.abs(smeared[s] / true[s] - 1))
+
+
+def test_absolute_factor_from_water():
+    from src.reduction.saxspoint.extras import absolute_factor
+    q = np.linspace(0.5, 4, 100)
+    K_true, d = 250.0, 1.0                                   # mm
+    water = 0.01632 * (d / 10) / K_true + 0.002 + 0 * q
+    empty = 0.002 + 0 * q
+    r = absolute_factor(q, water, q, empty, d, 20.0)
+    assert r["K"] == pytest.approx(K_true, rel=1e-6)
+
+
+def test_template_settings():
+    from src.reduction.saxspoint.extras import read_sast
+    import tempfile
+    t = Path(tempfile.mkdtemp()) / "t.sast"
+    t.write_text('<SAXSanalysisSession><MedianFrames>3</MedianFrames><Average>False</Average>'
+                 '<ToolName>Zero Point By Moments 2D</ToolName><XMin>-0.0108</XMin><XMax>0.0106</XMax>'
+                 '<MinVal>0</MinVal><MaxVal>1E+100</MaxVal><NumBinsName>800</NumBinsName><AutoBinningName>False</AutoBinningName>'
+                 '<Path>C:\\x\\LaB6_Calibration_WAXS.xml</Path></SAXSanalysisSession>')
+    r = read_sast(t)
+    assert r["settings"]["frames"] == {"mode": "median", "median_n": 3}
+    assert r["settings"]["integration"]["npt"] == 800 and r["settings"]["integration"]["centre_box_mm"] == 10.6
+    assert r["calibration_xml"] == ["LaB6_Calibration_WAXS.xml"]
+
+
+def test_fit_now_finds_the_distance(tmp_path):
+    from src.reduction.saxspoint.calib_fit import fit_from_tiles
+    from saxspoint_fixture import ring_image
+    lam = sum(ring_image((60.0, 50.0), 0.10, 1.5418e-10, q_ring=qr, width=5e6, amp=800, bg=5) for qr in (1.0763e9, 2.1526e9, 3.2289e9))
+    f = np.random.default_rng(1).poisson(np.stack([lam] * 2)).astype(np.int32)
+    m = read_measurement(write_h5z(tmp_path / FN, frames=f, beam_rc=(60.0, 50.0), dist_m=0.09))   # stored 90 mm, true 100
+    r = fit_from_tiles([m], "agbeh", L_guess_mm=96.0, masks=NO)
+    assert r["distance_mm"] == pytest.approx(100.0, rel=0.01) and r["n_rings"] >= 2

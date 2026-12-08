@@ -1559,8 +1559,9 @@ def sp_scan():
 
 def _sp_measurement(s, key):
     from src.reduction.saxspoint.pipeline import SaxspointPipeline       # noqa: PLC0415
-    ms, _ = SaxspointPipeline(s).measurements()
-    m = next((x for x in ms if list(x.key) == key), None) if key else None
+    pipe = SaxspointPipeline(s)
+    ms, _ = pipe.measurements()
+    m = next((x for x in ms + pipe.standards() if list(x.key) == key), None) if key else None
     if m is None and ms:
         t = _sp_geo.CalibrationTable.load(s.poni_dir / _sp_geo.CAL_FILE)
         m = next((x for x in ms if not t.missing([(x.sdd_mm, x.source)])), ms[0])
@@ -1580,8 +1581,157 @@ def sp_test():
         m = _sp_measurement(s, (request.get_json(silent=True) or {}).get("key"))
         cal = SaxspointPipeline(s)._calibration(_sp_geo.CalibrationTable.load(s.poni_dir / _sp_geo.CAL_FILE), m)
         r = run_test(s, m, cal)
+        std = (request.get_json(silent=True) or {}).get("standard")
+        if std and s.q_check:
+            from src.reduction.saxspoint.calib_fit import q_check        # noqa: PLC0415
+            r["q_check"] = q_check(np.array(r["q"]), np.array(r["I"]), std, s.q_check_limit * 100)
         return jsonify({"ok": True, "sample": m.sample, "config": m.config, "source": m.source,
-                        "sdd_mm": m.sdd_mm, "key": list(m.key), **_jsonable(r)})
+                        "sdd_mm": m.sdd_mm, "key": list(m.key), "shape": list(r.get("shape", (1062, 1028))), **_jsonable(r)})
+    except Exception as e:                                   # noqa: BLE001
+        return _sp_err(e)
+
+
+@app.route("/api/saxspoint/mask", methods=["POST"])
+def sp_mask_draw():
+    """Save the shapes drawn on the Test image as the mask of one distance: {sdd_mm, shapes,
+    add: bool}. Written to <poni>/mask_<sdd>mm.npy and used as that distance's mask file."""
+    try:
+        from src.reduction.saxspoint.extras import rasterize           # noqa: PLC0415
+        root = _sp_project()
+        b = request.get_json(force=True) or {}
+        s = load_settings(root)
+        sdd = int(b["sdd_mm"])
+        shape = tuple(b.get("shape") or (1062, 1028))
+        m = rasterize(shape, b.get("shapes") or [])
+        from src.reduction.saxspoint.pipeline import load_mask_file   # noqa: PLC0415
+        name = f"mask_{sdd}mm.edf"
+        path = s.poni_dir / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if b.get("add") and path.is_file():
+            old = load_mask_file(path)
+            if old.shape == m.shape:
+                m = m | old
+        import fabio                                                    # noqa: PLC0415
+        fabio.edfimage.EdfImage(data=m.astype(np.int8)).write(str(path))
+        s.masks.source = "draw"
+        s.masks.files[str(sdd)] = name
+        save_settings(s)
+        return jsonify({"ok": True, "path": str(path), "masked": int(m.sum()), "settings": settings_to_dict(s)})
+    except Exception as e:                                   # noqa: BLE001
+        return _sp_err(e)
+
+
+@app.route("/api/saxspoint/template", methods=["POST"])
+def sp_template():
+    """Start from a SAXSanalysis template (.sast): the settings it sets, and the calibration
+    .xml it applies when that file is found next to it or in the data directory."""
+    try:
+        from src.reduction.saxspoint.extras import read_sast            # noqa: PLC0415
+        root = _sp_project()
+        path = Path((request.get_json(force=True) or {}).get("path", ""))
+        r = read_sast(path)
+        cur = settings_to_dict(load_settings(root))
+        for k, v in r["settings"].items():
+            if isinstance(v, dict):
+                cur.setdefault(k, {}).update(v)
+            else:
+                cur[k] = v
+        s = settings_from_dict(cur, root)
+        save_settings(s)
+        imported = []
+        t = _sp_geo.CalibrationTable.load(s.poni_dir / _sp_geo.CAL_FILE)
+        for x in r["calibration_xml"]:
+            for d in (path.parent, path.parent.parent, Path(s.data_directory), Path(s.data_directory).parent):
+                f = d / x
+                if f.is_file():
+                    sdd = _sp_geo.saxsanalysis_xml_sdd(f)
+                    t.add(_sp_geo.calibration_from_saxsanalysis_xml(f, sdd, "Cu"))
+                    imported.append(f"{x} ({sdd} mm, Cu)")
+                    break
+        if imported:
+            (s.poni_dir).mkdir(parents=True, exist_ok=True)
+            t.save(s.poni_dir / _sp_geo.CAL_FILE)
+        return jsonify({"ok": True, "applied": r["settings"], "calibrations": imported, "settings": settings_to_dict(s)})
+    except Exception as e:                                   # noqa: BLE001
+        return _sp_err(e)
+
+
+@app.route("/api/saxspoint/abscheck", methods=["POST"])
+def sp_abscheck():
+    """Absolute-scale check: {kind: water, water_key, empty_key, thickness_mm, temp_C} or
+    {kind: gc, gc_key, certified, thickness_mm}. Returns K (relative -> cm^-1) and stores it."""
+    try:
+        from src.reduction.saxspoint.extras import absolute_factor, glassy_carbon_factor   # noqa: PLC0415
+        from src.reduction.saxspoint.integrate import reduce_measurement                    # noqa: PLC0415
+        from src.reduction.saxspoint.pipeline import SaxspointPipeline                      # noqa: PLC0415
+        from src.reduction.saxspoint.reader import read_measurement                         # noqa: PLC0415
+        root = _sp_project()
+        b = request.get_json(force=True) or {}
+        s = load_settings(root)
+        pipe = SaxspointPipeline(s)
+        table = _sp_geo.CalibrationTable.load(s.poni_dir / _sp_geo.CAL_FILE)
+
+        def curve(key):
+            m = _sp_measurement(s, key)
+            return reduce_measurement([read_measurement(f.path) for f in m.files], pipe._calibration(table, m),
+                                      frames=s.frames, masks=s.masks, opts=s.integration)
+        d = float(b.get("thickness_mm") or 0)
+        if d <= 0:
+            raise ValueError("give the thickness (capillary diameter) in mm")
+        if b.get("kind", "water") == "water":
+            w, e = curve(b["water_key"]), curve(b["empty_key"])
+            r = absolute_factor(w.q, w.I, e.q, e.I, d, float(b.get("temp_C", 20)), tuple(b.get("q_range") or (1.0, 3.0)))
+            if b.get("expected") and r.get("plateau_rel_per_cm"):                 # a typed expected value wins
+                r["expected_cm-1"] = float(b["expected"])
+                r["K"] = r["expected_cm-1"] / r["plateau_rel_per_cm"]
+        else:
+            g = curve(b["gc_key"])
+            r = glassy_carbon_factor(g.q, g.I / (d / 10.0), b["certified"])
+        if r.get("K"):
+            s.absolute_factor = float(r["K"])
+            save_settings(s)
+        return jsonify({"ok": True, **r})
+    except Exception as e:                                   # noqa: BLE001
+        return _sp_err(e)
+
+
+@app.route("/api/saxspoint/standards")
+def sp_standards():
+    """Calibration standards found in the data directory (Fit now, the q check)."""
+    try:
+        from src.reduction.saxspoint.pipeline import SaxspointPipeline   # noqa: PLC0415
+        s = load_settings(_sp_project())
+        out = [{"name": m.files[0].path.name, "sample": m.sample, "source": m.source, "sdd_mm": m.sdd_mm,
+                "tiles": len(m.files), "key": list(m.key)} for m in SaxspointPipeline(s).standards()]
+        return jsonify({"ok": True, "standards": out})
+    except Exception as e:                                   # noqa: BLE001
+        return _sp_err(e)
+
+
+@app.route("/api/saxspoint/fit", methods=["POST"])
+def sp_fit():
+    """Fit now: the distance from a standard's rings. Body {key, standard, guess_mm?}; with
+    {apply: true} the result is added to the calibration table for that distance and source."""
+    try:
+        from src.reduction.saxspoint.calib_fit import fit_from_tiles     # noqa: PLC0415
+        from src.reduction.saxspoint.reader import read_measurement     # noqa: PLC0415
+        b = request.get_json(force=True) or {}
+        s = load_settings(_sp_project())
+        m = _sp_measurement(s, b.get("key"))
+        tiles = [read_measurement(f.path) for f in m.files]
+        r = fit_from_tiles(tiles, b.get("standard", "agbeh"), b.get("guess_mm"), masks=s.masks,
+                           centre=s.integration.centre if s.integration.centre != "manual" else "beam_image")
+        if b.get("apply"):
+            path = s.poni_dir / _sp_geo.CAL_FILE
+            t = _sp_geo.CalibrationTable.load(path)
+            t.add(_sp_geo.Calibration(m.sdd_mm, m.source, distance_m=r["distance_mm"] / 1000,
+                                      origin=f"fit: {r['standard']} {m.files[0].path.name}, {r['n_rings']} rings, "
+                                             f"max {r['max_error_pct']:.2f} %"))
+            path.parent.mkdir(parents=True, exist_ok=True)
+            t.save(path)
+            r["applied"] = True
+        r["sdd_mm"], r["key"] = m.sdd_mm, list(m.key)
+        return jsonify({"ok": True, **r})
     except Exception as e:                                   # noqa: BLE001
         return _sp_err(e)
 
