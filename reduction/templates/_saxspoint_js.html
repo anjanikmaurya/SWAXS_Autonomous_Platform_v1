@@ -458,6 +458,7 @@ async function spConfig(action) {
   window.spSummary = function (s) {
     const lines = [`SAXSpoint pass: ${s.found} measurement(s) found in ${s.data_directory}: ${s.reduced.length} reduced, ` +
                    `${s.unchanged} already reduced and unchanged, ${s.waiting.length} waiting, ${s.refused.length} refused; ${s.written.length} file(s) written`];
+    if (s.stopped) lines.push(`■ stopped by you after ${s.reduced.length} measurement(s); ${s.to_do} not looked at yet: they are taken up on the next run (finished ones are kept).`);
     if (!s.data_directory_exists) lines.push('⛔ the data directory does not exist: set it in step 1.');
     else if (!s.found) lines.push('No SAXSdrive files found: check the data directory and the file pattern in step 1 (' + Object.entries(s.skipped || {}).map(([k, v]) => v + ' ' + k.replace('_', ' ')).join(', ') + ').');
     if (s.unchanged && !s.reduced.length) lines.push(s.older_settings
@@ -467,15 +468,39 @@ async function spConfig(action) {
     (s.refused || []).slice(0, 5).forEach(x => lines.push('⛔ ' + x));
     lines.forEach((l, i) => appendLog(l, i === 0 ? 'ok' : (l.startsWith('⛔') ? 'error' : 'warn')));
   };
+  const runBtns = running => {
+    const r = $sp('btn-run'), s = $sp('btn-stop');
+    if (r) { r.style.display = running ? 'none' : ''; r.disabled = false; }
+    if (s) { s.style.display = running ? '' : 'none'; s.disabled = false; setIco(s, 'stop', 'Stop'); }
+  };
+  // follow a SAXSpoint pass (Run now, or the end of a Watch) until it has finished
+  window.spFollow = async function (afterWatch) {
+    clearInterval(SP.followT);
+    SP.followT = setInterval(async () => {
+      let st; try { st = await (await fetch('/api/saxspoint/monitor/status')).json(); } catch (e) { return; }
+      if (st.stopping) setBadge('Stopping…', 'orange');
+      if (st.running) return;
+      clearInterval(SP.followT); runBtns(false); S.monitoring = false;
+      if (!afterWatch && st.summary && st.summary.found !== undefined) window.spSummary(st.summary);
+      if (st.last_error) appendLog('⛔ ' + st.last_error, 'error');
+      setBadge(st.last_error ? 'Error' : 'Ready', st.last_error ? 'red' : 'green'); spScan();
+    }, 1000);
+  };
   window.startRun = async function () {
     if (SP.inst !== 'saxspoint') return run0();
     const reprocess = spReprocess(); if (reprocess === null) return;
-    connectSSE(); setBadge('Processing…', 'blue');
+    connectSSE();
     const d = await (await fetch('/api/saxspoint/run', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({reprocess: !!reprocess})})).json();
-    if (!d.ok) { appendLog('Failed: ' + d.error, 'error'); setBadge('Error', 'red'); return; }
-    window.spSummary(d.summary);
+    if (!d.ok) { appendLog('Could not start: ' + d.error, 'error'); return; }
     if (reprocess) $sp('mon-reprocess').checked = false;
-    setBadge('Ready', 'green'); spScan();
+    setBadge('Processing…', 'blue'); runBtns(true); window.spFollow(false);
+  };
+  const stop0 = window.stopRun;
+  window.stopRun = async function () {
+    if (SP.inst !== 'saxspoint') return stop0();
+    const s = $sp('btn-stop'); if (s) { s.disabled = true; setIco(s, 'stop', 'Stopping…'); }
+    setBadge('Stopping…', 'orange');
+    await fetch('/api/saxspoint/run/stop', {method: 'POST'});   // ends after the current measurement; spFollow reports it
   };
   window.toggleMonitor = async function () {
     if (SP.inst !== 'saxspoint') return mon0();
@@ -486,7 +511,10 @@ async function spConfig(action) {
                        body: JSON.stringify({interval: +$sp('mon-interval').value, reprocess: !!reprocess})})).json();
       if (reprocess) $sp('mon-reprocess').checked = false;
       if (d.ok) { S.monitoring = true; setBadge('Monitoring…', 'orange'); } else { alert('Could not start: ' + d.error); $sp('mon-tog').checked = false; }
-    } else { await fetch('/api/saxspoint/monitor/stop', {method: 'POST'}); S.monitoring = false; setBadge('Ready', 'green'); }
+    } else {
+      await fetch('/api/saxspoint/monitor/stop', {method: 'POST'});
+      setBadge('Stopping…', 'orange'); window.spFollow(true);   // 'Ready' once the current measurement is done
+    }
   };
 })();
 
@@ -521,7 +549,8 @@ window.addEventListener('DOMContentLoaded', async () => {
     await spSetInstrument(d.instrument || 'bl15', false);
     if (d.instrument === 'saxspoint') {
       const st = await (await fetch('/api/saxspoint/monitor/status')).json();
-      if (st.monitoring) { $sp('mon-tog').checked = true; S.monitoring = true; setBadge('Monitoring…', 'orange'); }
+      if (st.monitoring) { $sp('mon-tog').checked = true; S.monitoring = true; setBadge(st.stopping ? 'Stopping…' : 'Monitoring…', 'orange'); }
+      else if (st.running) { setBadge(st.stopping ? 'Stopping…' : 'Processing…', 'blue'); runBtns(true); window.spFollow(false); }
     }
   } catch (e) {}
 });

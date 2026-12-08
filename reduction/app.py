@@ -713,8 +713,12 @@ def set_project():
         spw = globals().get("_sp_watcher")
         if spw is not None and spw.alive and Path(spw.project_root).resolve() != Path(project).resolve():
             spw.stop()
-            _emit(f"■ SAXSpoint watch stopped: the hub project changed from {old} to {project}", "warn")
-            threading.Thread(target=globals().get("_boot_resume_saxspoint", lambda: None), daemon=True).start()
+            _emit(f"■ SAXSpoint watch stopping (after its current measurement): the hub project changed from {old} to {project}", "warn")
+
+            def _then_resume():
+                spw.stop(wait=600)                           # let the current measurement finish
+                globals().get("_boot_resume_saxspoint", lambda: None)()
+            threading.Thread(target=_then_resume, daemon=True).start()
     return jsonify({"ok": True})
 
 
@@ -1788,18 +1792,40 @@ def sp_config_file():
 
 @app.route("/api/saxspoint/run", methods=["POST"])
 def sp_run_once():
-    """One pass now (the backlog), in the request; the watcher does the same on a timer."""
+    """Run now: one pass over the folder, in the background (stop it with /api/saxspoint/run/stop;
+    follow it with /api/saxspoint/monitor/status). {wait: true} runs it in the request instead."""
     try:
-        from src.reduction.saxspoint.pipeline import SaxspointPipeline   # noqa: PLC0415
         if _sp_watcher.alive:
-            raise ValueError("the watcher is running: it processes the folder already")
-        s = load_settings(_sp_project())
-        s.operator = _current_user()
-        rep = bool((request.get_json(silent=True) or {}).get("reprocess"))
-        summary = SaxspointPipeline(s, log=_emit).run_once(reprocess=rep)
-        return jsonify({"ok": True, "summary": summary})
+            raise ValueError("SAXSpoint processing is already running (Run now or Watch): stop it first"
+                             if not _sp_watcher.stopping else "the last pass is still stopping: try again in a moment")
+        if _monitoring:
+            raise ValueError("the SSRL BL 1-5 watcher is running: stop it first")
+        root = _sp_project()
+        b = request.get_json(silent=True) or {}
+        user = _current_user()
+
+        def current():
+            st = load_settings(root)
+            st.operator = user
+            return st
+        current()                                            # fail now on a bad settings file
+        _sp_watcher.start(current, 0, _emit, reprocess=bool(b.get("reprocess")), once=True)
+        if b.get("wait"):
+            _sp_watcher._thread.join()
+            return jsonify({"ok": True, "summary": _sp_watcher.last_summary, "error": _sp_watcher.last_error or None})
+        return jsonify({"ok": True, "started": True})
     except Exception as e:                                   # noqa: BLE001
         return _sp_err(e)
+
+
+@app.route("/api/saxspoint/run/stop", methods=["POST"])
+def sp_run_stop():
+    """Stop Run now (or Watch) after the measurement it is on; returns at once."""
+    was = _sp_watcher.alive
+    _sp_watcher.stop()
+    if was:
+        _emit("■ stopping after the current measurement…", "warn")
+    return jsonify({"ok": True, "stopping": _sp_watcher.stopping})
 
 
 @app.route("/api/saxspoint/monitor/start", methods=["POST"])
@@ -1827,6 +1853,8 @@ def sp_monitor_start():
 
 @app.route("/api/saxspoint/monitor/stop", methods=["POST"])
 def sp_monitor_stop():
+    if _sp_watcher.alive:
+        _emit("■ stopping the SAXSpoint watch after the current measurement…", "warn")
     _sp_watcher.stop()
     try:
         save_monitor(_sp_project(), _SP_MON_APP, False)
@@ -1837,9 +1865,11 @@ def sp_monitor_stop():
 
 @app.route("/api/saxspoint/monitor/status")
 def sp_monitor_status():
-    return jsonify({"monitoring": _sp_watcher.alive, "last_error": _sp_watcher.last_error,
-                    "last": {k: (len(v) if isinstance(v, list) else v)
-                             for k, v in (_sp_watcher.last_summary or {}).items()}})
+    w = _sp_watcher
+    return jsonify({"monitoring": w.alive and not w.once, "running": w.alive, "once": w.once,
+                    "stopping": w.stopping, "finished_at": w.finished_at, "last_error": w.last_error,
+                    "summary": w.last_summary or {},
+                    "last": {k: (len(v) if isinstance(v, list) else v) for k, v in (w.last_summary or {}).items()}})
 
 
 def _boot_resume_saxspoint() -> None:

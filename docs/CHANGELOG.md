@@ -7,6 +7,17 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint 700: graceful stop
+
+- Run now runs in the background with a Stop button; Stop and switching Watch off end the pass
+  after the measurement in progress (a few seconds), shown as "Stopping…" until then. The log says
+  how many were reduced and how many are left for the next run.
+- Progress is recorded after every measurement, so a stop, a crash or a killed app never makes
+  finished measurements be reduced again; samples whose merged files were not yet written are
+  merged on the next pass.
+- On a hub project switch the old pass finishes its current measurement before the new project's
+  watch resumes.
+
 ### SAXSpoint 700 settings file renamed: SAXSpoint700_config.yml
 
 - The project's SAXSpoint settings are now `<project>/SAXSpoint700_config.yml` (was `saxspoint.yml`),

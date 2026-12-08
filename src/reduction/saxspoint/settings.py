@@ -123,7 +123,10 @@ def save_settings(s: PipelineSettings, path: str | Path | None = None) -> Path:
 
 
 class SaxspointWatcher:
-    """Runs ``SaxspointPipeline.run_once`` every ``interval`` s in a thread until stopped."""
+    """Runs ``SaxspointPipeline.run_once`` in a thread: every ``interval`` s until stopped
+    (Watch for new files), or once (``once=True``: Run now). A stop is asked between
+    measurements, so it ends cleanly within one measurement; ``stop()`` returns at once and
+    ``stopping`` stays True until the current measurement is finished."""
 
     def __init__(self):
         self._thread: threading.Thread | None = None
@@ -131,12 +134,19 @@ class SaxspointWatcher:
         self.last_summary: dict = {}
         self.last_error: str = ""
         self.project_root: str = ""
+        self.once = False
+        self.finished_at: float | None = None
 
     @property
     def alive(self) -> bool:
         return self._thread is not None and self._thread.is_alive()
 
-    def start(self, settings, interval: float, log: Callable[[str, str], None], reprocess: bool = False) -> bool:
+    @property
+    def stopping(self) -> bool:
+        return self.alive and self._stop.is_set()
+
+    def start(self, settings, interval: float, log: Callable[[str, str], None], reprocess: bool = False,
+              once: bool = False) -> bool:
         """``settings``: PipelineSettings (fixed), or a function returning them, called before
         every pass, so a setting changed while watching is used from the next pass on."""
         if self.alive:
@@ -146,9 +156,14 @@ class SaxspointWatcher:
         get = settings if callable(settings) else (lambda: settings)
         first = get()
         self.project_root = first.project_root
+        self.once, self.last_summary, self.last_error, self.finished_at = once, {}, "", None
 
         def loop():
-            log(f"▶ SAXSpoint watch: {first.data_directory} every {interval:g} s", "info")
+            nonlocal reprocess
+            if not once:
+                log(f"▶ SAXSpoint watch: {first.data_directory} every {interval:g} s", "info")
+            else:
+                log(f"▶ SAXSpoint run: one pass over {first.data_directory}", "info")
             last_dir = first.data_directory
             while not stop.is_set():
                 try:
@@ -156,25 +171,30 @@ class SaxspointWatcher:
                     if cur.data_directory != last_dir:
                         log(f"  ↪ data directory now {cur.data_directory}", "info")
                         last_dir = cur.data_directory
-                    self.last_summary = SaxspointPipeline(cur, log=log).run_once(reprocess=reprocess)
-                    if reprocess:
+                    self.last_summary = SaxspointPipeline(cur, log=log).run_once(reprocess=reprocess, stop=stop)
+                    if reprocess and not once:
                         log(f"  ↻ reprocessed {len(self.last_summary.get('reduced', []))} measurement(s); from now on only new ones", "info")
                     reprocess = False                            # once, on the first pass
                     self.last_error = ""
                     w = self.last_summary.get("waiting", [])
-                    if w:
+                    if w and not once:
                         log(f"  … {len(w)} measurement(s) waiting: {w[0]}" + (" …" if len(w) > 1 else ""), "info")
                 except Exception as e:                       # noqa: BLE001
                     self.last_error = str(e)
                     log(f"⛔ SAXSpoint pass failed: {e}", "error")
+                if once:
+                    break
                 stop.wait(max(1.0, float(interval)))
-            log("■ SAXSpoint watch stopped", "info")
+            self.finished_at = time.time()
+            if not once:
+                log("■ SAXSpoint watch stopped", "info")
 
-        self._thread = threading.Thread(target=loop, daemon=True, name="saxspoint-watch")
+        self._thread = threading.Thread(target=loop, daemon=True, name="saxspoint-run" if once else "saxspoint-watch")
         self._thread.start()
         return True
 
-    def stop(self, timeout: float = 5.0) -> None:
+    def stop(self, wait: float = 0.0) -> None:
+        """Ask the pass to stop after the measurement it is on. ``wait`` s to wait for it (0: return at once)."""
         self._stop.set()
-        if self._thread is not None:
-            self._thread.join(timeout)
+        if wait and self._thread is not None:
+            self._thread.join(wait)

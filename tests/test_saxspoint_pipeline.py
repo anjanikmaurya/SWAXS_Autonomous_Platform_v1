@@ -222,3 +222,40 @@ def test_old_absolute_records_are_converted(tmp_path):
     pipe.state_path.write_text(json.dumps(st))
     s = SaxspointPipeline(_settings(data, proj)).run_once()
     assert s["reduced"] == [] and s["unchanged"] == 1
+
+
+# ── graceful stop (December 2026) ────────────────────────────────────────────
+def _three(tmp_path):
+    data = tmp_path / "frames"
+    for s in ("A", "B", "C"):
+        _old(write_h5z(data / s / f"{s}_000_SAXS_CuSource" / _fn(100), dist_m=0.10, seed=ord(s)))
+    return data, _project(tmp_path)
+
+
+def test_a_stop_ends_the_pass_after_the_current_measurement_and_keeps_its_work(tmp_path):
+    data, proj = _three(tmp_path)
+    pipe = SaxspointPipeline(_settings(data, proj))
+    asked = {"n": 0}
+
+    def stop():                                                     # asked before each measurement
+        asked["n"] += 1
+        return asked["n"] > 1                                       # stop after the first one
+    s = pipe.run_once(stop=stop)
+    assert s["stopped"] and len(s["reduced"]) == 1 and s["to_do"] == 2
+    assert len(s["written"]) >= 1                                   # the finished sample is merged too
+    s2 = SaxspointPipeline(_settings(data, proj)).run_once()
+    assert len(s2["reduced"]) == 2 and s2["unchanged"] == 1         # the rest, not the finished one again
+
+
+def test_work_done_before_the_app_is_killed_is_not_redone_and_is_merged_later(tmp_path):
+    data, proj = _three(tmp_path)
+    pipe = SaxspointPipeline(_settings(data, proj))
+    orig = pipe._merge_and_write
+    pipe._merge_and_write = lambda *a: (_ for _ in ()).throw(KeyboardInterrupt())   # dies at the merge
+    with pytest.raises(KeyboardInterrupt):
+        pipe.run_once()
+    st = json.loads(pipe.state_path.read_text())
+    assert len(st["done"]) == 3 and len(st["to_merge"]) == 3          # recorded as it went
+    s = SaxspointPipeline(_settings(data, proj)).run_once()
+    assert s["reduced"] == [] and s["unchanged"] == 3 and len(s["written"]) == 3   # merged now, not reduced again
+    assert json.loads(pipe.state_path.read_text())["to_merge"] == []

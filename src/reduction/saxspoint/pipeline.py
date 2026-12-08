@@ -362,18 +362,30 @@ class SaxspointPipeline:
         d["_calibration"] = cal.read_text() if cal.is_file() else ""
         return hashlib.sha1(json.dumps(d, sort_keys=True, default=str).encode()).hexdigest()[:12]
 
-    def run_once(self, reprocess: bool = False) -> dict:
-        """One pass. ``reprocess``: reduce every measurement again, even unchanged ones."""
+    def run_once(self, reprocess: bool = False, stop=None) -> dict:
+        """One pass. ``reprocess``: reduce every measurement again, even unchanged ones.
+        ``stop``: a threading.Event (or a function returning True) asked after every measurement:
+        a stop then ends the pass cleanly, within one measurement. Progress is recorded after every
+        measurement, so stopping (or the app being killed) never makes finished work be redone,
+        and samples whose merged files were not yet written are merged on the next pass."""
+        stop_asked = (stop.is_set if hasattr(stop, "is_set") else stop) or (lambda: False)
         cal = CalibrationTable.load(self.s.poni_dir / CAL_FILE)
         ms, skipped = self.measurements()
         fp = self.fingerprint()
         summary = {"reduced": [], "waiting": [], "refused": [], "skipped": skipped, "written": [],
-                   "found": len(ms), "unchanged": 0, "older_settings": 0,
+                   "found": len(ms), "unchanged": 0, "older_settings": 0, "stopped": False, "to_do": 0,
                    "data_directory": self.s.data_directory, "data_directory_exists": Path(self.s.data_directory).is_dir()}
         if not summary["data_directory_exists"]:
             self.log(f"⛔ data directory not found: {self.s.data_directory}", "error")
-        touched: set[tuple] = set()
-        for m in sorted(ms, key=lambda m: min(f.path.stat().st_mtime for f in m.files)):
+        touched: set[tuple] = set(tuple(x) for x in self.state.get("to_merge", []))   # left by a stopped pass
+        order = sorted(ms, key=lambda m: min(f.path.stat().st_mtime for f in m.files))
+        for n_m, m in enumerate(order):
+            if stop_asked():
+                summary["stopped"] = True
+                summary["to_do"] = len(order) - n_m
+                self.log(f"■ stopped: {len(summary['reduced'])} reduced in this pass, {len(order) - n_m} measurement(s) "
+                         "not looked at yet (they are taken up on the next run)", "warn")
+                break
             k = self.state_key(m)
             sig = self.file_signature(m)
             done = self.state["done"].get(k, {})
@@ -474,6 +486,8 @@ class SaxspointPipeline:
                 "path": self._out_rel(part_path), "config": m.config, "source": m.source, "meta": _jsonable(curve.meta)}
             self.state["done"][k] = {"signature": sig, "at": self.now(), "settings": fp}
             touched.add((m.sample, idx))
+            self.state["to_merge"] = sorted([list(t) for t in touched])
+            self._save_state()                                           # progress survives a stop or a crash
             summary["reduced"].append(f"{m.sample} {m.config} {m.source} ({len(tiles)} tiles, {time.time() - t0:.1f} s)")
             self.log(f"✓ {m.sample} {m.config} {m.source}: {len(tiles)} tiles, T = {tiles[0].transmittance:.3f}"
                      + (f"  ⚠ {'; '.join(flags)}" if flags else ""), "warn" if flags else "ok")
@@ -489,6 +503,10 @@ class SaxspointPipeline:
                 continue
             pend.pop(json.dumps([sample, idx]), None)
             summary["written"] += self._merge_and_write(sample, idx)
+            self.state["to_merge"] = [t for t in self.state.get("to_merge", []) if tuple(t) != (sample, idx)]
+            self._save_state()
+        self.state["to_merge"] = [t for t in self.state.get("to_merge", []) if (t[0], t[1]) in
+                                  {tuple(json.loads(k)) for k in self.state.get("pending", {})}]
         self._save_state()
         return summary
 

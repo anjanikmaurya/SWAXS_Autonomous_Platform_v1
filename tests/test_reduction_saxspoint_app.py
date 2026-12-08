@@ -22,7 +22,7 @@ def client(tmp_path, monkeypatch):
     (tmp_path / "proj").mkdir()
     import reduction.app as ra
     yield ra.app.test_client(), ra, tmp_path
-    ra._sp_watcher.stop()
+    ra._sp_watcher.stop(wait=30)
 
 
 def _data(tmp_path):
@@ -63,7 +63,7 @@ def test_settings_calibration_scan_test_run(client):
     assert c.get("/api/saxspoint/scan").get_json()["missing_calibrations"] == []
     t = c.post("/api/saxspoint/test", json={}).get_json()
     assert t["ok"] and len(t["q"]) > 20 and not (tmp / "proj" / "1D").exists()     # a test writes nothing
-    r = c.post("/api/saxspoint/run").get_json()
+    r = c.post("/api/saxspoint/run", json={"wait": True}).get_json()
     assert r["ok"] and len(r["summary"]["reduced"]) == 1
     assert (tmp / "proj" / "1D" / "SAXS" / "Reduction" / "S_0001_SAXS.dat").is_file()
     assert any("S_0001_SAXS.dat" in x["msg"] for x in list(ra._log_buffer))         # in the live log
@@ -78,8 +78,12 @@ def test_only_one_watcher_at_a_time(client):
     assert c.get("/api/saxspoint/monitor/status").get_json()["monitoring"]
     bl = c.post("/api/monitor/start", json={"config": {"data_directory": str(tmp)}, "interval": 5}).get_json()
     assert not bl["ok"] and "SAXSpoint" in bl["error"]
-    assert not c.post("/api/saxspoint/run").get_json()["ok"]
-    c.post("/api/saxspoint/monitor/stop")
+    assert not c.post("/api/saxspoint/run", json={"wait": True}).get_json()["ok"]
+    c.post("/api/saxspoint/monitor/stop")                       # asks; the pass ends after its measurement
+    for _ in range(200):
+        if not c.get("/api/saxspoint/monitor/status").get_json()["running"]:
+            break
+        time.sleep(0.05)
     assert not c.get("/api/saxspoint/monitor/status").get_json()["monitoring"]
 
 
@@ -191,10 +195,10 @@ def test_run_now_can_reprocess(client):
     s["data_directory"] = str(_data(tmp)); s["masks"]["beamstop"] = False; s["masks"]["shadow"] = "off"
     c.post("/api/saxspoint/settings", json=s)
     c.post("/api/saxspoint/calibration", json={"sdd_mm": 100, "source": "Cu", "distance_m": 0.1})
-    assert len(c.post("/api/saxspoint/run", json={}).get_json()["summary"]["reduced"]) == 1
-    again = c.post("/api/saxspoint/run", json={}).get_json()["summary"]
+    assert len(c.post("/api/saxspoint/run", json={"wait": True}).get_json()["summary"]["reduced"]) == 1
+    again = c.post("/api/saxspoint/run", json={"wait": True}).get_json()["summary"]
     assert again["reduced"] == [] and again["unchanged"] == 1
-    assert len(c.post("/api/saxspoint/run", json={"reprocess": True}).get_json()["summary"]["reduced"]) == 1
+    assert len(c.post("/api/saxspoint/run", json={"reprocess": True, "wait": True}).get_json()["summary"]["reduced"]) == 1
 
 
 def test_an_older_saxspoint_yml_is_read_then_saved_under_the_new_name(tmp_path):
@@ -206,3 +210,31 @@ def test_an_older_saxspoint_yml_is_read_then_saved_under_the_new_name(tmp_path):
     save_settings(s)
     assert (tmp_path / "SAXSpoint700_config.yml").is_file()
     assert load_settings(str(tmp_path)).tiles_expected == 4
+
+
+def test_run_now_runs_in_the_background_and_stops_cleanly(client):
+    c, ra, tmp = client
+    data = tmp / "frames"
+    for s_ in "ABCDE":
+        p = write_h5z(data / s_ / f"{s_}_000_SAXS_CuSource" / FN, dist_m=0.10, seed=ord(s_))
+        t = time.time() - 60
+        os.utime(p, (t, t))
+    s = c.get("/api/saxspoint/settings").get_json()["settings"]
+    s["data_directory"] = str(data); s["masks"]["beamstop"] = False; s["masks"]["shadow"] = "off"
+    c.post("/api/saxspoint/settings", json=s)
+    c.post("/api/saxspoint/calibration", json={"sdd_mm": 100, "source": "Cu", "distance_m": 0.1})
+    r = c.post("/api/saxspoint/run", json={}).get_json()
+    assert r["ok"] and r["started"]
+    assert not c.post("/api/saxspoint/run", json={}).get_json()["ok"]          # one at a time
+    assert not c.post("/api/monitor/start", json={"config": {"data_directory": str(tmp)}, "interval": 5}).get_json()["ok"]
+    assert c.post("/api/saxspoint/run/stop").get_json()["ok"]
+    for _ in range(200):
+        st = c.get("/api/saxspoint/monitor/status").get_json()
+        if not st["running"]:
+            break
+        time.sleep(0.05)
+    assert not st["running"] and st["summary"]["stopped"] in (True, False)
+    done = len(st["summary"]["reduced"])
+    assert done < 5 or not st["summary"]["stopped"]
+    rest = c.post("/api/saxspoint/run", json={"wait": True}).get_json()["summary"]
+    assert len(rest["reduced"]) + done == 5                          # nothing done twice, nothing lost
