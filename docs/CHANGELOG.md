@@ -7,6 +7,13 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint 700: stitched 2D takes tile overlaps from one tile
+
+- Where panorama rows overlap (y = 0.5 to 4.2 mm on the reference data) each cell now comes from one
+  tile, the one whose pixels lie farthest from its detector edge; averaging there doubled the counts and
+  showed as a horizontal line in the sparse images. "average" is still an option (step 7). The 1D
+  reduction was never affected.
+
 ### SAXSpoint 700: merging by lowest error, gap filling, merge after background, centre from the ring fit
 
 - New default for overlaps: lowest error per unit q wins, with one join per crossover (no flicker), each

@@ -492,3 +492,24 @@ def test_export_name_parts_xy_frame_temperature():
 def test_reader_sample_position(tmp_path):
     m = read_measurement(write_h5z(tmp_path / FN))
     assert np.isnan(m.sample_x_m) and m.holder_position == ""            # the fixture has none: optional
+
+
+def test_stitch_takes_the_overlap_strip_from_one_tile(tmp_path):
+    """Two tiles overlapping in a strip: by default each cell comes from one tile (the counts there
+    are those of a single tile, not an average); 'average' averages them."""
+    from src.reduction.saxspoint.correct import Combined  # noqa: PLC0415
+    from src.reduction.saxspoint.geometry import TileGeometry  # noqa: PLC0415
+    from src.reduction.saxspoint.panorama import stitch  # noqa: PLC0415
+    m = read_measurement(write_h5z(tmp_path / FN, beam_rc=(60.0, 50.0), dist_m=0.10, bad_pixel=None))
+    sh = m.shape
+    a = np.full(sh, 1.0); b = np.full(sh, 3.0)
+    ga = TileGeometry(m, (60.0, 50.0), 0.1); gb = TileGeometry(m, (60.0 + sh[0] - 20, 50.0), 0.1)   # 20 rows shared
+    comb = [Combined(image=a, variance=a.copy(), count_time=1.0), Combined(image=b, variance=b.copy(), count_time=1.0)]
+    mk = [np.zeros(sh, bool)] * 2
+    one = stitch([m, m], [ga, gb], mk, comb)
+    avg = stitch([m, m], [ga, gb], mk, comb, overlap="average")
+    over = one["coverage"] == 2
+    assert over.any()
+    assert set(np.unique(one["image"][over])) <= {1.0, 3.0}             # one tile per cell
+    assert np.allclose(avg["image"][avg["coverage"] == 2], 2.0)          # the old average
+    assert np.nanmean(one["image"][one["coverage"] == 1]) > 0

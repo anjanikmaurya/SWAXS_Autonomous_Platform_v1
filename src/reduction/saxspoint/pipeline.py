@@ -127,7 +127,8 @@ class PipelineSettings:
     gapless: bool = True                         # integrate gapless (shifted) shots with the others
     stitch: bool = False                         # also a stitched 2D image (for looking, not for the 1D)
     stitch_bins: tuple | None = None             # None: one pixel pitch
-    stitch_average: bool = True                  # average where tiles overlap (else sum)
+    stitch_average: bool = True                  # average the pixels in a cell (else sum)
+    stitch_overlap: str = "one"                  # where tiles overlap: one (the tile farthest from its edge) / average
     stitch_qmap: bool = False
     stitch_cake: bool = False
     seam_check: bool = True
@@ -560,7 +561,7 @@ class SaxspointPipeline:
                 flags.append(f"seam: tiles {m.files[b['tiles'][0]].tile} / {m.files[b['tiles'][1]].tile} differ by "
                              f"{b['median_sigma']:.1f} sigma (ratio {b['ratio']:.3f})")
         if self.s.stitch:
-            st = stitch(tiles, geoms, mlist, comb, average=self.s.stitch_average,
+            st = stitch(tiles, geoms, mlist, comb, average=self.s.stitch_average, overlap=self.s.stitch_overlap,
                         bins=tuple(self.s.stitch_bins) if self.s.stitch_bins else None)
             base = part_path.with_name(part_path.stem + "_stitched")
             np.savez_compressed(base.with_suffix(".npz"), **st)

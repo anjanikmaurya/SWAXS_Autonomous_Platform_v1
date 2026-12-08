@@ -9,27 +9,50 @@ from __future__ import annotations
 import numpy as np
 
 
-def stitch(tiles, geoms, masks, comb, *, average: bool = True, bins: tuple[int, int] | None = None) -> dict:
-    """Mosaic in the lab frame: image, sigma, coverage (tiles per cell), and its extent in mm."""
-    xs, ys, vs, ws = [], [], [], []
+def stitch(tiles, geoms, masks, comb, *, average: bool = True, bins: tuple[int, int] | None = None,
+           overlap: str = "one") -> dict:
+    """Mosaic in the lab frame: image, sigma, coverage (tiles per cell), and its extent in mm.
+
+    ``overlap``: where tiles overlap (the strip between panorama rows, y = 0.5 to 4.2 mm on the
+    reference data), "one" takes each cell from one tile, the one whose pixels there lie farthest
+    from its detector edge (default: an averaged strip has twice the counts and shows as a line in
+    a sparse image; edge pixels next to the direct beam also read high); "average" averages them.
+    ``average``: within one tile, average the pixels falling in a cell (else sum)."""
+    pitch = tiles[0].pixel_size_m[1] * 1e3
+    per = []
     for m, g, mk, c in zip(tiles, geoms, masks, comb):
         py, px = m.pixel_size_m
         R, C = np.indices(m.shape)
         ok = ~mk & np.isfinite(c.image)
-        xs.append(((C - g.beam_rc[1]) * px * 1e3)[ok]); ys.append((-(R - g.beam_rc[0]) * py * 1e3)[ok])
-        vs.append(c.image[ok]); ws.append(c.variance[ok])
-    x, y, v, w = (np.concatenate(a) for a in (xs, ys, vs, ws))
-    pitch = tiles[0].pixel_size_m[1] * 1e3
-    nx = bins[0] if bins else max(1, int(np.ceil((x.max() - x.min()) / pitch)) + 1)
-    ny = bins[1] if bins else max(1, int(np.ceil((y.max() - y.min()) / pitch)) + 1)
-    ex, ey = np.linspace(x.min(), x.max(), nx + 1), np.linspace(y.min(), y.max(), ny + 1)
-    S, _, _ = np.histogram2d(y, x, bins=[ey, ex], weights=v)
-    V, _, _ = np.histogram2d(y, x, bins=[ey, ex], weights=w)
-    N, _, _ = np.histogram2d(y, x, bins=[ey, ex])
+        edge = np.minimum(np.minimum(R, m.shape[0] - 1 - R), np.minimum(C, m.shape[1] - 1 - C))
+        per.append((((C - g.beam_rc[1]) * px * 1e3)[ok], (-(R - g.beam_rc[0]) * py * 1e3)[ok],
+                    c.image[ok], c.variance[ok], edge[ok].astype(float)))
+        del R, C, edge
+    xmin = min(t[0].min() for t in per); xmax = max(t[0].max() for t in per)
+    ymin = min(t[1].min() for t in per); ymax = max(t[1].max() for t in per)
+    nx = bins[0] if bins else max(1, int(np.ceil((xmax - xmin) / pitch)) + 1)
+    ny = bins[1] if bins else max(1, int(np.ceil((ymax - ymin) / pitch)) + 1)
+    ex, ey = np.linspace(xmin, xmax, nx + 1), np.linspace(ymin, ymax, ny + 1)
+    S = np.zeros((ny, nx)); V = np.zeros((ny, nx)); N = np.zeros((ny, nx)); cov = np.zeros((ny, nx))
+    best = np.full((ny, nx), -1.0)
+    for x, y, v, w, e in per:
+        s_, _, _ = np.histogram2d(y, x, bins=[ey, ex], weights=v)
+        v_, _, _ = np.histogram2d(y, x, bins=[ey, ex], weights=w)
+        n_, _, _ = np.histogram2d(y, x, bins=[ey, ex])
+        cov += n_ > 0
+        if overlap == "average":
+            S += s_; V += v_; N += n_
+            continue
+        e_, _, _ = np.histogram2d(y, x, bins=[ey, ex], weights=e)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            score = np.where(n_ > 0, e_ / n_, -1.0)
+        take = score > best
+        S[take], V[take], N[take], best[take] = s_[take], v_[take], n_[take], score[take]
     with np.errstate(invalid="ignore", divide="ignore"):
         img = S / N if average else np.where(N > 0, S, np.nan)
         sig = np.sqrt(V) / N if average else np.where(N > 0, np.sqrt(V), np.nan)
-    return {"image": img[::-1], "sigma": sig[::-1], "coverage": N[::-1], "extent_mm": [float(ex[0]), float(ex[-1]), float(ey[0]), float(ey[-1])]}
+    return {"image": img[::-1], "sigma": sig[::-1], "coverage": cov[::-1],
+            "extent_mm": [float(ex[0]), float(ex[-1]), float(ey[0]), float(ey[-1])], "overlap": overlap}
 
 
 def seam_check(tiles, geoms, masks, comb, flats, norms, limit_sigma: float = 3.0, nbins: int = 60) -> dict:
