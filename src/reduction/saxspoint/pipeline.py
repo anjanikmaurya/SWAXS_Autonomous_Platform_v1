@@ -213,9 +213,67 @@ class SaxspointPipeline:
         self.state = self._load_state()
 
     # ── state ────────────────────────────────────────────────────────────────
+    # ── what is done is recorded relative to the data folder, so a moved or renamed project
+    #    (or the same data seen from another computer) is not reduced again ──────────────
+    def _rel(self, p) -> str:
+        p = Path(p)
+        try:
+            return p.resolve().relative_to(Path(self.s.data_directory).resolve()).as_posix()
+        except (ValueError, OSError):
+            return p.as_posix()
+
+    def _out_rel(self, p) -> str:
+        try:
+            return Path(p).resolve().relative_to(self.s.out_root.resolve()).as_posix()
+        except (ValueError, OSError):
+            return str(p)
+
+    def _out_abs(self, v: str) -> Path:
+        """A configuration's curve: relative to the 1D folder (older records: absolute; when that
+        no longer exists, the part after the last '<1D folder name>/')."""
+        p = Path(v)
+        if not p.is_absolute():
+            return self.s.out_root / p
+        if p.exists():
+            return p
+        parts = Path(v.replace("\\", "/")).parts
+        idx = [i for i, x in enumerate(parts) if x == self.s.out_root.name]
+        return self.s.out_root / Path(*parts[idx[-1] + 1:]) if idx and idx[-1] + 1 < len(parts) else p
+
+    def state_key(self, m: "Measurement_") -> str:
+        k = list(m.key)
+        k[-1] = self._rel(k[-1])
+        return json.dumps(k)
+
+    def file_signature(self, m: "Measurement_") -> list:
+        return sorted([self._rel(f.path), f.path.stat().st_size, round(f.path.stat().st_mtime, 3)] for f in m.files)
+
+    def _migrate(self, st: dict) -> dict:
+        """Records written before December 2026 used absolute paths: make them relative to the
+        data folder, by its name (the part after the last '<data folder name>/')."""
+        name = Path(self.s.data_directory).name
+        def rel(v: str) -> str:
+            if not isinstance(v, str) or not (v.startswith("/") or (len(v) > 2 and v[1] == ":")):
+                return v
+            parts = Path(v.replace("\\", "/")).parts
+            idx = [i for i, x in enumerate(parts) if x == name]
+            return Path(*parts[idx[-1] + 1:]).as_posix() if idx and idx[-1] + 1 < len(parts) else v
+        done = {}
+        for k, v in (st.get("done") or {}).items():
+            try:
+                kk = json.loads(k)
+                kk[-1] = rel(kk[-1])
+                if isinstance(v.get("signature"), list):
+                    v["signature"] = sorted([rel(a), b, c] for a, b, c in v["signature"])
+                done[json.dumps(kk)] = v
+            except Exception:                                     # noqa: BLE001
+                done[k] = v
+        st["done"] = done
+        return st
+
     def _load_state(self) -> dict:
         try:
-            return json.loads(self.state_path.read_text())
+            return self._migrate(json.loads(self.state_path.read_text()))
         except Exception:                                         # noqa: BLE001
             return {"done": {}, "parts": {}}
 
@@ -291,15 +349,38 @@ class SaxspointPipeline:
         return False, f"waiting for tiles ({len(m.files)} of {self.s.tiles_expected})"
 
     # ── one pass ─────────────────────────────────────────────────────────────
-    def run_once(self) -> dict:
+    def fingerprint(self) -> str:
+        """A short hash of the settings that change the result (not folders, waits or the
+        operator), stored with each reduced measurement so a later pass can tell whether it
+        was reduced with the current settings."""
+        import hashlib                                                  # noqa: PLC0415
+        d = _jsonable(asdict(self.s))
+        for k in ("data_directory", "project_root", "operator", "file_settle_s", "wait_tiles_s", "exports"):
+            d.pop(k, None)
+        d.get("masks", {}).pop("user_mask", None)
+        cal = self.s.poni_dir / CAL_FILE
+        d["_calibration"] = cal.read_text() if cal.is_file() else ""
+        return hashlib.sha1(json.dumps(d, sort_keys=True, default=str).encode()).hexdigest()[:12]
+
+    def run_once(self, reprocess: bool = False) -> dict:
+        """One pass. ``reprocess``: reduce every measurement again, even unchanged ones."""
         cal = CalibrationTable.load(self.s.poni_dir / CAL_FILE)
         ms, skipped = self.measurements()
-        summary = {"reduced": [], "waiting": [], "refused": [], "skipped": skipped, "written": []}
+        fp = self.fingerprint()
+        summary = {"reduced": [], "waiting": [], "refused": [], "skipped": skipped, "written": [],
+                   "found": len(ms), "unchanged": 0, "older_settings": 0,
+                   "data_directory": self.s.data_directory, "data_directory_exists": Path(self.s.data_directory).is_dir()}
+        if not summary["data_directory_exists"]:
+            self.log(f"⛔ data directory not found: {self.s.data_directory}", "error")
         touched: set[tuple] = set()
         for m in sorted(ms, key=lambda m: min(f.path.stat().st_mtime for f in m.files)):
-            k = json.dumps(list(m.key))
-            sig = m.signature()
-            if self.state["done"].get(k, {}).get("signature") == sig:
+            k = self.state_key(m)
+            sig = self.file_signature(m)
+            done = self.state["done"].get(k, {})
+            if not reprocess and done.get("signature") == sig:
+                summary["unchanged"] += 1
+                if done.get("settings") != fp:
+                    summary["older_settings"] += 1
                 continue
             ok, why = self.ready(m)
             if not ok:
@@ -390,8 +471,8 @@ class SaxspointPipeline:
                           ["RESAMPLED (interpolated): points are correlated; for display or grid matching only, never for fitting"], {})
             sk = json.dumps([m.sample, idx])
             self.state["parts"].setdefault(sk, {})[f"{m.config}_{m.source}"] = {
-                "path": str(part_path), "config": m.config, "source": m.source, "meta": _jsonable(curve.meta)}
-            self.state["done"][k] = {"signature": sig, "at": self.now()}
+                "path": self._out_rel(part_path), "config": m.config, "source": m.source, "meta": _jsonable(curve.meta)}
+            self.state["done"][k] = {"signature": sig, "at": self.now(), "settings": fp}
             touched.add((m.sample, idx))
             summary["reduced"].append(f"{m.sample} {m.config} {m.source} ({len(tiles)} tiles, {time.time() - t0:.1f} s)")
             self.log(f"✓ {m.sample} {m.config} {m.source}: {len(tiles)} tiles, T = {tiles[0].transmittance:.3f}"
@@ -583,7 +664,7 @@ class SaxspointPipeline:
         sk = json.dumps([sample, idx])
         parts = []
         for rec in self.state["parts"].get(sk, {}).values():
-            p = Path(rec["path"])
+            p = self._out_abs(rec["path"])
             if not p.is_file():
                 continue
             a = np.loadtxt(p, comments="#", ndmin=2)

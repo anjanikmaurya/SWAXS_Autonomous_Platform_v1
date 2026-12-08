@@ -85,6 +85,12 @@ ADDED = {
 }
 
 
+# What each Browse… opens: a folder or a file (by the input before it)
+BROWSE_KIND = {"c1-data-directory-2d-0": "dir", "c1-output-directory-1d-0": "dir", "c1-poni-directory-0": "dir",
+               "c1-experiment-protocol-0": "file", "c4-geometry-from-4": "file", "c7-saxs-waxs-module-0": "file",
+               "advanced-desmear-line-collimation-0": "file", "save-or--config-file-path-0": "file"}
+
+
 def _load_mock():
     spec = importlib.util.spec_from_file_location("mock_v23", MOCK)
     mod = importlib.util.module_from_spec(spec)
@@ -183,15 +189,17 @@ def replace_demo(soup, mod) -> None:
     for b in soup.select("button"):
         txt = b.get_text(" ", strip=True)
         if txt.startswith("Save as YAML"):
-            b["onclick"] = "spConfig('save')"
+            b["onclick"], b["type"] = "spConfig('save')", "button"
         elif txt.startswith("Load from YAML"):
-            b["onclick"] = "spConfig('load')"
+            b["onclick"], b["type"] = "spConfig('load')", "button"
+            grp = b.find_parent("div")
+            grp.insert_after(BeautifulSoup('<div id="sp-cfg-status" class="fnote" style="margin-top:8px"></div>', "html.parser"))
         elif txt.startswith("Start from a SAXSanalysis template"):
             b["onclick"], b["type"] = "spTemplate()", "button"
         elif txt.startswith("Browse"):
             prev = b.find_previous_sibling("input")
             if prev is not None and prev.get("id") and not b.get("onclick"):
-                b["onclick"] = f"openBrowser('{prev['id']}','{'file' if 'xml' in prev['id'] or 'poni' in prev['id'] or 'path' in prev['id'] else 'dir'}')"
+                b["onclick"] = f"openBrowser('{prev['id']}','{BROWSE_KIND.get(prev['id'], 'dir')}')"
                 b["type"] = "button"
 
 

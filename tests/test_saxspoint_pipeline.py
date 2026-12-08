@@ -169,3 +169,56 @@ def test_no_i0_or_t_is_refused(tmp_path):
     _old(write_h5z(data / "S" / "S_000_SAXS_CuSource" / _fn(100), dist_m=0.10, i0=float("nan")))
     s = SaxspointPipeline(_settings(data, _project(tmp_path))).run_once()
     assert "no I0 or T" in s["refused"][0]
+
+
+def test_a_second_pass_reports_what_it_skipped_and_reprocess_redoes_it(tmp_path):
+    data = tmp_path / "frames"
+    _old(write_h5z(data / "S" / "S_000_SAXS_CuSource" / _fn(100), dist_m=0.10))
+    proj = _project(tmp_path)
+    s1 = SaxspointPipeline(_settings(data, proj)).run_once()
+    assert s1["found"] == 1 and len(s1["reduced"]) == 1 and s1["data_directory_exists"]
+    s2 = SaxspointPipeline(_settings(data, proj)).run_once()
+    assert s2["reduced"] == [] and s2["unchanged"] == 1 and s2["older_settings"] == 0
+    changed = _settings(data, proj)
+    changed.integration.k_pixels_per_point = 3.0                    # a setting that changes the result
+    s3 = SaxspointPipeline(changed).run_once()
+    assert s3["reduced"] == [] and s3["older_settings"] == 1        # told, not silently redone
+    s4 = SaxspointPipeline(changed).run_once(reprocess=True)
+    assert len(s4["reduced"]) == 1
+    assert list((proj / "1D" / "SAXS" / "Reduction" / "superseded").glob("S_0001_SAXS_*.dat"))
+    assert SaxspointPipeline(changed).run_once()["older_settings"] == 0
+
+
+def test_a_missing_data_directory_is_reported(tmp_path):
+    s = SaxspointPipeline(_settings(tmp_path / "nowhere", _project(tmp_path))).run_once()
+    assert s["found"] == 0 and not s["data_directory_exists"]
+
+
+def test_a_moved_project_is_not_reduced_again(tmp_path):
+    import shutil
+    a = tmp_path / "A"
+    data = a / "2D"
+    _old(write_h5z(data / "S" / "S_000_SAXS_CuSource" / _fn(100), dist_m=0.10))
+    (a / "poni").mkdir(parents=True)
+    CalibrationTable([Calibration(100, "Cu", distance_m=0.10)]).save(a / "poni" / CAL_FILE)
+    assert len(SaxspointPipeline(_settings(data, a)).run_once()["reduced"]) == 1
+    b = tmp_path / "B"
+    shutil.move(str(a), str(b))                                     # mtimes are kept by a move
+    s = SaxspointPipeline(_settings(b / "2D", b)).run_once()
+    assert s["reduced"] == [] and s["unchanged"] == 1
+
+
+def test_old_absolute_records_are_converted(tmp_path):
+    data = tmp_path / "proj" / "2D"
+    _old(write_h5z(data / "S" / "S_000_SAXS_CuSource" / _fn(100), dist_m=0.10))
+    proj = _project(tmp_path)
+    pipe = SaxspointPipeline(_settings(data, proj))
+    pipe.run_once()
+    st = json.loads(pipe.state_path.read_text())                    # rewrite as an old Mac record
+    k, v = next(iter(st["done"].items()))
+    kk = json.loads(k); kk[-1] = "/Users/someone/Desktop/X/2D/" + kk[-1]
+    v["signature"] = [["/Users/someone/Desktop/X/2D/" + a, b, c] for a, b, c in v["signature"]]
+    st["done"] = {json.dumps(kk): v}
+    pipe.state_path.write_text(json.dumps(st))
+    s = SaxspointPipeline(_settings(data, proj)).run_once()
+    assert s["reduced"] == [] and s["unchanged"] == 1

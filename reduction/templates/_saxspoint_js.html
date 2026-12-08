@@ -15,8 +15,7 @@ function spShow() {
   document.querySelectorAll('.inst-btn').forEach(b => b.classList.toggle('active', b.dataset.inst === SP.inst));
   const n = $sp('instNote');
   if (n) n.textContent = (SP.inst === 'saxspoint' ? 'SAXSpoint 700' : 'SSRL BL 1-5') + (SP.tab === 'run' ? ' · the same Run & monitor for both' : '');
-  ['mon-reprocess', 'btn-retry'].forEach(i => { const e = $sp(i); if (!e) return;
-    const box = i === 'mon-reprocess' ? e.closest('label') : e; if (box) box.style.display = SP.inst === 'saxspoint' ? 'none' : ''; });
+  const rt = $sp('btn-retry'); if (rt) rt.style.display = SP.inst === 'saxspoint' ? 'none' : '';   // BL 1-5 only (strike counts)
 }
 async function spSetInstrument(inst, save) {
   SP.inst = inst; spShow();
@@ -435,30 +434,57 @@ async function spTemplate() {
 
 // ── Save or load config (YAML) ───────────────────────────────────────────────
 async function spConfig(action) {
-  const path = $sp('save-or--config-file-path-0').value.trim(); if (!path) { alert('Give a file path.'); return; }
+  const st = $sp('sp-cfg-status');
+  const path = $sp('save-or--config-file-path-0').value.trim(); if (!path) { st.innerHTML = '<span class="st-rev">Give a file path (a name alone means in the project folder).</span>'; return; }
+  st.textContent = action === 'load' ? 'loading…' : 'saving…';
   const d = await (await fetch('/api/saxspoint/config', {method: 'POST', headers: {'Content-Type': 'application/json'},
                    body: JSON.stringify({action, path, settings: spCollect()})})).json();
-  if (!d.ok) { alert(d.error); return; }
-  if (action === 'load') { spFill(d.settings); spScan(); } else alert('Saved to ' + d.path);
+  if (!d.ok) { st.innerHTML = '<span class="st-rev">⚠ ' + d.error + '</span>'; return; }
+  if (action === 'load') {
+    spFill(d.settings); spCal(); spScan(); spStandards();
+    st.innerHTML = `<span class="st-done">✓</span> loaded <b>${path}</b> at ${new Date().toTimeString().slice(0, 8)}: it is now this project's settings (saxspoint.yml); data folder ${d.settings.data_directory}`;
+  } else st.innerHTML = `<span class="st-done">✓</span> saved to <b>${d.path}</b> at ${new Date().toTimeString().slice(0, 8)}`;
 }
 
 // ── Run & monitor: the same buttons, routed by instrument ─────────────────────
 (function () {
   const run0 = window.startRun, mon0 = window.toggleMonitor;
+  const spReprocess = () => {
+    const box = $sp('mon-reprocess'); if (!box || !box.checked) return false;
+    if (!confirm('Reprocess existing measurements?\n\nEvery SAXSpoint measurement in the data folder is reduced again with the current ' +
+                 'settings; the existing .dat files are moved to Reduction/superseded/.\n\nLeave this off for a normal run.')) { box.checked = false; return null; }
+    return true;
+  };
+  window.spSummary = function (s) {
+    const lines = [`SAXSpoint pass: ${s.found} measurement(s) found in ${s.data_directory}: ${s.reduced.length} reduced, ` +
+                   `${s.unchanged} already reduced and unchanged, ${s.waiting.length} waiting, ${s.refused.length} refused; ${s.written.length} file(s) written`];
+    if (!s.data_directory_exists) lines.push('⛔ the data directory does not exist: set it in step 1.');
+    else if (!s.found) lines.push('No SAXSdrive files found: check the data directory and the file pattern in step 1 (' + Object.entries(s.skipped || {}).map(([k, v]) => v + ' ' + k.replace('_', ' ')).join(', ') + ').');
+    if (s.unchanged && !s.reduced.length) lines.push(s.older_settings
+      ? `${s.older_settings} of them were reduced with other settings: tick "Reprocess existing frames" and run again to apply the current settings.`
+      : 'Nothing new: the files have not changed since they were reduced. Tick "Reprocess existing frames" to reduce them again.');
+    (s.waiting || []).slice(0, 3).forEach(x => lines.push('… ' + x));
+    (s.refused || []).slice(0, 5).forEach(x => lines.push('⛔ ' + x));
+    lines.forEach((l, i) => appendLog(l, i === 0 ? 'ok' : (l.startsWith('⛔') ? 'error' : 'warn')));
+  };
   window.startRun = async function () {
     if (SP.inst !== 'saxspoint') return run0();
+    const reprocess = spReprocess(); if (reprocess === null) return;
     connectSSE(); setBadge('Processing…', 'blue');
-    const d = await (await fetch('/api/saxspoint/run', {method: 'POST'})).json();
+    const d = await (await fetch('/api/saxspoint/run', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({reprocess: !!reprocess})})).json();
     if (!d.ok) { appendLog('Failed: ' + d.error, 'error'); setBadge('Error', 'red'); return; }
-    const s = d.summary;
-    appendLog(`SAXSpoint pass: ${s.reduced.length} reduced, ${s.refused.length} refused, ${s.waiting.length} waiting, ${s.written.length} file(s) written`, 'ok');
+    window.spSummary(d.summary);
+    if (reprocess) $sp('mon-reprocess').checked = false;
     setBadge('Ready', 'green'); spScan();
   };
   window.toggleMonitor = async function () {
     if (SP.inst !== 'saxspoint') return mon0();
     const on = $sp('mon-tog').checked; connectSSE();
     if (on) {
-      const d = await (await fetch('/api/saxspoint/monitor/start', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({interval: +$sp('mon-interval').value})})).json();
+      const reprocess = spReprocess(); if (reprocess === null) { $sp('mon-tog').checked = false; return; }
+      const d = await (await fetch('/api/saxspoint/monitor/start', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                       body: JSON.stringify({interval: +$sp('mon-interval').value, reprocess: !!reprocess})})).json();
+      if (reprocess) $sp('mon-reprocess').checked = false;
       if (d.ok) { S.monitoring = true; setBadge('Monitoring…', 'orange'); } else { alert('Could not start: ' + d.error); $sp('mon-tog').checked = false; }
     } else { await fetch('/api/saxspoint/monitor/stop', {method: 'POST'}); S.monitoring = false; setBadge('Ready', 'green'); }
   };

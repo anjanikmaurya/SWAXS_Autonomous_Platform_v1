@@ -1560,10 +1560,10 @@ def sp_scan():
         out = []
         for m in sorted(ms, key=lambda m: (m.sample, m.config, m.source)):
             ok, why = pipe.ready(m)
-            k = json.dumps(list(m.key))
+            k = pipe.state_key(m)
             out.append({"sample": m.sample, "config": m.config, "source": m.source, "sdd_mm": m.sdd_mm,
                         "repeat": m.repeat, "tiles": len(m.files), "ready": ok, "why": why,
-                        "done": pipe.state["done"].get(k, {}).get("signature") == m.signature(),
+                        "done": pipe.state["done"].get(k, {}).get("signature") == pipe.file_signature(m),
                         "key": list(m.key)})
         missing = t.missing({(m.sdd_mm, m.source) for m in ms})
         return jsonify({"ok": True, "measurements": out, "skipped": skipped,
@@ -1795,7 +1795,8 @@ def sp_run_once():
             raise ValueError("the watcher is running: it processes the folder already")
         s = load_settings(_sp_project())
         s.operator = _current_user()
-        summary = SaxspointPipeline(s, log=_emit).run_once()
+        rep = bool((request.get_json(silent=True) or {}).get("reprocess"))
+        summary = SaxspointPipeline(s, log=_emit).run_once(reprocess=rep)
         return jsonify({"ok": True, "summary": summary})
     except Exception as e:                                   # noqa: BLE001
         return _sp_err(e)
@@ -1816,7 +1817,7 @@ def sp_monitor_start():
             return st
         current()                                            # fail now on a bad settings file
         interval = float(b.get("interval", 10))
-        if not _sp_watcher.start(current, interval, _emit):
+        if not _sp_watcher.start(current, interval, _emit, reprocess=bool(b.get("reprocess"))):
             return jsonify({"ok": True, "already": True})
         save_monitor(root, _SP_MON_APP, True, {"interval": interval})
         return jsonify({"ok": True})

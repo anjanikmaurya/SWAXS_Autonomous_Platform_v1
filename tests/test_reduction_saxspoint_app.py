@@ -183,3 +183,15 @@ def test_the_watcher_reads_changed_settings_and_stops_when_the_project_changes(c
     time.sleep(0.5)
     assert not ra._sp_watcher.alive
     assert any("project changed" in x["msg"] for x in list(ra._log_buffer))
+
+
+def test_run_now_can_reprocess(client):
+    c, ra, tmp = client
+    s = c.get("/api/saxspoint/settings").get_json()["settings"]
+    s["data_directory"] = str(_data(tmp)); s["masks"]["beamstop"] = False; s["masks"]["shadow"] = "off"
+    c.post("/api/saxspoint/settings", json=s)
+    c.post("/api/saxspoint/calibration", json={"sdd_mm": 100, "source": "Cu", "distance_m": 0.1})
+    assert len(c.post("/api/saxspoint/run", json={}).get_json()["summary"]["reduced"]) == 1
+    again = c.post("/api/saxspoint/run", json={}).get_json()["summary"]
+    assert again["reduced"] == [] and again["unchanged"] == 1
+    assert len(c.post("/api/saxspoint/run", json={"reprocess": True}).get_json()["summary"]["reduced"]) == 1

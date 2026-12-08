@@ -7,6 +7,21 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint 700: clearer Run results, Reprocess, Load feedback
+
+- Run now / Watch say what a pass found: measurements found, reduced, already reduced and unchanged,
+  waiting, refused, and whether the data directory exists. "0 reduced" now explains itself
+  ("Nothing new …" or "N were reduced with other settings").
+- A settings fingerprint is stored with every reduced measurement, so a pass can tell results made
+  with older settings; "Reprocess existing frames" now works for the SAXSpoint too (asks first;
+  replaced files go to Reduction/superseded/; on Watch only the first pass reprocesses).
+- What is done is recorded relative to the data folder (and the per-configuration curves relative
+  to 1D/), so a moved or renamed project, or the same data on another computer, is not reduced
+  again; older records with absolute paths are converted on load.
+- Save / Load config shows a status line (it worked before but said nothing on success); the
+  Browse buttons open a file or a folder as each field needs (the PONI one opened files, the
+  protocol / .xml / beam-profile / config ones opened folders).
+
 ### SAXSpoint 700: "merge first, then split at q" output
 
 - Step 8, Output files: "One merged curve, then split at q (merge first)". All configurations

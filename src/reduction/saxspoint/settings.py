@@ -133,7 +133,7 @@ class SaxspointWatcher:
     def alive(self) -> bool:
         return self._thread is not None and self._thread.is_alive()
 
-    def start(self, settings, interval: float, log: Callable[[str, str], None]) -> bool:
+    def start(self, settings, interval: float, log: Callable[[str, str], None], reprocess: bool = False) -> bool:
         """``settings``: PipelineSettings (fixed), or a function returning them, called before
         every pass, so a setting changed while watching is used from the next pass on."""
         if self.alive:
@@ -153,7 +153,10 @@ class SaxspointWatcher:
                     if cur.data_directory != last_dir:
                         log(f"  ↪ data directory now {cur.data_directory}", "info")
                         last_dir = cur.data_directory
-                    self.last_summary = SaxspointPipeline(cur, log=log).run_once()
+                    self.last_summary = SaxspointPipeline(cur, log=log).run_once(reprocess=reprocess)
+                    if reprocess:
+                        log(f"  ↻ reprocessed {len(self.last_summary.get('reduced', []))} measurement(s); from now on only new ones", "info")
+                    reprocess = False                            # once, on the first pass
                     self.last_error = ""
                     w = self.last_summary.get("waiting", [])
                     if w:
