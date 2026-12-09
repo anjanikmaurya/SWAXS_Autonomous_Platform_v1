@@ -576,6 +576,16 @@ def background_step(soup) -> None:
         '<span class="fnote">On top of step 5\'s normalisation (t, I₀, T, ΔΩ). Optional, per sample: only samples with a composition '
         '(or a thickness) are scaled; the Blank and the standards never are. Only with Background = After background.</span></div>', "html.parser")
     ucell = units.select_one(".cell")
+    # tabs instead of the drop-down (December 2026): off / per mass / per volume, the details of the one chosen
+    # below; the select stays, hidden, as the value the page saves
+    sel = units.find("select", id="sp-units")
+    tabs = BeautifulSoup('<div class="norm-pills sp-tabs" data-for="sp-units"></div>', "html.parser").div
+    for o in sel.find_all("option"):
+        bt = soup.new_tag("button", attrs={"class": "norm-pill", "type": "button", "data-v": o.get("value", "")})
+        bt.string = {"relative": "Off", "mass": "Per mass (cm²/g)", "volume": "Per volume (cm⁻¹)"}.get(o.get("value"), o.get_text(strip=True))
+        tabs.append(bt)
+    sel["style"] = "display:none"
+    sel.find_parent("div", class_="ir").insert_before(tabs)
     table = BeautifulSoup(
         '<div class="opt" data-show="sp-units:mass|volume"><div class="subopt">'
         '<div class="ir" style="flex-wrap:wrap"><span class="hint" style="white-space:nowrap">sample table</span><input type="text" id="sp-stable" style="width:240px;flex:0 1 240px" '
@@ -587,28 +597,14 @@ def background_step(soup) -> None:
         '<b>sample</b>, <b>composition</b> (chemical formula), and for volume units <b>density_g_cm3</b> or <b>thickness_mm</b>; '
         'blank = not given, other columns ignored. Check shows what each sample will use. Read again whenever it changes, '
         'also during a run.</span><span class="new-tag">added December 2026</span></div></div>', "html.parser")
-    ucell.insert(1, table); ucell.insert(2, vol); ucell.insert(3, mass)
+    off = BeautifulSoup('<div class="opt" data-show="sp-units:relative"><div class="subopt"><span class="hint">'
+                        'Step 5\'s units: absolute intensity × thickness (SAXSanalysis partial absolute). Per mass: powders, '
+                        'pellets (needs the composition). Per volume: liquids, films (needs a thickness or a density).'
+                        '</span></div></div>', "html.parser")
+    ucell.insert(2, off); ucell.insert(3, table); ucell.insert(4, vol); ucell.insert(5, mass)
     fg.append(units)
     lab, cell = take(c5, "Absolute-scale check")
     lab.string = "Absolute-scale check (K)"
-    # tabs instead of the drop-down (December 2026); the select stays, hidden, as the value the page saves
-    sel = cell.find("select", id="n_std")
-    if sel is not None:
-        tabs = soup.new_tag("div", attrs={"class": "norm-pills sp-tabs", "data-for": "n_std", "style": "margin-bottom:6px"})
-        for o in sel.find_all("option"):
-            bt = soup.new_tag("button", attrs={"class": "norm-pill", "type": "button", "data-v": o.get("value", "")})
-            bt.string = o.get_text(strip=True)
-            tabs.append(bt)
-        sel["style"] = "display:none"
-        sel.find_parent("div", class_="ir").insert_before(tabs)
-        none = BeautifulSoup('<div class="opt" data-show="n_std:none"><div class="subopt"><span class="hint">No standard: '
-                             'K = 1 (the I₀ scale is absolute when the beam image is counted for 1 s, SAXSanalysis §6.2.9).'
-                             '</span></div></div>', "html.parser")
-        cell.append(none)
-        run = sel.find_parent("div", class_="ir").extract()          # the Run button and its result: after the details
-        wrap = soup.new_tag("div", attrs={"class": "opt", "data-show": "n_std:water|gc"})
-        wrap.append(run)
-        cell.append(wrap)
     fg.append(lab); fg.append(cell)
     # the absolute scale and its K only with Background = After background (the default)
     for lab in fg.find_all("label", recursive=False):
