@@ -122,26 +122,42 @@ def cake_image(tiles, geoms, masks, comb, nq: int = 400, nchi: int = 180) -> dic
             sc = np.where(n_ > 0, e_ / n_, -1.0)
         t = sc > best
         S[t], N[t], best[t] = s_[t], n_[t], sc[t]
+    # merge neighbouring q columns where the counts are low, so a cell's Poisson noise (1/sqrt(counts))
+    # stays near 5 % and a real change with direction is not lost in noise (up to 8 columns)
+    med = float(np.nanmedian(S[N > 0])) if (N > 0).any() else 0.0
+    k = int(np.clip(np.ceil(400.0 / med), 1, 8)) if med > 0 else 1
+    if k > 1:
+        n = (nq // k) * k
+        S = S[:, :n].reshape(nchi, -1, k).sum(axis=2)
+        N = N[:, :n].reshape(nchi, -1, k).sum(axis=2)
+        eq = eq[: n + 1: k]
     with np.errstate(invalid="ignore", divide="ignore"):
         img = np.where(N > 0, S / N, np.nan)
         ring = np.nanmean(img, axis=0)
         rel = img / np.where(ring > 0, ring, np.nan)[None, :]
+        noise = np.where(S > 0, 1 / np.sqrt(S), np.inf)           # relative Poisson error of each cell
     return {"image": rel, "extent": [float(eq[0]), float(eq[-1]), -180.0, 180.0], "origin": "lower", "kind": "ratio",
             "xlabel": "q (nm$^{-1}$)", "ylabel": "χ (°)  0 = right, 90 = up",
-            "q": 0.5 * (eq[1:] + eq[:-1]), "chi": 0.5 * (ec[1:] + ec[:-1]), "ring_mean": ring}
+            "q": 0.5 * (eq[1:] + eq[:-1]), "chi": 0.5 * (ec[1:] + ec[:-1]), "ring_mean": ring, "noise": noise,
+            "q_merged": k}
 
 
-def _render_ratio(ax, img, extent):
-    """Intensity / ring mean on a diverging scale centred at 1; limits from the data."""
+def _render_ratio(ax, img, extent, noise=None):
+    """Intensity / ring mean on a diverging scale centred at 1. The span is set by the cells whose
+    counting noise is below 10 % (else the noisiest cells, at high q, would set it and hide a few-%
+    change with direction): 98th percentile of |I/<I> - 1| there, rounded, 5 to 100 %."""
     import copy                                                        # noqa: PLC0415
     import matplotlib.pyplot as plt                                    # noqa: PLC0415
-    d = np.abs(img[np.isfinite(img)] - 1)
-    span = float(np.clip(np.percentile(d, 98) if d.size else 0.5, 0.05, 1.0))
+    ok = np.isfinite(img) & (noise < 0.10 if noise is not None else True)
+    d = np.abs(img[ok] - 1) if ok.any() else np.abs(img[np.isfinite(img)] - 1)
+    span = float(np.percentile(d, 98)) if d.size else 0.5
+    steps = np.array([0.05, 0.1, 0.2, 0.3, 0.5, 1.0])
+    span = float(steps[min(np.searchsorted(steps, span), steps.size - 1)])
     cm = copy.copy(plt.get_cmap("RdBu_r"))
     cm.set_bad((1, 1, 1, 0))
     art = ax.imshow(img, origin="lower", extent=extent, cmap=cm, vmin=1 - span, vmax=1 + span,
                     interpolation="nearest", aspect="auto")
-    return art, {"label": f"intensity / mean round the ring (1 = average; ±{100 * span:.0f} % shown)\nwhite: no data"}
+    return art, {"label": "I / mean round the ring", "span": span}
 
 
 def write(im: dict, base: Path, *, title: str, formats=("png",), data=(), dpi: int = 120) -> list[str]:
@@ -162,12 +178,19 @@ def write(im: dict, base: Path, *, title: str, formats=("png",), data=(), dpi: i
         with lock:
             fig, ax = plt.subplots(figsize=(7.2, 6.4))
             if im.get("kind") == "ratio":
-                art, info = _render_ratio(ax, im["image"], im["extent"])
+                art, info = _render_ratio(ax, im["image"], im["extent"], im.get("noise"))
                 ax.set_yticks(range(-180, 181, 45))
+                sp = info["span"]
+                cb = fig.colorbar(art, ax=ax, fraction=0.046, pad=0.03, extend="both")
+                tk = np.linspace(1 - sp, 1 + sp, 5)
+                cb.set_ticks(tk)
+                cb.set_ticklabels([f"{100 * (t - 1):+.0f} %" if abs(t - 1) > 1e-9 else "ring mean" for t in tk])
+                cb.set_label("I / mean round the ring" + (f"  (q bins merged {im['q_merged']}x)" if im.get("q_merged", 1) > 1 else ""))
+                ax.text(1.0, -0.11, "white: no data", transform=ax.transAxes, ha="right", fontsize=8, color="0.4")
             else:
                 art, info = render(ax, im["image"], im["extent"], origin=im["origin"], label="counts per pixel (all frames)")
                 ax.set_aspect("equal")
-            fig.colorbar(art, ax=ax, fraction=0.046, extend="both", label=info["label"])
+                fig.colorbar(art, ax=ax, fraction=0.046, extend="both", label=info["label"])
             ax.set_xlabel(im["xlabel"]); ax.set_ylabel(im["ylabel"])
             ax.set_title(title, fontsize=10)
             for f in fmts:
