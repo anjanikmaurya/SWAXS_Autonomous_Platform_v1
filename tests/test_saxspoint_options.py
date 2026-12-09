@@ -410,7 +410,7 @@ def test_merge_first_then_split_cuts_one_merged_curve():
     opt = MergeOptions(mode="msplit", split_bounds=(7.0,), overlap="weighted", weights="iv")
     out = merge_sample(parts, opt)
     assert set(out) == {"SAXS", "WAXS", "full"}
-    full = combine(parts, weights="iv", overlap="weighted")[0]
+    full = combine(parts, weights="iv", overlap="weighted", end_trim=opt.end_trim)[0]
     s, w = out["SAXS"][0], out["WAXS"][0]
     assert s.q.max() < 7 <= w.q.min()
     assert np.allclose(np.r_[s.q, w.q], full.q) and np.allclose(np.r_[s.I, w.I], full.I)   # exactly the merged curve, cut

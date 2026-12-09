@@ -7,6 +7,15 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint merge: no step at the joins
+
+- Scale match is now local: each configuration is scaled to the one before it at the q where it takes over
+  (median ratio within ±10 % in q, on the smooth part of both curves, Bragg peaks left out), the factors
+  chained from the longest distance. One median over the whole overlap left steps of 10-15 % (WAXS Cu to
+  Extreme WAXS Mo at 15 nm⁻¹), because the ratio of two configurations changes with q.
+- `merge.end_trim` (default 0.08): the outer 8 % in q of a configuration is left to a later one that covers
+  it; the panorama corners there have few pixels and read high (WAXS above about 14 nm⁻¹).
+
 ### All apps: no all-caps text
 
 - One shared rule (`swaxs-tokens.css`) shows every heading, section label, badge and tab as written, never in

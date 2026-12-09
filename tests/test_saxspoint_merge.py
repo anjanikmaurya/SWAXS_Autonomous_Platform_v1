@@ -140,3 +140,31 @@ def test_any_second_source_gets_its_own_file():
     assert set(out) == {"SWAXS", "Ag_WAXS"}
     only_ag = merge_sample([ag], MergeOptions(mode="single"))             # no Cu: the measured source is the main one
     assert set(only_ag) == {"SWAXS"}
+
+
+def test_scale_match_is_local_at_the_hand_over_so_there_is_no_step():
+    """The ratio of two configurations changes with q (here 0.75 at low q to 0.9 at the join): one
+    median over the whole overlap leaves a step at the join; the factor taken at the join does not."""
+    from src.reduction.saxspoint.merge import MergeOptions, Part, merge_sample   # noqa: PLC0415
+    from src.reduction.saxspoint.integrate import Curve                          # noqa: PLC0415
+    qa = np.linspace(0.2, 15, 1500); qb = np.linspace(2, 90, 1500)
+    f = lambda q: 1 / (1 + q) + 0.05                                              # noqa: E731
+    ratio = lambda q: 0.75 + 0.15 * np.clip((q - 2) / 13, 0, 1)                  # noqa: E731
+    a = Part("WAXS", "Cu", Curve(qa, f(qa), 0.002 * f(qa)), {"sdd_stored_mm": 478})
+    b = Part("ExtremeWAXS", "Mo", Curve(qb, f(qb) / ratio(qb), 0.004 * f(qb)), {"sdd_stored_mm": 59})
+    c, info = merge_sample([a, b], MergeOptions(mode="single", mo="merge", scale="match"))["SWAXS"]
+    j = info["used"][1]["q_from"]
+    left, right = c.I[(c.q < j)][-5:].mean(), c.I[(c.q >= j)][:5].mean()
+    assert abs(right / left - 1) < 0.02, (j, left, right, info["scaled"])
+
+
+def test_the_outer_end_of_a_configuration_is_left_to_the_next_one():
+    from src.reduction.saxspoint.merge import MergeOptions, Part, merge_sample   # noqa: PLC0415
+    from src.reduction.saxspoint.integrate import Curve                          # noqa: PLC0415
+    qa = np.linspace(0.2, 15, 1500); qb = np.linspace(2, 90, 1500)
+    Ia = 1 / (1 + qa); Ia[qa > 14] *= 1.3                                        # corner pixels reading high
+    a = Part("WAXS", "Cu", Curve(qa, Ia, 0.001 * Ia), {"sdd_stored_mm": 478})
+    b = Part("ExtremeWAXS", "Cu", Curve(qb, 1 / (1 + qb), 0.01 / (1 + qb)), {"sdd_stored_mm": 59})
+    c, info = merge_sample([a, b], MergeOptions(mode="single"))["SWAXS"]
+    assert info["used"][0]["q_to"] <= 15 * 0.92 + 1e-6
+    assert np.allclose(c.I[(c.q > 14) & (c.q < 15)], 1 / (1 + c.q[(c.q > 14) & (c.q < 15)]), rtol=1e-6)
