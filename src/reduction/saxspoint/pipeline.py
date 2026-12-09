@@ -862,8 +862,8 @@ class SaxspointPipeline:
             det = "SAXS" if tag in ("SAXS",) else ("WAXS" if tag.endswith("WAXS") or tag == "WAXS" else "SAXS")
             if tag in ("SAXS", "WAXS"):
                 name = f"{sample}_{idx:04d}_{tag}.dat"
-            elif tag == "Mo_WAXS":
-                name, det = f"{sample}_Mo_{idx:04d}_WAXS.dat", "WAXS"
+            elif re.fullmatch(r"[A-Z][a-z]?_WAXS", tag):                # a second source in its own file: Mo_WAXS ...
+                name, det = f"{sample}_{tag.split('_')[0]}_{idx:04d}_WAXS.dat", "WAXS"
             elif tag == "SWAXS":
                 name, det = f"{sample}_{idx:04d}_SAXS.dat", "SAXS"
             elif tag == "full":                                         # msplit: the merged curve, before the cut
@@ -874,7 +874,7 @@ class SaxspointPipeline:
             elif tag.endswith("mm"):                                  # per distance: 1598mm
                 det = "SAXS" if int(tag[:-2]) >= 1000 else "WAXS"
                 name = f"{sample}_{tag}_{idx:04d}_{det}.dat"
-            elif tag in ("Cu", "Mo"):                                 # per source
+            elif re.fullmatch(r"[A-Z][a-z]?", tag):                   # per source
                 det = "SAXS" if tag == "Cu" else "WAXS"
                 name = f"{sample}_{tag}_{idx:04d}_{det}.dat"
             else:

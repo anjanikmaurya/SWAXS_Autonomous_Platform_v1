@@ -124,6 +124,10 @@ def source_of(wavelength_m: float) -> str:
         return "Cu"
     if abs(nm - 0.07107) < 0.002:
         return "Mo"
+    for name, kalpha in (("Ag", 0.05594), ("Cr", 0.22909), ("Ga", 0.13414), ("In", 0.05121), ("Fe", 0.19373),
+                         ("Co", 0.17903)):                     # other Kα sources (MetalJet: Ga, In)
+        if abs(nm - kalpha) < 0.0015:
+            return name
     return f"{nm:.5f}nm"
 
 

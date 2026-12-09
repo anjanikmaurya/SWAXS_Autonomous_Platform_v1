@@ -7,6 +7,17 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint 700: audit for other samples and setups
+
+- Names: any source (an element symbol: Cu, Mo, Ag, Cr, Ga, In ...), configuration names with digits or '-'
+  (MAXS2), and files without an experiment name inside a measurement folder are now read (they were skipped
+  as "unknown name"). A file with neither folder nor experiment name is still not taken (30 such AgBeh
+  tiles sit loose in 2D/frames of the reference data).
+- Sources other than Cu: Ag, Cr, Ga, In, Fe, Co are named from the wavelength. The main source is Cu when
+  measured, else the one at the longest distance; every other source is its own file (<sample>_Ag_0001_WAXS.dat),
+  where before anything but Cu and Mo was dropped from the merge.
+- merge_sample: one helper passes the merge options to every combine (the option list was repeated 11 times).
+
 ### SAXSpoint 700: choosing panorama tiles
 
 - Setup, step 7, **Tiles used**: a 3 x 3 map per configuration (SAXS Cu, WAXS Cu, Extreme WAXS Cu / Mo);

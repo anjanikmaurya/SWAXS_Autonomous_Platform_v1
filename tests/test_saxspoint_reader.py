@@ -96,3 +96,18 @@ def test_output_tree_per_configuration():
     assert detector_of("SAXS", 1598) == "SAXS"
     assert detector_of("ExtremeWAXS", 59) == "WAXS"
     assert detector_of("", 1598) == "SAXS" and detector_of("", 478) == "WAXS"
+
+
+def test_names_from_other_setups_are_read():
+    from src.reduction.saxspoint.naming import parse_path  # noqa: PLC0415
+    # no experiment name in the file, a configuration with a digit, another source
+    f = parse_path("/d/frames/PS_beads/PS_beads_002_MAXS2_AgSource/20261201_Ag_BSW1mm_SDD800mm_Pano11_frames.h5z")
+    assert (f.sample, f.config, f.source, f.sdd_mm, f.tile) == ("PS_beads", "MAXS2", "Ag", 800, "11")
+    # no folder and no experiment name: it cannot be named, so it is not taken
+    assert parse_path("/d/frames/20261029_Cu_BSNi3mm_SDD98mm_Pano22_frames.h5z") is None
+    assert parse_path("/d/frames/x/20261029_Exp_Cu_BSNi3mm_SDD98mm_frames.h5z").sample == "Exp"
+
+
+def test_other_sources_are_named_from_the_wavelength():
+    from src.reduction.saxspoint.reader import source_of  # noqa: PLC0415
+    assert [source_of(w * 1e-9) for w in (0.15418, 0.07107, 0.05594, 0.13414, 0.2291)] == ["Cu", "Mo", "Ag", "Ga", "Cr"]

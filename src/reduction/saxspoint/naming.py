@@ -17,8 +17,11 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-_FOLDER = re.compile(r"^(?P<sample>.+?)_(?P<n>\d{3,4})_(?P<config>[A-Za-z]+?)_(?P<source>Cu|Mo)Source$")
-_FILE = re.compile(r"^(?P<date>\d{8})_(?P<exp>.+?)_(?P<source>Cu|Mo)_(?P<bs>[^_]+)_SDD(?P<sdd>\d+)mm"
+# Any source an element symbol (Cu, Mo, Ag, Cr, Ga ...), any configuration name of letters, digits or '-'
+# (SAXS, WAXS, ExtremeWAXS, MAXS2 ...), and the experiment name optional (December 2026: files without
+# one were skipped as "unknown name")
+_FOLDER = re.compile(r"^(?P<sample>.+?)_(?P<n>\d{3,4})_(?P<config>[A-Za-z][A-Za-z0-9-]*?)_(?P<source>[A-Z][a-z]?)Source$")
+_FILE = re.compile(r"^(?P<date>\d{8})(?:_(?P<exp>.+?))?_(?P<source>[A-Z][a-z]?)_(?P<bs>[^_]+)_SDD(?P<sdd>\d+)mm"
                    r"(?:_Pano(?P<tile>\d\d))?(?:_Gapless(?P<gap>\d+))?_frames(?:_(?P<k>\d+))?\.(?:h5z|h5|nxs)$",
                    re.IGNORECASE)
 
@@ -63,7 +66,9 @@ def parse_path(path: str | Path) -> FileInfo | None:
             break
     if f and f["source"] != m["source"]:
         f = None                      # folder and file disagree: trust neither folder field
-    sample = f["sample"] if f else m["exp"]
+    sample = f["sample"] if f else (m["exp"] or "")
+    if not sample:
+        return None                   # neither a measurement folder nor an experiment name: cannot name it
     config = f["config"] if f else ""
     return FileInfo(path=p, sample=sample, config=config, source=m["source"], sdd_mm=int(m["sdd"]),
                     tile=m["tile"] or "", date=m["date"], repeat=repeat)

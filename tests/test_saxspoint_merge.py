@@ -130,3 +130,13 @@ def test_a_gap_is_still_filled_inside_the_range():
     gap = info["used"][2]
     assert gap["q_from"] > 3.9 and gap["q_to"] < 5.1
     assert ((c.q > 4.05) & (c.q < 4.95)).sum() > 5
+
+
+def test_any_second_source_gets_its_own_file():
+    q = np.linspace(0.1, 10, 300)
+    cu = Part("WAXS", "Cu", Curve(q, 1 / q, 0.01 / q), {"sdd_stored_mm": 478})
+    ag = Part("ExtremeWAXS", "Ag", Curve(q * 3, 1 / q, 0.01 / q), {"sdd_stored_mm": 59})
+    out = merge_sample([cu, ag], MergeOptions(mode="single"))
+    assert set(out) == {"SWAXS", "Ag_WAXS"}
+    only_ag = merge_sample([ag], MergeOptions(mode="single"))             # no Cu: the measured source is the main one
+    assert set(only_ag) == {"SWAXS"}

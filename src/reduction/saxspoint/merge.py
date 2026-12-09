@@ -348,10 +348,22 @@ def combine(parts: list[Part], q_lo: float = -np.inf, q_hi: float = np.inf, weig
 
 
 def merge_sample(parts: list[Part], opt: MergeOptions = MergeOptions()) -> dict[str, tuple[Curve, dict]]:
-    """Output name tag -> (curve, info). Tags: SAXS, WAXS, Mo_WAXS, SWAXS, or one per part."""
-    cu = [p for p in parts if p.source == "Cu" or opt.mo == "merge"]
-    mo = [p for p in parts if p.source == "Mo" and opt.mo == "own"]
+    """Output name tag -> (curve, info). Tags: SAXS, WAXS, <source>_WAXS (Mo_WAXS: a second source in
+    its own file), SWAXS, or one per part. The main source is Cu when measured, else the source of the
+    longest distance; every other source (Mo, Ag ...) is its own file unless ``mo`` is "merge"."""
+    srcs = {p.source for p in parts}
+    main = "Cu" if "Cu" in srcs else (max(parts, key=lambda p: (p.meta or {}).get("sdd_stored_mm") or 0).source if parts else "Cu")
+    cu = [p for p in parts if p.source == main or opt.mo == "merge"]
+    mo = [p for p in parts if p.source != main and opt.mo == "own"]
     out: dict[str, tuple[Curve, dict]] = {}
+
+    def combine(ps, **k):                     # every combine here with the options of this merge
+        return _combine(ps, weights=opt.weights, overlap=opt.overlap, prefer_finer=opt.prefer_finer, trim=opt.trim,
+                        smooth_only=opt.weighted_smooth_only, fill_holes=opt.fill_holes, scale=opt.scale, **k)
+
+    def own_files():                          # one file per other source
+        for src in sorted({p.source for p in mo}):
+            out[f"{src}_WAXS"] = combine([p for p in mo if p.source == src])
     if opt.mode == "separate":
         for p in parts:
             out[f"{p.config}_{p.source}"] = (p.curve, {"parts": [f"{p.config} {p.source}"], "overlaps": []})
@@ -361,29 +373,29 @@ def merge_sample(parts: list[Part], opt: MergeOptions = MergeOptions()) -> dict[
         for p in parts:
             by.setdefault(p.meta.get("sdd_stored_mm") and int(round(p.meta["sdd_stored_mm"])) or p.config, []).append(p)
         for d, ps in by.items():
-            out[f"{d}mm" if isinstance(d, int) else str(d)] = combine(ps, weights=opt.weights, overlap=opt.overlap, prefer_finer=opt.prefer_finer, trim=opt.trim, smooth_only=opt.weighted_smooth_only, fill_holes=opt.fill_holes, scale=opt.scale)
+            out[f"{d}mm" if isinstance(d, int) else str(d)] = combine(ps)
         return _flag(out, opt)
     if opt.mode == "sddr":
         for lo, hi in opt.sdd_ranges:
             ps = [p for p in parts if lo <= (p.meta.get("sdd_stored_mm") or 0) <= hi]
             if ps:
-                out[f"sdd{int(lo)}-{int(hi)}"] = combine(ps, weights=opt.weights, overlap=opt.overlap, prefer_finer=opt.prefer_finer, trim=opt.trim, smooth_only=opt.weighted_smooth_only, fill_holes=opt.fill_holes, scale=opt.scale)
+                out[f"sdd{int(lo)}-{int(hi)}"] = combine(ps)
         return _flag(out, opt)
     if opt.mode == "source":
-        for src in ("Cu", "Mo"):
+        for src in sorted(srcs):
             ps = [p for p in parts if p.source == src]
             if ps:
-                out[src] = combine(ps, weights=opt.weights, overlap=opt.overlap, prefer_finer=opt.prefer_finer, trim=opt.trim, smooth_only=opt.weighted_smooth_only, fill_holes=opt.fill_holes, scale=opt.scale)
+                out[src] = combine(ps)
         return _flag(out, opt)
     if opt.mode == "ranges":
         edges = [-np.inf] + sorted(float(b) for b in opt.q_bounds) + [np.inf]
         for i in range(len(edges) - 1):
-            c = combine(cu, q_lo=edges[i], q_hi=edges[i + 1], weights=opt.weights, overlap=opt.overlap, prefer_finer=opt.prefer_finer, trim=opt.trim, smooth_only=opt.weighted_smooth_only, fill_holes=opt.fill_holes, scale=opt.scale)
+            c = combine(cu, q_lo=edges[i], q_hi=edges[i + 1])
             if c[0].q.size:
                 det = "SAXS" if edges[i + 1] <= opt.q_split else "WAXS"
                 out[f"q{i}_{det}"] = c
         if mo:
-            out["Mo_WAXS"] = combine(mo, weights=opt.weights, overlap=opt.overlap, prefer_finer=opt.prefer_finer, trim=opt.trim, smooth_only=opt.weighted_smooth_only, fill_holes=opt.fill_holes, scale=opt.scale)
+            own_files()
         return _flag(out, opt)
     if opt.mode == "msplit":
         # merge first: one curve over the whole q range, then cut that curve at the given q values.
@@ -392,7 +404,7 @@ def merge_sample(parts: list[Part], opt: MergeOptions = MergeOptions()) -> dict[
         # (a merged point depends only on the configurations at that q); this mode fixes the order
         # and keeps the merged curve, so a future range-dependent step cannot change it.
         if cu:
-            full, info = combine(cu, weights=opt.weights, overlap=opt.overlap, prefer_finer=opt.prefer_finer, trim=opt.trim, smooth_only=opt.weighted_smooth_only, fill_holes=opt.fill_holes, scale=opt.scale)
+            full, info = combine(cu)
             edges = [-np.inf] + sorted(float(b) for b in opt.split_bounds) + [np.inf]
             n = len(edges) - 1
             for i in range(n):
@@ -407,21 +419,21 @@ def merge_sample(parts: list[Part], opt: MergeOptions = MergeOptions()) -> dict[
             if opt.keep_full:
                 out["full"] = (full, {**info, "cut": None})
         if mo:
-            out["Mo_WAXS"] = combine(mo, weights=opt.weights, overlap=opt.overlap, prefer_finer=opt.prefer_finer, trim=opt.trim, smooth_only=opt.weighted_smooth_only, fill_holes=opt.fill_holes, scale=opt.scale)
+            own_files()
         return _flag(out, opt)
     if opt.mode == "single":
         if cu:
-            out["SWAXS"] = combine(cu, weights=opt.weights, overlap=opt.overlap, prefer_finer=opt.prefer_finer, trim=opt.trim, smooth_only=opt.weighted_smooth_only, fill_holes=opt.fill_holes, scale=opt.scale)
+            out["SWAXS"] = combine(cu)
     else:
         if cu:
-            s = combine(cu, q_hi=opt.q_split, weights=opt.weights, overlap=opt.overlap, prefer_finer=opt.prefer_finer, trim=opt.trim, smooth_only=opt.weighted_smooth_only, fill_holes=opt.fill_holes, scale=opt.scale)
-            w = combine(cu, q_lo=opt.q_split, weights=opt.weights, overlap=opt.overlap, prefer_finer=opt.prefer_finer, trim=opt.trim, smooth_only=opt.weighted_smooth_only, fill_holes=opt.fill_holes, scale=opt.scale)
+            s = combine(cu, q_hi=opt.q_split)
+            w = combine(cu, q_lo=opt.q_split)
             if s[0].q.size:
                 out["SAXS"] = s
             if w[0].q.size:
                 out["WAXS"] = w
     if mo:
-        out["Mo_WAXS"] = combine(mo, weights=opt.weights, overlap=opt.overlap, prefer_finer=opt.prefer_finer, trim=opt.trim, smooth_only=opt.weighted_smooth_only, fill_holes=opt.fill_holes, scale=opt.scale)
+        own_files()
     return _flag(out, opt)
 
 
@@ -432,3 +444,6 @@ def _flag(out, opt):
         info["flags"] += [f"{k} scaled x {f:.3f} to match the finer configurations" for k, f in (info.get("scaled") or {}).items()
                           if abs(f - 1) > opt.overlap_limit]
     return out
+
+
+_combine = combine
