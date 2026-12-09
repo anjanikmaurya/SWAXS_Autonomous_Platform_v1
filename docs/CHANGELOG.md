@@ -7,6 +7,17 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint 700: choosing panorama tiles
+
+- Setup, step 7, **Tiles used**: a 3 x 3 map per configuration (SAXS Cu, WAXS Cu, Extreme WAXS Cu / Mo);
+  untick a tile to leave it out of every measurement of that configuration (`tiles_excluded`).
+- Inspect, **Tiles**: each tile's curve against the centre tile's at the q they share (median ratio),
+  a preview of the 1D curve without the unticked tiles (dashed, with any q range lost), and "leave them
+  out for this measurement" with a reason (`tile_exclusions`).
+- The centre tile (11) is never left out; the tile beside the direct beam stays under step 2. A change
+  reduces those measurements again on the next pass; headers list "Tiles left out: 10 (why)"; the
+  "n of 9 tiles" check counts left-out tiles as present. `src/reduction/saxspoint/tiles.py`.
+
 ### SAXSpoint 700: Extreme WAXS keeps only the brightest directions of each ring
 
 - At 59 mm the sample sits in the holder's countersunk hole; from 2θ ≈ 20-25° each ring loses 10-30 %

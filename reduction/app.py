@@ -1811,6 +1811,42 @@ def sp_inspect_beam():
         return _sp_err(e)
 
 
+@app.route("/api/saxspoint/inspect/tiles", methods=["POST"])
+def sp_inspect_tiles():
+    """Each tile of one measurement against the centre tile, and a preview without some tiles."""
+    try:
+        from src.reduction.saxspoint.pipeline import _jsonable          # noqa: PLC0415
+        from src.reduction.saxspoint.tiles import tile_check            # noqa: PLC0415
+        b = request.get_json(force=True) or {}
+        r = tile_check(load_settings(_sp_project()), b["sample"], int(b.get("idx", 1)), b["config"], b["source"],
+                       exclude=b.get("exclude") or [])
+        return jsonify({"ok": True, **_jsonable(r)})
+    except Exception as e:                                   # noqa: BLE001
+        return _sp_err(e)
+
+
+@app.route("/api/saxspoint/inspect/exclude", methods=["POST"])
+def sp_inspect_exclude():
+    """Leave tiles out of one measurement (saved in the settings; the next pass reduces it again).
+    Body {sample, idx, config, source, tiles: [...], reason}; an empty list removes the exception."""
+    try:
+        from src.reduction.saxspoint.tiles import CENTRE, measurement_key   # noqa: PLC0415
+        b = request.get_json(force=True) or {}
+        tiles = sorted({str(t) for t in (b.get("tiles") or []) if str(t) and str(t) != CENTRE})
+        s = load_settings(_sp_project())
+        ex = dict(s.tile_exclusions or {})
+        key = measurement_key(b["sample"], int(b.get("idx", 1)), b["config"], b["source"])
+        if tiles:
+            ex[key] = {"tiles": tiles, "reason": str(b.get("reason") or "")[:200]}
+        else:
+            ex.pop(key, None)
+        s.tile_exclusions = ex
+        save_settings(s)
+        return jsonify({"ok": True, "key": key, "tiles": tiles, "tile_exclusions": ex})
+    except Exception as e:                                   # noqa: BLE001
+        return _sp_err(e)
+
+
 @app.route("/api/saxspoint/inspect/file")
 def sp_inspect_file():
     """An image the pipeline wrote, inside the output folder only."""

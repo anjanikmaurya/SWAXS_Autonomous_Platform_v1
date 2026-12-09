@@ -158,6 +158,15 @@ const SP_IM = [['sp-im-det', 'detector', 'images_2d'], ['sp-im-q', 'qmap', 'imag
   ['sp-imf-png', 'png', 'images_2d_formats'], ['sp-imf-jpg', 'jpg', 'images_2d_formats'], ['sp-imf-tif', 'tif', 'images_2d_formats'],
   ['sp-imf-pdf', 'pdf', 'images_2d_formats'], ['sp-imf-svg', 'svg', 'images_2d_formats'],
   ['sp-imd-npz', 'npz', 'images_2d_data'], ['sp-imd-tif', 'tif', 'images_2d_data'], ['sp-imd-edf', 'edf', 'images_2d_data']];
+// step 7, Tiles used: a 3 x 3 map per configuration (top row 2x, centre 11)
+const SP_TCFG = [['SAXS_Cu', 'SAXS Cu'], ['WAXS_Cu', 'WAXS Cu'], ['ExtremeWAXS_Cu', 'Extreme WAXS Cu'], ['ExtremeWAXS_Mo', 'Extreme WAXS Mo']];
+function spTileRule(ex) {
+  const box = $sp('sp-tilerule'); if (!box) return;
+  box.innerHTML = SP_TCFG.map(([k, lab]) => '<div><div class="hint" style="margin-bottom:3px">' + lab + '</div><table class="sp-tbl" style="width:auto">' +
+    [2, 1, 0].map(r => '<tr>' + [0, 1, 2].map(c => { const t = '' + r + c, off = (ex[k] || []).indexOf(t) >= 0, ctr = t === '11';
+      return `<td style="padding:2px 6px;text-align:center"><label class="inline" style="gap:3px"><input type="checkbox" data-cfg="${k}" data-tile="${t}"${off ? '' : ' checked'}${ctr ? ' disabled' : ''}><span class="mono">${t}</span></label></td>`; }).join('') + '</tr>').join('') +
+    '</table></div>').join('');
+}
 function spGet(o, path) { return path.split('.').reduce((a, k) => (a == null ? a : a[k]), o); }
 function spPut(o, path, v) { const ks = path.split('.'); let a = o;
   ks.slice(0, -1).forEach((k, i) => { if (a[k] == null) a[k] = /^\d+$/.test(ks[i + 1]) ? [] : {}; a = a[k]; }); a[ks[ks.length - 1]] = v; }
@@ -190,6 +199,7 @@ function spFill(s) {
   const im = s.images_2d || [], imf = s.images_2d_formats || [], imd = s.images_2d_data || [];
   SP_IM.forEach(([id, k, key]) => { if ($sp(id)) $sp(id).checked = (({images_2d: im, images_2d_formats: imf, images_2d_data: imd})[key]).indexOf(k) >= 0; });
   if ($sp('sp-im-folder')) $sp('sp-im-folder').value = s.images_2d_folder || '';
+  spTileRule(s.tiles_excluded || {});
   $sp('m_src').value = s.masks.source === 'draw' ? 'draw' : (s.masks.source === 'file' ? 'file' : 'auto');
 
   $sp('n_msrc').value = Object.keys(s.composition_by_name || {}).length ? 'pat' : 'all';
@@ -232,6 +242,8 @@ function spCollect() {
   s.exports.parts = [['e_n1', 'file'], ['e_n2', 'frame'], ['e_n3', 'index'], ['e_n4', 'sample'], ['e_n5', 'sdd'], ['e_n6', 'temperature'], ['e_n7', 'xy']].filter(([id]) => $sp(id) && $sp(id).checked).map(([, k]) => k);
   ['images_2d', 'images_2d_formats', 'images_2d_data'].forEach(key => { s[key] = SP_IM.filter(([id, , k]) => k === key && $sp(id) && $sp(id).checked).map(([, v]) => v); });
   if ($sp('sp-im-folder')) s.images_2d_folder = $sp('sp-im-folder').value.trim() || 'SAXS/Reduction/2D';
+  s.tiles_excluded = {};
+  document.querySelectorAll('#sp-tilerule input[data-cfg]').forEach(e => { if (!e.checked) (s.tiles_excluded[e.dataset.cfg] = s.tiles_excluded[e.dataset.cfg] || []).push(e.dataset.tile); });
   if (!s.exports.parts.length) s.exports.parts = ['file'];
   SP.fitMode = $sp('g_src').value === 'fit';
 

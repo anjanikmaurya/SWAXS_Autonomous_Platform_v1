@@ -78,7 +78,7 @@ SWAXS_Autonomous_Platform_v1/
 │   │                           #   · saxspoint/ (SAXSpoint 700 .h5z: reader · naming · geometry
 │   │                           #     · correct · integrate · pixels · rebin · merge · panorama · calib_fit · export
 │   │                           #     · protocol · extras · pipeline · preview · settings · images · display
-│   │                           #     · inspect (the Inspect tab))
+│   │                           #     · inspect (the Inspect tab) · tiles (tiles left out))
 │   ├── utils/read_dat_metadata.py   # .dat parser (q, I, sigma + metadata footer)
 │   ├── background/core.py      # subtraction maths, truncate_rebin
 │   ├── quality/core.py         # grade_profile, score_metrics

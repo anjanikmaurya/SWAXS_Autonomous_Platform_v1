@@ -36,6 +36,24 @@
   the data go on. Reads the reduction's own files; nothing is written. Samples appear here after Run &amp; monitor.</span>
  </div>
  <div class="card" id="spi-card-sum"><div class="card-hd">What was used, per configuration</div><div id="spi-sum" style="overflow-x:auto"></div></div>
+ <div class="card" id="spi-card-tiles"><div class="card-hd">Tiles: each tile against the centre tile</div>
+  <div class="spi-bar">
+   <span class="hint">configuration</span><select id="spi-t-cfg" style="min-width:200px"></select>
+   <button class="btn btn-ghost btn-sm" type="button" onclick="spiTiles()">Check tiles</button>
+   <span id="spi-t-status" class="hint"></span>
+  </div>
+  <div id="spi-t-grid"></div>
+  <div class="spi-bar" style="margin-top:8px">
+   <button class="btn btn-ghost btn-sm" type="button" onclick="spiTiles(true)">Preview without the unticked tiles</button>
+   <span class="hint">reason</span><input type="text" id="spi-t-reason" style="width:260px" placeholder="e.g. something in the beam during this tile">
+   <button class="btn btn-ghost btn-sm" type="button" onclick="spiTileSave()">Leave them out for this measurement</button>
+   <button class="btn btn-ghost btn-sm" type="button" onclick="spiTileSave(true)">Use all tiles again</button>
+  </div>
+  <span class="fnote">Median ratio of each tile's curve to the centre tile's over the q they share (bins with at least 100 pixels in
+  both): 1 = they agree. Untick a tile, Preview (the 1D plot above gets the curve without it, dashed), then leave it out for this
+  measurement only; the next Run reduces it again. For every measurement of a configuration: Setup, step 7, Tiles used. The centre
+  tile (11) is always used.</span>
+ </div>
  <div class="card" id="spi-card-1d"><div class="card-hd">1D curves</div>
   <div class="spi-opts" style="margin-bottom:6px">
    <label class="inline" style="gap:6px"><input type="checkbox" id="spi-c-cfg" checked onchange="spiPlotNow()"><span>each configuration</span></label>
@@ -81,6 +99,9 @@ async function spiLoad() {
 }
 function spiRender() {
   const v = SPI.view; if (!v) return;
+  const tc = $sp('spi-t-cfg'), cur = tc.value;
+  tc.innerHTML = v.configs.map((c, k) => `<option value="${k}">${c.config} ${c.source}</option>`).join('');
+  if (cur && +cur < v.configs.length) tc.value = cur;
   $sp('spi-card-sum').style.display = $sp('spi-o-sum').checked ? '' : 'none';
   $sp('spi-card-1d').style.display = $sp('spi-o-1d').checked ? '' : 'none';
   $sp('spi-card-2d').style.display = $sp('spi-o-2d').checked ? '' : 'none';
@@ -120,6 +141,9 @@ function spiSeries() {
   if ($sp('spi-c-cfg').checked) v.configs.forEach((c, k) => c.curve && out.push({name: `${c.config} ${c.source}`, col: spiCol(`${c.config} ${c.source}`, k), d: c.curve}));
   if ($sp('spi-c-mer').checked) v.merged.forEach((m, k) => out.push({name: 'merged: ' + m.file.split('/').pop(), col: ['#111827', '#6b7280'][k % 2], d: m.curve, w: 1.8}));
   if ($sp('spi-c-sub').checked) v.subtracted.forEach((m, k) => out.push({name: 'after background: ' + m.file.split('/').pop(), col: ['#b91c1c', '#f97316'][k % 2], d: m.curve, w: 1.8}));
+  if (SPI.tiles && SPI.tiles.preview) { const t = SPI.tiles;
+    out.push({name: `${t.config} ${t.source}: now`, col: '#0f766e', d: t.curve_now, w: 1.6});
+    out.push({name: `${t.config} ${t.source}: without tile ${t.preview.without.join(', ')}`, col: '#be123c', d: t.preview.curve, w: 1.6, dash: true}); }
   if ($sp('spi-c-blk').checked) v.blank.forEach((b, k) => out.push({name: `Blank ${b.config} ${b.source} (${b.name})`, col: spiCol(`${b.config} ${b.source}`, k), d: b.curve, dash: true}));
   return out;
 }
@@ -201,6 +225,42 @@ async function spiBeam(v, c, k) {
      <tr><th>Beam centre used (row, col)</th><td>${d.beam_rc.map(x => x.toFixed(2)).join(', ')} <span class="hint">(${d.centre_from}; file ${d.file_beam_rc.map(x => x.toFixed(2)).join(', ')})</span></td></tr>
      <tr><th>Distance · masked in this tile</th><td>${spiF(d.distance_mm, 2)} mm · ${spiF(100 * d.masked_fraction, 1)} %</td></tr>
     </table></div>`;
+}
+async function spiTiles(preview) {
+  const v = SPI.view; if (!v) return; const c = v.configs[+$sp('spi-t-cfg').value]; if (!c) return;
+  const exclude = preview ? [...document.querySelectorAll('#spi-t-grid input[data-tile]')].filter(e => !e.checked && !e.disabled).map(e => e.dataset.tile) : [];
+  if (preview && !exclude.length) { $sp('spi-t-status').textContent = 'untick a tile first'; return; }
+  $sp('spi-t-status').textContent = preview ? 'reducing without tile ' + exclude.join(', ') + '…' : 'comparing tiles (a few s)…';
+  const d = await (await fetch('/api/saxspoint/inspect/tiles', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                   body: JSON.stringify({sample: v.sample, idx: v.idx, config: c.config, source: c.source, exclude})})).json();
+  if (!d.ok) { $sp('spi-t-status').innerHTML = '<span class="st-rev">' + d.error + '</span>'; return; }
+  SPI.tiles = d; spiTileGrid(d, exclude);
+  $sp('spi-t-status').innerHTML = d.preview ? `preview in the 1D plot (dashed)` + (d.preview.q_lost && d.preview.q_lost.length ?
+     ' · <span class="warn">⚠ q range lost: ' + d.preview.q_lost.join(', ') + '</span>' : ' · no q range lost') : '';
+  if (d.preview) { $sp('spi-o-1d').checked = true; spiRender(); }
+}
+function spiTileGrid(d, exclude) {
+  const by = {}; d.tiles.forEach(t => by[t.tile] = t);
+  const cell = t => { if (!t) return '<td></td>'; const r = t.ratio, bad = r != null && Math.abs(r - 1) > 0.05, used = t.status === 'used';
+    const off = !used || (exclude || []).indexOf(t.tile) >= 0;
+    return `<td style="padding:6px 10px;text-align:center;border:1px solid var(--border);${t.tile === '11' ? 'background:rgba(var(--sf),.05)' : ''}">
+      <label class="inline" style="gap:4px"><input type="checkbox" data-tile="${t.tile}"${off ? '' : ' checked'}${t.tile === '11' || t.status.startsWith('left out automatically') ? ' disabled' : ''}><b class="mono">${t.tile}</b></label><br>
+      <span class="${bad ? 'warn' : ''}">${t.tile === '11' ? 'reference' : (r == null ? '-' : r.toFixed(3))}</span>${r != null ? ` <span class="hint">(${t.bins} bins)</span>` : ''}<br>
+      <span class="hint">${t.status === 'used' ? (t.q_range ? 'q ' + t.q_range[0] + '-' + t.q_range[1] : 'no pixels') : t.status}</span></td>`; };
+  $sp('spi-t-grid').innerHTML = '<table class="spi" style="width:auto;border-collapse:collapse">' +
+    [2, 1, 0].map(r => '<tr>' + [0, 1, 2].map(c => cell(by['' + r + c])).join('') + '</tr>').join('') + '</table>' +
+    (Object.keys(d.left_out || {}).length ? '<span class="hint">left out now: ' + Object.entries(d.left_out).map(([t, w]) => t + ' (' + w + ')').join('; ') + '</span>' : '');
+}
+async function spiTileSave(clear) {
+  const v = SPI.view; if (!v) return; const c = v.configs[+$sp('spi-t-cfg').value]; if (!c) return;
+  const tiles = clear ? [] : [...document.querySelectorAll('#spi-t-grid input[data-tile]')].filter(e => !e.checked && !e.disabled).map(e => e.dataset.tile);
+  if (!clear && !tiles.length) { $sp('spi-t-status').textContent = 'untick a tile first'; return; }
+  const d = await (await fetch('/api/saxspoint/inspect/exclude', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                   body: JSON.stringify({sample: v.sample, idx: v.idx, config: c.config, source: c.source, tiles, reason: $sp('spi-t-reason').value})})).json();
+  if (!d.ok) { $sp('spi-t-status').innerHTML = '<span class="st-rev">' + d.error + '</span>'; return; }
+  if (typeof SP !== 'undefined' && SP.settings) SP.settings.tile_exclusions = d.tile_exclusions;   // keep Setup's copy in step
+  $sp('spi-t-status').innerHTML = '<span class="st-done">' + (tiles.length ? 'saved: tile ' + tiles.join(', ') + ' left out of ' + d.key : 'all tiles used again for ' + d.key) +
+    '</span> · the next Run (Run & monitor) reduces it again';
 }
 document.addEventListener('DOMContentLoaded', () => {});
 </script>

@@ -274,3 +274,30 @@ def test_inspect_tab_is_saxspoint_only_and_after_run_and_monitor(client):
     assert html.index('data-tab="run"') < html.index('data-tab="inspect"') and 'id="tab-sp-inspect"' in html
     js = (Path(__file__).resolve().parents[1] / "reduction" / "templates" / "_saxspoint_js.html").read_text()
     assert "Inspect is SAXSpoint only" in js
+
+
+def test_inspect_tiles_check_preview_and_exclude(client):
+    c, ra, tmp = client
+    d = tmp / "frames" / "S" / "S_000_SAXS_CuSource"
+    for t in ("11", "12"):
+        p = write_h5z(d / FN.replace("_frames", f"_Pano{t}_frames"), dist_m=0.10)
+        os.utime(p, (time.time() - 60, time.time() - 60))
+    s = c.get("/api/saxspoint/settings").get_json()["settings"]
+    s["data_directory"] = str(tmp / "frames"); s["masks"]["beamstop"] = False; s["masks"]["shadow"] = "off"
+    s["masks"]["direct_beam"] = "keep"; s["tiles_expected"] = 2
+    c.post("/api/saxspoint/settings", json=s)
+    c.post("/api/saxspoint/calibration", json={"sdd_mm": 100, "source": "Cu", "distance_m": 0.1})
+    c.post("/api/saxspoint/run", json={"wait": True})
+    r = c.post("/api/saxspoint/inspect/tiles", json={"sample": "S", "idx": 1, "config": "SAXS", "source": "Cu",
+                                                     "exclude": ["12"]}).get_json()
+    assert r["ok"], r
+    assert {t["tile"] for t in r["tiles"]} == {"11", "12"} and r["preview"]["without"] == ["12"]
+    assert len(r["curve_now"]["q"]) > 10 and len(r["preview"]["curve"]["q"]) > 10
+    e = c.post("/api/saxspoint/inspect/exclude", json={"sample": "S", "idx": 1, "config": "SAXS", "source": "Cu",
+                                                      "tiles": ["12", "11"], "reason": "x"}).get_json()
+    assert e["ok"] and e["tiles"] == ["12"]                                  # never the centre tile
+    assert c.get("/api/saxspoint/settings").get_json()["settings"]["tile_exclusions"]["S 0001 SAXS Cu"]["tiles"] == ["12"]
+    again = c.post("/api/saxspoint/run", json={"wait": True}).get_json()["summary"]
+    assert len(again["reduced"]) == 1                                          # reduced again without tile 12
+    assert c.post("/api/saxspoint/inspect/exclude", json={"sample": "S", "idx": 1, "config": "SAXS", "source": "Cu",
+                                                         "tiles": []}).get_json()["tile_exclusions"] == {}

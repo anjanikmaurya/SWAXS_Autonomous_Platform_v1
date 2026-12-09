@@ -231,6 +231,10 @@ def replace_demo(soup, mod) -> None:
 
 # Rows added later, after a given label (December 2026)
 ADDED_AFTER = [
+    ("c7", "Gapless pairs", ("Tiles used", '<div id="sp-tilerule" style="display:flex;flex-wrap:wrap;gap:18px"></div>',
+        "Untick a tile to leave it out of the 1D curve of that configuration in every measurement (the panorama as seen from "
+        "the sample: top row 20-22, centre 11). The centre tile is always used; the tile beside the direct beam is left out by "
+        "step 2. For one measurement only, use Inspect → Tiles. A change makes the next pass reduce those measurements again.")),
     ("c8", "Also export", ("2D images", '<div class="sp-chk">'
         '<label class="inline" style="gap:6px"><input type="checkbox" id="sp-im-det"><span>detector image (tiles stitched, mm)</span></label>'
         '<label class="inline" style="gap:6px"><input type="checkbox" id="sp-im-q"><span>q-map (q<sub>x</sub>, q<sub>y</sub>, transmission)</span></label></div>'

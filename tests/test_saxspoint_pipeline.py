@@ -372,3 +372,34 @@ def test_t_is_taken_relative_to_the_blank_where_the_blank_reads_off_one(tmp_path
     p2 = SaxspointPipeline(_settings(data, proj, t_blank="off", merge=MergeOptions(mode="separate")))
     assert p2._t_blank_for(type("M", (), {"config": "ExtremeWAXS", "source": "Cu"})(), p2._blank_transmissions(p2.measurements()[0])) is None
     assert T
+
+
+def test_tiles_left_out_by_rule_or_for_one_measurement(tmp_path, monkeypatch):
+    from src.reduction.saxspoint.tiles import tiles_out                    # noqa: PLC0415
+    monkeypatch.setenv("SWAXS_SLACK_WEBHOOK_URL", "")
+    data = tmp_path / "frames"
+    d = data / "S" / "S_000_SAXS_CuSource"
+    for t in ("11", "12", "10"):
+        _old(write_h5z(d / _fn(100, t), dist_m=0.10), age=100)
+    proj = _project(tmp_path)
+    kw = dict(tiles_expected=3)
+
+    def _settings(data, proj, **k):                                         # direct beam kept: the fixture tiles are tiny
+        return PipelineSettings(data_directory=str(data), project_root=str(proj),
+                                masks=MaskOptions(beamstop=False, shadow="off", direct_beam="keep"), **k)
+    p = SaxspointPipeline(_settings(data, proj, **kw))
+    assert len(p.run_once()["reduced"]) == 1
+    hdr = proj / "1D" / "SAXS" / "Reduction" / "extra" / "S_SAXS_Cu_0001_SAXS.dat"
+    assert "Tiles: 3" in hdr.read_text() and "Tiles left out" not in hdr.read_text()
+    # one measurement: tile 12 out -> reduced again on the next pass, header says so, no "2 of 3 tiles" flag
+    s = _settings(data, proj, tile_exclusions={"S 0001 SAXS Cu": {"tiles": ["12"], "reason": "test"}}, **kw)
+    r = SaxspointPipeline(s).run_once()
+    assert len(r["reduced"]) == 1
+    h = hdr.read_text()
+    assert "Tiles: 2" in h and "Tiles left out: 12 (this measurement: test)" in h and "of 3 tiles" not in h
+    assert SaxspointPipeline(s).run_once()["reduced"] == []                  # unchanged: not redone
+    # a rule for the configuration, and the centre tile can never be left out
+    s2 = _settings(data, proj, tiles_excluded={"SAXS_Cu": ["10", "11"]}, **kw)
+    assert tiles_out(s2, "S", 1, "SAXS", "Cu") == {"10": "rule for SAXS Cu"}
+    assert len(SaxspointPipeline(s2).run_once()["reduced"]) == 1
+    assert "Tiles left out: 10 (rule for SAXS Cu)" in hdr.read_text()

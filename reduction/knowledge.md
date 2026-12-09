@@ -275,6 +275,9 @@ curve with the stored and the calibrated distance), and eight step cards, each w
 Settings are saved as soon as they change. Four options are still marked "not built yet" and cannot be
 used: the SAXS + WAXS module, Born Again export, and the line-focus profiles in PDH / ATSAS exports
 (no data or format to check them on); merging after background belongs to the Background app.
+**Tiles**: Setup step 7 "Tiles used" leaves a tile out of every measurement of one configuration; Inspect →
+Tiles compares each tile with the centre tile, previews the curve without some tiles and leaves them out
+of one measurement (with a reason). The centre tile is always used; the tile beside the beam is step 2's.
 **Inspect** (third tab, SAXSpoint only) shows one reduced sample, every distance and source: what was used
 per configuration (distance and calibration, beam centre, I₀ × absorber, T as in the file, the Blank's T and T
 used, masks and holder-shadow cut, frames, corrections, flags, seam and SAXSanalysis comparison), the 1D

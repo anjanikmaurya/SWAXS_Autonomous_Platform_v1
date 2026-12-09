@@ -136,6 +136,8 @@ class PipelineSettings:
     # and windows sit next to the detector and add counts round the beam in the transmitted-beam image:
     # the Blank reads T = 1.026 (Cu) / 1.019 (Mo), while at 478 and 1598 mm it reads 1.000. auto: only
     # where the Blank's T differs from 1 by more than t_blank_limit; always; off.
+    tiles_excluded: dict = field(default_factory=dict)   # {"ExtremeWAXS_Cu": ["10"]}: per configuration (tiles.py)
+    tile_exclusions: dict = field(default_factory=dict)  # {"FAU_C1 0001 ExtremeWAXS Cu": {"tiles": [...], "reason": ""}}
     t_blank: str = "auto"
     t_blank_limit: float = 0.005
     t_spread_tol: float = 0.0                    # T over the beam core (10-90 %): 0 = off (scattering samples spread it)
@@ -394,9 +396,15 @@ class SaxspointPipeline:
             sig = self.file_signature(m)
             done = self.state["done"].get(k, {})
             tb = self._t_blank_for(m, blank_T)
+            from .tiles import tiles_out                                 # noqa: PLC0415
+            tx = tiles_out(self.s, m.sample, self._index(m), m.config, m.source)
             if not reprocess and done.get("signature") == sig and done.get("t_blank") != (tb[0] if tb else None) \
                     and "refused" not in done:
                 self.log(f"↻ {m.sample} {m.config} {m.source}: the Blank's T changed, reduced again", "info")
+            elif not reprocess and done.get("signature") == sig and sorted(done.get("tiles_out") or []) != sorted(tx) \
+                    and "refused" not in done:
+                self.log(f"↻ {m.sample} {m.config} {m.source}: tiles left out changed ({', '.join(tx) or 'none'}), "
+                         "reduced again", "info")
             elif not reprocess and done.get("signature") == sig:
                 summary["unchanged"] += 1
                 if done.get("settings") != fp:
@@ -415,6 +423,9 @@ class SaxspointPipeline:
             if not self.s.gapless:
                 m = Measurement_(m.key, [f for f in m.files if "gapless" not in f.path.name.lower()]) \
                     if any("gapless" not in f.path.name.lower() for f in m.files) else m
+            self._n_left_out = sum(1 for f in m.files if (f.tile or "") in tx)
+            if tx and any((f.tile or "") not in tx for f in m.files):         # tiles left out (rule / this measurement)
+                m = Measurement_(m.key, [f for f in m.files if (f.tile or "") not in tx])
             try:
                 tiles = [read_measurement(f.path) for f in m.files]
             except ReadError as e:
@@ -452,6 +463,8 @@ class SaxspointPipeline:
             curve = reduce_measurement(tiles, c, frames=self.s.frames, masks=masks, opts=iopts)
             if tb:
                 curve.meta["t_blank"] = {"T_blank": tb[0], "blank": tb[1], "T_file": tiles[0].t_file}
+            if tx:
+                curve.meta["tiles_out"] = tx
             if curve.q.size < 10:
                 summary["refused"].append(f"{m.sample} {m.config}: no valid points after masking")
                 self.log(f"⛔ {m.sample} {m.config} {m.source}: no valid points after masking", "error")
@@ -499,7 +512,8 @@ class SaxspointPipeline:
             sk = json.dumps([m.sample, idx])
             self.state["parts"].setdefault(sk, {})[f"{m.config}_{m.source}"] = {
                 "path": self._out_rel(part_path), "config": m.config, "source": m.source, "meta": _jsonable(curve.meta)}
-            self.state["done"][k] = {"signature": sig, "at": self.now(), "settings": fp, "t_blank": tb[0] if tb else None}
+            self.state["done"][k] = {"signature": sig, "at": self.now(), "settings": fp, "t_blank": tb[0] if tb else None,
+                                     "tiles_out": sorted(tx)}
             touched.add((m.sample, idx))
             self.state["to_merge"] = sorted([list(t) for t in touched])
             self._save_state()                                           # progress survives a stop or a crash
@@ -692,7 +706,7 @@ class SaxspointPipeline:
         if not (0 < T <= 1.0 + tol):
             f.append(f"T = {T:.4f} above 1 (beyond its uncertainty)" if T > 1 else f"T = {T:.4f}")
         if not self.s.t_check:
-            return f + ([f"{len(tiles)} of {self.s.tiles_expected} tiles"] if len(tiles) < self.s.tiles_expected
+            return f + ([f"{len(tiles) + getattr(self, '_n_left_out', 0)} of {self.s.tiles_expected} tiles"] if len(tiles) + getattr(self, '_n_left_out', 0) < self.s.tiles_expected
                         and m.is_panorama else [])
         if t0.direct_beam is not None and t0.transmitted_beam is not None:
             a = np.nansum(t0.direct_beam); b = np.nansum(t0.transmitted_beam)
@@ -709,8 +723,8 @@ class SaxspointPipeline:
         if last and abs(t0.i0 / last - 1) > self.s.i0_drift_tol:
             f.append(f"I0 changed {100 * (t0.i0 / last - 1):+.1f} % from the last {m.source} file")
         self.state["last_i0"][m.source] = float(t0.i0)
-        if len(tiles) < self.s.tiles_expected and m.is_panorama:
-            f.append(f"{len(tiles)} of {self.s.tiles_expected} tiles")
+        if len(tiles) + getattr(self, '_n_left_out', 0) < self.s.tiles_expected and m.is_panorama:
+            f.append(f"{len(tiles) + getattr(self, '_n_left_out', 0)} of {self.s.tiles_expected} tiles")
         return f
 
     def _write_extra(self, part_path: Path, curve: Curve) -> None:
@@ -746,6 +760,8 @@ class SaxspointPipeline:
                 f"Normalisation: {curve.meta.get('mode')}; corrections: {', '.join(curve.meta.get('corrections', []))}",
                 (f"T relative to the Blank: {curve.meta['t_blank']['T_file']:.4f} / {curve.meta['t_blank']['T_blank']:.4f} "
                  f"({curve.meta['t_blank']['blank']})" if curve.meta.get("t_blank") else ""),
+                ("Tiles left out: " + "; ".join(f"{t} ({why})" for t, why in curve.meta["tiles_out"].items())
+                 if curve.meta.get("tiles_out") else ""),
                 f"Mask: {json.dumps({k: v for k, v in curve.meta.get('mask', {}).items() if k != 'masked_fraction'})}",
                 f"Tiles: {curve.meta.get('tiles')}; points: {len(curve.q)}"]
 
