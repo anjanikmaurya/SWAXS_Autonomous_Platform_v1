@@ -322,7 +322,7 @@ a pass every N seconds).
   `<sample>_Mo_0001_WAXS.dat`; each configuration in `Reduction/extra/`; reports in `1D/reports/`.
 - **Background and absolute scale** (step 8, December 2026; merge and output became step 9): per
   configuration and source the Blank's same configuration is subtracted (When to merge = After background),
-  then, optional and per sample, **Units**: *relative* (default), *per mass* I/m in cm²/g with the areal mass
+  then, optional and per sample, **Absolute scale** (on top of step 5's relative normalisation): *off* (default), *per mass* I/m in cm²/g with the areal mass
   m = −ln(T/T_Blank)/(µ/ρ) from each configuration's own T (µ/ρ from the composition, a chemical formula, via
   xraydb at the file's energy; no thickness or density needed: powders, pellets), or *per volume* I/t in cm⁻¹
   (t given, e.g. a capillary, or t = m/ρ with a density). × K from the absolute-scale check (water or glassy

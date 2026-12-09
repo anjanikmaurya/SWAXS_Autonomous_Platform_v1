@@ -470,7 +470,7 @@ GUIDE_BACKGROUND = (
     '<div class="gsec"><h4>What it does</h4><p>Per configuration and source: subtracts the Blank measured in that '
     'configuration, then, if asked, divides by the sample\'s areal mass (or thickness) from Beer-Lambert and multiplies '
     'by K from the absolute-scale check. The merge (step 9) then works on these curves.</p></div>'
-    '<div class="gsec"><h4>Do</h4><ul><li>Keep <b>Units: relative</b> unless the sample\'s composition is known. '
+    '<div class="gsec"><h4>Do</h4><ul><li>Keep <b>Absolute scale: off</b> unless the sample\'s composition is known. '
     'It is optional per sample: samples without a composition (or a thickness) stay relative, and so do the Blank and the standards.</li>'
     '<li><b>Mass (cm²/g)</b> for powders and pellets: needs only the composition. The areal mass m = −ln(T/T<sub>Blank</sub>) / (µ/ρ) '
     'comes from each configuration\'s own T, so each spot gets its own m.</li>'
@@ -524,8 +524,8 @@ def background_step(soup) -> None:
     mass = norm_cell.find("div", attrs={"data-show": "pill:spnorm:mass"}).extract()
     norm_cell.find("div", attrs={"data-show": "pill:spnorm:vol|mass"}).decompose()
     norm_cell.find("div", attrs={"data-show": "pill:spnorm:rel|vol|mass"})["data-show"] = "pill:spnorm:rel"
-    norm_cell.append(BeautifulSoup('<span class="hint" style="display:block;margin-top:4px">Units per mass or per volume '
-                                   '(Beer-Lambert, absolute scale): step 8, after the Blank is subtracted.</span>', "html.parser"))
+    norm_cell.append(BeautifulSoup('<span class="hint" style="display:block;margin-top:4px">Absolute scale (per mass or '
+                                   'per volume, Beer-Lambert, × K): step 8, after the Blank is subtracted.</span>', "html.parser"))
     vol["data-show"], mass["data-show"] = "sp-units:volume", "sp-units:mass|volume"
     code = vol.find("code")
     if code is not None:
@@ -544,11 +544,11 @@ def background_step(soup) -> None:
             h.string = ("µ/ρ from xraydb at the energy of each file; m from each configuration's own T (its own spot), "
                         "error from the T error. Refused (relative) when T / T_Blank ≥ 0.99. Samples without a composition stay relative.")
     units = BeautifulSoup(
-        '<label>Units <span class="new-tag">added December 2026</span></label><div class="cell"><div class="ir">'
-        '<select id="sp-units" style="width:280px"><option value="relative" selected>relative (I₀ · T · t · ΔΩ, default)</option>'
+        '<label>Absolute scale <span class="new-tag">added December 2026</span></label><div class="cell"><div class="ir">'
+        '<select id="sp-units" style="width:280px"><option value="relative" selected>off (keep step 5\'s units, default)</option>'
         '<option value="mass">per mass (cm²/g): powders, pellets</option><option value="volume">per volume (cm⁻¹): liquids, films</option></select></div>'
-        '<span class="fnote">Optional, per sample: only samples with a composition (or a thickness) are scaled; the Blank and the '
-        'standards never are. Only with Background = After background.</span></div>', "html.parser")
+        '<span class="fnote">On top of step 5\'s normalisation (t, I₀, T, ΔΩ). Optional, per sample: only samples with a composition '
+        '(or a thickness) are scaled; the Blank and the standards never are. Only with Background = After background.</span></div>', "html.parser")
     ucell = units.select_one(".cell")
     ucell.insert(1, vol); ucell.insert(2, mass)
     fg.append(units)

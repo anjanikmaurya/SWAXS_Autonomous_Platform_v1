@@ -61,7 +61,7 @@ const SUMS = {
   c5: () => { const a = document.querySelector('.sp-pills[data-name="spnorm"] .active'); return (a ? a.textContent : '') + ' · T check ' + (spVal('n_tc') ? 'on' : 'off') + ' · self-absorption ' + (spVal('n_sa2') ? 'on' : 'off'); },
   c6: () => ['i_rad', 'i_sec', 'i_az', 'i_cake'].filter(i => spVal(i)).map(i => $sp(i).parentNode.querySelector('b').textContent).join(', ') + ' · ' + spVal('i_auto').split(':')[0].toLowerCase(),
   c7: () => 'panorama combined · wait ' + $sp('c7-panorama-0').value + ' min after the last tile',
-  c8a: () => 'Blank: ' + ($sp('o_when').value === 'after' ? 'subtracted here (' + $sp('sp-blank').value + ')' : 'in the Background app') + ' · units: ' + $sp('sp-units').value + ($sp('n_std').value !== 'none' ? ' · K from ' + spVal('n_std').toLowerCase() : ''),
+  c8a: () => 'Blank: ' + ($sp('o_when').value === 'after' ? 'subtracted here (' + $sp('sp-blank').value + ')' : 'in the Background app') + ' · absolute scale: ' + ($sp('sp-units').value === 'relative' ? 'off' : $sp('sp-units').value) + ($sp('n_std').value !== 'none' ? ' · K from ' + spVal('n_std').toLowerCase() : ''),
   c8: () => spVal('o_mode') + ' · Mo: ' + spVal('o_mo').split(' (')[0].toLowerCase() + ' · overlaps: ' + spVal('sp-ov').split(' (')[0],
 };
 function spSum() { Object.keys(SUMS).forEach(id => { const c = $sp(id); if (!c) return; let s = c.querySelector('.csum');
