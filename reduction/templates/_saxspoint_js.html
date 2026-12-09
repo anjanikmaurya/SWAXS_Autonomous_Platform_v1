@@ -9,7 +9,9 @@ function $sp(id) { return document.getElementById(id); }
 
 // ── instrument and tabs ──────────────────────────────────────────────────────
 function spShow() {
-  const id = (SP.inst === 'bl15' || SP.tab === 'run') ? ('tab-' + SP.tab) : 'tab-sp-setup';
+  if (SP.tab === 'inspect' && SP.inst !== 'saxspoint') SP.tab = 'setup';           // Inspect is SAXSpoint only
+  const id = SP.tab === 'inspect' ? 'tab-sp-inspect' : ((SP.inst === 'bl15' || SP.tab === 'run') ? ('tab-' + SP.tab) : 'tab-sp-setup');
+  const it = $sp('sp-inspect-tab'); if (it) it.style.display = SP.inst === 'saxspoint' ? '' : 'none';
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === id));
   document.querySelectorAll('.toptab').forEach(b => b.classList.toggle('active', b.dataset.tab === SP.tab));
   document.querySelectorAll('.inst-btn').forEach(b => b.classList.toggle('active', b.dataset.inst === SP.inst));
@@ -24,7 +26,8 @@ async function spSetInstrument(inst, save) {
 }
 (function () {   // the page's own switchTab (used by its buttons and code) follows the top tabs
   const orig = window.switchTab;
-  window.switchTab = function (name) { SP.tab = name; try { orig(name); } catch (e) {} spShow(); if (name === 'run' && !S.sse) connectSSE(); };
+  window.switchTab = function (name) { SP.tab = name; try { orig(name); } catch (e) {} spShow(); if (name === 'run' && !S.sse) connectSSE();
+    if (name === 'inspect' && typeof spiIndex === 'function') spiIndex(); };
 })();
 
 // ── the mockup's behaviour: order strip, pills, show/hide, summaries, Guide tabs ─

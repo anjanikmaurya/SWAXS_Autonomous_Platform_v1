@@ -245,3 +245,32 @@ def test_run_now_runs_in_the_background_and_stops_cleanly(client):
     assert done < 5 or not st["summary"]["stopped"]
     rest = c.post("/api/saxspoint/run", json={"wait": True}).get_json()["summary"]
     assert len(rest["reduced"]) + done == 5                          # nothing done twice, nothing lost
+
+
+def test_inspect_tab_shows_a_reduced_sample(client):
+    c, ra, tmp = client
+    s = c.get("/api/saxspoint/settings").get_json()["settings"]
+    s["data_directory"] = str(_data(tmp)); s["masks"]["beamstop"] = False; s["masks"]["shadow"] = "off"
+    c.post("/api/saxspoint/settings", json=s)
+    c.post("/api/saxspoint/calibration", json={"sdd_mm": 100, "source": "Cu", "distance_m": 0.1})
+    assert c.get("/api/saxspoint/inspect").get_json()["samples"] == []          # nothing reduced yet
+    c.post("/api/saxspoint/run", json={"wait": True})
+    idx = c.get("/api/saxspoint/inspect").get_json()["samples"]
+    assert idx == [{"sample": "S", "idx": 1, "configs": ["SAXS Cu"], "blank": False}]
+    v = c.post("/api/saxspoint/inspect/sample", json={"sample": "S", "idx": 1}).get_json()
+    assert v["ok"] and v["configs"][0]["summary"]["tiles"] == 1 and len(v["configs"][0]["curve"]["q"]) > 10
+    assert v["merged"] and v["configs"][0]["images"].get("detector")                # the pipeline's 2D images
+    r = c.get("/api/saxspoint/inspect/file?rel=" + v["configs"][0]["images"]["detector"])
+    assert r.status_code == 200 and r.mimetype == "image/png"
+    assert c.get("/api/saxspoint/inspect/file?rel=../SAXSpoint700_config.yml").status_code == 404   # output folder only
+    b = c.post("/api/saxspoint/inspect/beam", json={"sample": "S", "idx": 1, "config": "SAXS", "source": "Cu"}).get_json()
+    assert b["ok"] and b["T_file"] == pytest.approx(0.4) and set(b["images"]) >= {"beam_direct", "beam_trans"}
+    assert not c.post("/api/saxspoint/inspect/sample", json={"sample": "nope", "idx": 1}).get_json()["ok"]
+
+
+def test_inspect_tab_is_saxspoint_only_and_after_run_and_monitor(client):
+    c, _, _ = client
+    html = c.get("/").get_data(as_text=True)
+    assert html.index('data-tab="run"') < html.index('data-tab="inspect"') and 'id="tab-sp-inspect"' in html
+    js = (Path(__file__).resolve().parents[1] / "reduction" / "templates" / "_saxspoint_js.html").read_text()
+    assert "Inspect is SAXSpoint only" in js

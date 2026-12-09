@@ -1,0 +1,206 @@
+{# SAXSpoint 700 Inspect tab (hand-written; data from /api/saxspoint/inspect*, src/reduction/saxspoint/inspect.py) #}
+<style>
+#tab-sp-inspect .spi-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px}
+#tab-sp-inspect .spi-bar select{min-width:260px}
+#tab-sp-inspect .spi-opts{display:flex;flex-wrap:wrap;gap:14px;font-size:13px}
+#tab-sp-inspect table.spi{border-collapse:collapse;width:100%;font-size:12.5px}
+#tab-sp-inspect table.spi th,#tab-sp-inspect table.spi td{border-bottom:1px solid var(--border);padding:4px 8px;text-align:left;vertical-align:top}
+#tab-sp-inspect table.spi th{color:var(--muted);font-weight:600;white-space:nowrap}
+#tab-sp-inspect .spi-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px}
+#tab-sp-inspect .spi-grid figure{margin:0}
+#tab-sp-inspect .spi-grid img{width:100%;border:1px solid var(--border);border-radius:6px;background:#fff}
+#tab-sp-inspect figcaption{font-size:12px;color:var(--muted);margin-top:3px}
+#tab-sp-inspect .spi-legend{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;margin-top:6px}
+#tab-sp-inspect .spi-legend span{display:inline-flex;align-items:center;gap:5px;cursor:pointer;user-select:none}
+#tab-sp-inspect .spi-legend i{display:inline-block;width:18px;height:3px;border-radius:2px}
+#tab-sp-inspect .spi-legend .off{opacity:.35}
+#tab-sp-inspect .warn{color:var(--warn,#d97706)}
+#tab-sp-inspect .beam img{width:120px;height:120px;image-rendering:pixelated;border:1px solid var(--border);border-radius:4px}
+#tab-sp-inspect canvas{width:100%;height:420px;border:1px solid var(--border);border-radius:8px}
+</style>
+<div class="tab-panel" id="tab-sp-inspect">
+ <div class="card">
+  <div class="card-hd">Inspect a reduced sample</div>
+  <div class="spi-bar">
+   <span class="hint">sample</span><select id="spi-sample" onchange="spiLoad()"></select>
+   <button class="btn btn-ghost btn-sm" type="button" onclick="spiIndex()">Reload list</button>
+   <span id="spi-status" class="hint"></span>
+  </div>
+  <div class="spi-opts">
+   <label class="inline" style="gap:6px"><input type="checkbox" id="spi-o-sum" checked onchange="spiRender()"><span>what was used</span></label>
+   <label class="inline" style="gap:6px"><input type="checkbox" id="spi-o-1d" checked onchange="spiRender()"><span>1D curves</span></label>
+   <label class="inline" style="gap:6px"><input type="checkbox" id="spi-o-2d" checked onchange="spiRender()"><span>2D images (detector, q-map)</span></label>
+   <label class="inline" style="gap:6px"><input type="checkbox" id="spi-o-beam" onchange="spiRender()"><span>beam images and T (read from the raw files, a few s each)</span></label>
+  </div>
+  <span class="fnote">Everything the pipeline used and wrote for one sample, per distance and source: to check the reduction before
+  the data go on. Reads the reduction's own files; nothing is written. Samples appear here after Run &amp; monitor.</span>
+ </div>
+ <div class="card" id="spi-card-sum"><div class="card-hd">What was used, per configuration</div><div id="spi-sum" style="overflow-x:auto"></div></div>
+ <div class="card" id="spi-card-1d"><div class="card-hd">1D curves</div>
+  <div class="spi-opts" style="margin-bottom:6px">
+   <label class="inline" style="gap:6px"><input type="checkbox" id="spi-c-cfg" checked onchange="spiPlotNow()"><span>each configuration</span></label>
+   <label class="inline" style="gap:6px"><input type="checkbox" id="spi-c-mer" checked onchange="spiPlotNow()"><span>merged</span></label>
+   <label class="inline" style="gap:6px"><input type="checkbox" id="spi-c-sub" onchange="spiPlotNow()"><span>after background</span></label>
+   <label class="inline" style="gap:6px"><input type="checkbox" id="spi-c-blk" onchange="spiPlotNow()"><span>Blank (dashed)</span></label>
+   <label class="inline" style="gap:6px"><input type="checkbox" id="spi-c-err" onchange="spiPlotNow()"><span>error bars</span></label>
+   <span class="hint">q axis</span><select id="spi-c-x" onchange="spiPlotNow()" style="width:90px"><option value="log">log</option><option value="lin">linear</option></select>
+   <span class="hint">q from</span><input type="number" id="spi-c-q0" step="0.1" style="width:70px" onchange="spiPlotNow()" placeholder="min">
+   <span class="hint">to</span><input type="number" id="spi-c-q1" step="0.1" style="width:70px" onchange="spiPlotNow()" placeholder="max">
+  </div>
+  <canvas id="spi-plot" width="1200" height="520"></canvas>
+  <div class="spi-legend" id="spi-legend"></div>
+  <div id="spi-merge" style="margin-top:8px"></div>
+ </div>
+ <div class="card" id="spi-card-2d"><div class="card-hd">2D images the pipeline wrote</div><div id="spi-2d" class="spi-grid"></div></div>
+ <div class="card" id="spi-card-beam"><div class="card-hd">Beam images and transmission (centre tile)</div><div id="spi-beam"></div></div>
+</div>
+<script>
+const SPI = { list: [], view: null, hidden: {}, beam: {} };
+const SPI_COL = { 'SAXS Cu': '#2563eb', 'WAXS Cu': '#16a34a', 'ExtremeWAXS Cu': '#ea580c', 'ExtremeWAXS Mo': '#9333ea' };
+function spiCol(name, k) { return SPI_COL[name] || ['#0891b2', '#db2777', '#65a30d', '#7c3aed'][k % 4]; }
+const spiF = (v, d = 4) => v == null || (typeof v === 'number' && !isFinite(v)) ? '-' : (typeof v === 'number' ? (Math.abs(v) >= 1e5 ? v.toExponential(3) : v.toFixed(d)) : v);
+
+async function spiIndex() {
+  const sel = $sp('spi-sample'); $sp('spi-status').textContent = 'loading…';
+  const d = await (await fetch('/api/saxspoint/inspect')).json();
+  if (!d.ok) { $sp('spi-status').textContent = d.error; return; }
+  SPI.list = d.samples; const cur = sel.value; sel.innerHTML = '';
+  d.samples.forEach((r, i) => { const o = document.createElement('option'); o.value = i;
+    o.textContent = `${r.sample} · ${String(r.idx).padStart(4, '0')} · ${r.configs.join(', ')}${r.blank ? '  (Blank)' : ''}`; sel.appendChild(o); });
+  $sp('spi-status').textContent = d.samples.length ? '' : 'nothing reduced yet: Run & monitor first';
+  if (cur && +cur < d.samples.length) sel.value = cur;
+  if (d.samples.length) spiLoad();
+}
+async function spiLoad() {
+  const r = SPI.list[+$sp('spi-sample').value]; if (!r) return;
+  $sp('spi-status').textContent = 'loading…'; SPI.beam = {};
+  const d = await (await fetch('/api/saxspoint/inspect/sample', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                   body: JSON.stringify({sample: r.sample, idx: r.idx})})).json();
+  if (!d.ok) { $sp('spi-status').textContent = d.error; return; }
+  SPI.view = d; $sp('spi-status').textContent = ''; spiRender();
+}
+function spiRender() {
+  const v = SPI.view; if (!v) return;
+  $sp('spi-card-sum').style.display = $sp('spi-o-sum').checked ? '' : 'none';
+  $sp('spi-card-1d').style.display = $sp('spi-o-1d').checked ? '' : 'none';
+  $sp('spi-card-2d').style.display = $sp('spi-o-2d').checked ? '' : 'none';
+  $sp('spi-card-beam').style.display = $sp('spi-o-beam').checked ? '' : 'none';
+  if ($sp('spi-o-sum').checked) spiSummary(v);
+  if ($sp('spi-o-1d').checked) { spiPlotNow(); spiMerge(v); }
+  if ($sp('spi-o-2d').checked) spi2D(v);
+  if ($sp('spi-o-beam').checked) spiBeams(v);
+}
+function spiSummary(v) {
+  const cs = v.configs, S = c => c.summary;
+  const rows = [
+    ['Distance used', c => spiF(S(c).distance_mm, 2) + ' mm', c => S(c).calibration],
+    ['Stored distance', c => spiF(S(c).sdd_stored_mm, 2) + ' mm'],
+    ['Beam centre', c => S(c).centre_from, c => 'shift ' + (S(c).centre_shift_px || []).join(', ') + ' px'],
+    ['Wavelength', c => spiF(S(c).wavelength_nm, 5) + ' nm'],
+    ['Tiles · frames used · s per frame', c => `${S(c).tiles} · ${S(c).frames_used}${S(c).frames_rejected ? ' (' + S(c).frames_rejected + ' rejected)' : ''} · ${S(c).count_time_s}`],
+    ['I₀ (beam image counts)', c => spiF(S(c).i0)],
+    ['T in the file', c => spiF(S(c).transmittance_file)],
+    ['T of the Blank (same configuration)', c => S(c).t_blank == null ? 'not used' : spiF(S(c).t_blank), c => S(c).t_blank_from],
+    ['T used', c => spiF(S(c).transmittance_used)],
+    ['Beamstop radius · arm', c => `${spiF(S(c).beamstop_radius_mm, 2)} mm · ${S(c).arm || '-'}`],
+    ['Direct beam masked in tile', c => (S(c).direct_beam_tiles || []).join(', ') || 'none'],
+    ['Holder shadow', c => S(c).shadow === 'auto' ? `found: ${spiF(100 * (S(c).shadow_fraction || 0), 1)} % of pixels` : 'off', c => S(c).two_theta_max_deg ? `cut at 2θ = ${S(c).two_theta_max_deg}°` : ''],
+    ['Masked per tile', c => (S(c).masked_fraction || []).map(x => Math.round(100 * x) + ' %').join(' ')],
+    ['Corrections', c => (S(c).corrections || []).join(', ')],
+    ['Error bars · points', c => `${S(c).error_model} · ${S(c).npt}`],
+    ['vs SAXSanalysis', c => S(c).compare ? `shape ${spiF(100 * (S(c).compare.shape_deviation_median || 0), 1)} %, ratio ${spiF(S(c).compare.ratio_median, 3)}${S(c).compare.pass ? '' : ' <span class="warn">⚠</span>'}` : '-'],
+    ['Flags', c => (S(c).flags || []).length ? '<span class="warn">' + S(c).flags.join('<br>') + '</span>' : '<span class="st-done">none</span>'],
+  ];
+  $sp('spi-sum').innerHTML = '<table class="spi"><tr><th></th>' + cs.map((c, k) => `<th style="color:${spiCol(c.config + ' ' + c.source, k)}">${c.config} ${c.source}</th>`).join('') + '</tr>' +
+    rows.map(([lab, f, sub]) => '<tr><th>' + lab + '</th>' + cs.map(c => `<td>${f(c)}${sub && sub(c) ? '<br><span class="hint">' + sub(c) + '</span>' : ''}</td>`).join('') + '</tr>').join('') + '</table>' +
+    `<span class="fnote">Files: ${cs.map(c => c.file).join(' · ')}</span>`;
+}
+function spiSeries() {
+  const v = SPI.view, out = [];
+  if ($sp('spi-c-cfg').checked) v.configs.forEach((c, k) => c.curve && out.push({name: `${c.config} ${c.source}`, col: spiCol(`${c.config} ${c.source}`, k), d: c.curve}));
+  if ($sp('spi-c-mer').checked) v.merged.forEach((m, k) => out.push({name: 'merged: ' + m.file.split('/').pop(), col: ['#111827', '#6b7280'][k % 2], d: m.curve, w: 1.8}));
+  if ($sp('spi-c-sub').checked) v.subtracted.forEach((m, k) => out.push({name: 'after background: ' + m.file.split('/').pop(), col: ['#b91c1c', '#f97316'][k % 2], d: m.curve, w: 1.8}));
+  if ($sp('spi-c-blk').checked) v.blank.forEach((b, k) => out.push({name: `Blank ${b.config} ${b.source} (${b.name})`, col: spiCol(`${b.config} ${b.source}`, k), d: b.curve, dash: true}));
+  return out;
+}
+function spiPlotNow() {
+  const cv = $sp('spi-plot'); if (!cv || !SPI.view) return;
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height, m = {l: 70, r: 14, t: 12, b: 40};
+  g.clearRect(0, 0, W, H);
+  const logx = $sp('spi-c-x').value === 'log', q0 = parseFloat($sp('spi-c-q0').value), q1 = parseFloat($sp('spi-c-q1').value);
+  const ser = spiSeries().filter(s => !SPI.hidden[s.name]);
+  const fx = x => logx ? Math.log10(x) : x;
+  let xs = [], ys = [];
+  ser.forEach(s => s.d.q.forEach((x, i) => { const y = s.d.I[i]; if (x > 0 && y > 0 && (isNaN(q0) || x >= q0) && (isNaN(q1) || x <= q1)) { xs.push(fx(x)); ys.push(Math.log10(y)); } }));
+  const css = getComputedStyle(document.body), mut = css.getPropertyValue('--muted') || '#888';
+  g.font = '13px system-ui'; g.fillStyle = mut; g.strokeStyle = mut;
+  if (!xs.length) { g.fillText('nothing to show', W / 2 - 40, H / 2); spiLegend([]); return; }
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y1 = Math.max(...ys), y0 = Math.max(Math.min(...ys), y1 - 7);
+  const X = v => m.l + (v - x0) / (x1 - x0 || 1) * (W - m.l - m.r), Y = v => m.t + (1 - (v - y0) / (y1 - y0 || 1)) * (H - m.t - m.b);
+  g.globalAlpha = .25; g.lineWidth = 1;
+  for (let k = Math.ceil(y0); k <= Math.floor(y1); k++) { g.beginPath(); g.moveTo(m.l, Y(k)); g.lineTo(W - m.r, Y(k)); g.stroke(); }
+  g.globalAlpha = 1;
+  for (let k = Math.ceil(y0); k <= Math.floor(y1); k++) g.fillText('1e' + k, 8, Y(k) + 4);
+  if (logx) { for (let k = Math.ceil(x0); k <= Math.floor(x1); k++) for (const f of [1, 2, 5]) { const v = k + Math.log10(f); if (v < x0 || v > x1) continue;
+      g.fillText(String(+(f * Math.pow(10, k)).toPrecision(2)), X(v) - 8, H - m.b + 18); } }
+  else { const step = Math.pow(10, Math.floor(Math.log10((x1 - x0) / 6 || 1))); for (let v = Math.ceil(x0 / step) * step; v <= x1; v += step * (x1 - x0 > 30 * step ? 5 : 1)) g.fillText(+v.toPrecision(3) + '', X(v) - 8, H - m.b + 18); }
+  g.fillText('q (nm⁻¹)', W / 2 - 20, H - 6); g.save(); g.translate(16, H / 2 + 30); g.rotate(-Math.PI / 2); g.fillText('I (log)', 0, 0); g.restore();
+  const err = $sp('spi-c-err').checked;
+  ser.forEach(s => { g.strokeStyle = s.col; g.lineWidth = s.w || 1.2; g.setLineDash(s.dash ? [6, 4] : []); g.beginPath(); let on = false;
+    s.d.q.forEach((x, i) => { const y = s.d.I[i]; if (!(x > 0 && y > 0) || (!isNaN(q0) && x < q0) || (!isNaN(q1) && x > q1)) { on = false; return; }
+      const px = X(fx(x)), py = Y(Math.max(Math.log10(y), y0)); on ? g.lineTo(px, py) : g.moveTo(px, py); on = true; });
+    g.stroke();
+    if (err) { g.globalAlpha = .35; g.setLineDash([]); s.d.q.forEach((x, i) => { const y = s.d.I[i], e = s.d.sigma[i]; if (!(x > 0 && y > 0 && e > 0)) return;
+      if ((!isNaN(q0) && x < q0) || (!isNaN(q1) && x > q1)) return; const px = X(fx(x));
+      g.beginPath(); g.moveTo(px, Y(Math.max(Math.log10(Math.max(y - e, y * 1e-3)), y0))); g.lineTo(px, Y(Math.max(Math.log10(y + e), y0))); g.stroke(); }); g.globalAlpha = 1; } });
+  g.setLineDash([]);
+  spiLegend(spiSeries());
+}
+function spiLegend(all) {
+  $sp('spi-legend').innerHTML = all.map(s => `<span class="${SPI.hidden[s.name] ? 'off' : ''}" data-n="${s.name.replace(/"/g, '&quot;')}"><i style="background:${s.col};${s.dash ? 'background:repeating-linear-gradient(90deg,' + s.col + ' 0 5px,transparent 5px 8px)' : ''}"></i>${s.name}</span>`).join('');
+  $sp('spi-legend').querySelectorAll('span').forEach(e => e.onclick = () => { SPI.hidden[e.dataset.n] = !SPI.hidden[e.dataset.n]; spiPlotNow(); });
+}
+function spiMerge(v) {
+  const blk = (lst, title) => lst.map(m => `<tr><td>${title}</td><td class="mono">${m.file}</td><td>${(m.used || '').split(';').map(x => x.trim()).filter(Boolean).join('<br>')}</td><td>${m.flags && m.flags !== 'none' ? '<span class="warn">' + m.flags + '</span>' : '<span class="st-done">none</span>'}</td></tr>`).join('');
+  $sp('spi-merge').innerHTML = (v.merged.length || v.subtracted.length) ? '<table class="spi"><tr><th></th><th>File</th><th>Which configuration where (q, nm⁻¹)</th><th>Flags</th></tr>' +
+    blk(v.merged, 'merged') + blk(v.subtracted, 'after background') + '</table>' : '<span class="hint">no merged file yet</span>';
+}
+function spi2D(v) {
+  const figs = [];
+  v.configs.forEach(c => ['detector', 'qmap'].forEach(k => { const rel = (c.images || {})[k];
+    figs.push(rel ? `<figure><img loading="lazy" src="/api/saxspoint/inspect/file?rel=${encodeURIComponent(rel)}"><figcaption>${c.config} ${c.source}: ${k === 'qmap' ? 'q-map (q_x, q_y)' : 'detector, tiles stitched (mm)'}</figcaption></figure>`
+              : `<figure><div class="hint" style="padding:30px;border:1px dashed var(--border);border-radius:6px">${c.config} ${c.source}: no ${k} image (step 8, 2D images; then Reprocess)</div></figure>`); }));
+  $sp('spi-2d').innerHTML = figs.join('');
+}
+function spiBeams(v) {
+  $sp('spi-beam').innerHTML = v.configs.map((c, k) => `<div id="spi-b-${k}" style="margin-bottom:12px"><b style="color:${spiCol(c.config + ' ' + c.source, k)}">${c.config} ${c.source}</b> <span class="hint">loading…</span></div>`).join('');
+  v.configs.forEach((c, k) => spiBeam(v, c, k));
+}
+async function spiBeam(v, c, k) {
+  const key = `${v.sample}|${v.idx}|${c.config}|${c.source}`;
+  let d = SPI.beam[key];
+  if (!d) { d = await (await fetch('/api/saxspoint/inspect/beam', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                   body: JSON.stringify({sample: v.sample, idx: v.idx, config: c.config, source: c.source})})).json(); SPI.beam[key] = d; }
+  const box = $sp('spi-b-' + k); if (!box) return;
+  if (!d.ok) { box.innerHTML = `<b>${c.config} ${c.source}</b> <span class="st-rev">${d.error}</span>`; return; }
+  const I = d.images || {}, T = d.T_within_px || {};
+  box.innerHTML = `<b style="color:${spiCol(c.config + ' ' + c.source, k)}">${c.config} ${c.source}</b> <span class="hint">tile ${d.tile} of ${d.tiles} · ${d.file}</span>
+   <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start;margin-top:6px">
+    <figure class="beam" style="margin:0"><img src="${I.image || ''}" style="width:260px;height:auto"><figcaption>frames combined: grey = masked, + = beam centre used</figcaption></figure>
+    <figure class="beam" style="margin:0"><img src="${I.beam_direct || ''}"><figcaption>direct beam</figcaption></figure>
+    <figure class="beam" style="margin:0"><img src="${I.beam_trans || ''}"><figcaption>through the sample</figcaption></figure>
+    <figure class="beam" style="margin:0"><img src="${I.tmap || ''}"><figcaption>T per pixel</figcaption></figure>
+    <table class="spi" style="width:auto;min-width:330px">
+     <tr><th>T in the file</th><td>${spiF(d.T_file)}</td></tr>
+     <tr><th>T from the two beam images</th><td>${spiF(d.T_images)}</td></tr>
+     <tr><th>T within 2 / 5 / 10 / 20 px of the beam</th><td>${['2', '5', '10', '20'].map(r => spiF(T[r])).join(' / ')}</td></tr>
+     <tr><th>T over the beam core (10-90 %)</th><td>${spiF((d.T_core_10_90 || [])[0], 3)} to ${spiF((d.T_core_10_90 || [])[1], 3)}</td></tr>
+     <tr><th>T left / right half</th><td>${spiF((d.T_left_right || [])[0], 3)} / ${spiF((d.T_left_right || [])[1], 3)}</td></tr>
+     <tr><th>T of the Blank · T used</th><td>${d.T_blank == null ? 'not used' : spiF(d.T_blank)} · <b>${spiF(d.T_used)}</b>${d.T_blank_from ? '<br><span class="hint">' + d.T_blank_from + '</span>' : ''}</td></tr>
+     <tr><th>I₀ · absorber · frames · s</th><td>${spiF(d.i0)} · ×${d.absorber} · ${d.frames_used} of ${d.frames} · ${d.count_time_s}</td></tr>
+     <tr><th>Beam centre used (row, col)</th><td>${d.beam_rc.map(x => x.toFixed(2)).join(', ')} <span class="hint">(${d.centre_from}; file ${d.file_beam_rc.map(x => x.toFixed(2)).join(', ')})</span></td></tr>
+     <tr><th>Distance · masked in this tile</th><td>${spiF(d.distance_mm, 2)} mm · ${spiF(100 * d.masked_fraction, 1)} %</td></tr>
+    </table></div>`;
+}
+document.addEventListener('DOMContentLoaded', () => {});
+</script>

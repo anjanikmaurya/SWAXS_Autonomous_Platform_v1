@@ -275,6 +275,13 @@ curve with the stored and the calibrated distance), and eight step cards, each w
 Settings are saved as soon as they change. Four options are still marked "not built yet" and cannot be
 used: the SAXS + WAXS module, Born Again export, and the line-focus profiles in PDH / ATSAS exports
 (no data or format to check them on); merging after background belongs to the Background app.
+**Inspect** (third tab, SAXSpoint only) shows one reduced sample, every distance and source: what was used
+per configuration (distance and calibration, beam centre, I₀ × absorber, T as in the file, the Blank's T and T
+used, masks and holder-shadow cut, frames, corrections, flags, seam and SAXSanalysis comparison), the 1D
+curves (each configuration, merged, after background, the Blank; log / linear, q range, error bars) with which
+configuration was used where, the 2D images the pipeline wrote, and on request the beam images of each
+configuration (direct, through the sample, T per pixel, T within 2-20 px). It reads the reduction's files; the
+beam images are read from the raw files again. Nothing is written.
 Run & monitor is the same tab as for BL 1-5 (Run now = one pass over the folder; Watch for new files =
 a pass every N seconds).
 

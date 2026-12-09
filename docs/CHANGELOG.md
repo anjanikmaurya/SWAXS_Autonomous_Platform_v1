@@ -7,6 +7,15 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint 700: Inspect tab
+
+- A third tab after Run & monitor (SAXSpoint only): pick a reduced sample and see, for every distance and
+  source, what the reduction used (geometry, beam centre, I0 x absorber, T in the file / of the Blank /
+  used, masks, shadow cut, frames, corrections, flags, seams, SAXSanalysis comparison), the 1D curves
+  (per configuration, merged, after background, Blank) with the joins, the 2D detector and q-map images,
+  and on request the beam images and T per pixel of each configuration. Read only.
+  `src/reduction/saxspoint/inspect.py`, routes `/api/saxspoint/inspect*`.
+
 ### SAXSpoint 700: second real-data pass
 
 - Direct-beam disc in the tile beside the stop: 20 mm (was 8). That tile's beam is not behind the

@@ -73,6 +73,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from flask import (
+    send_file,
     Flask, Response, jsonify, render_template,
     request, stream_with_context,
 )
@@ -1774,6 +1775,52 @@ def sp_fit():
             r["applied"] = True
         r["sdd_mm"], r["key"] = m.sdd_mm, list(m.key)
         return jsonify({"ok": True, **r})
+    except Exception as e:                                   # noqa: BLE001
+        return _sp_err(e)
+
+
+# ── Inspect tab (SAXSpoint): one reduced sample, every configuration ─────────
+@app.route("/api/saxspoint/inspect")
+def sp_inspect_index():
+    try:
+        from src.reduction.saxspoint.inspect import index               # noqa: PLC0415
+        return jsonify({"ok": True, "samples": index(load_settings(_sp_project()))})
+    except Exception as e:                                   # noqa: BLE001
+        return _sp_err(e)
+
+
+@app.route("/api/saxspoint/inspect/sample", methods=["POST"])
+def sp_inspect_sample():
+    try:
+        from src.reduction.saxspoint.inspect import sample_view         # noqa: PLC0415
+        b = request.get_json(force=True) or {}
+        return jsonify({"ok": True, **sample_view(load_settings(_sp_project()), b["sample"], int(b.get("idx", 1)))})
+    except Exception as e:                                   # noqa: BLE001
+        return _sp_err(e)
+
+
+@app.route("/api/saxspoint/inspect/beam", methods=["POST"])
+def sp_inspect_beam():
+    try:
+        from src.reduction.saxspoint.inspect import beam_view           # noqa: PLC0415
+        from src.reduction.saxspoint.pipeline import _jsonable          # noqa: PLC0415
+        b = request.get_json(force=True) or {}
+        r = beam_view(load_settings(_sp_project()), b["sample"], int(b.get("idx", 1)), b["config"], b["source"])
+        return jsonify({"ok": True, **_jsonable(r)})
+    except Exception as e:                                   # noqa: BLE001
+        return _sp_err(e)
+
+
+@app.route("/api/saxspoint/inspect/file")
+def sp_inspect_file():
+    """An image the pipeline wrote, inside the output folder only."""
+    try:
+        s = load_settings(_sp_project())
+        root = Path(s.out_root).resolve()
+        p = (root / request.args.get("rel", "")).resolve()
+        if root not in p.parents or p.suffix.lower() not in (".png", ".jpg", ".jpeg", ".svg", ".pdf", ".tif") or not p.is_file():
+            return jsonify({"ok": False, "error": "not found"}), 404
+        return send_file(str(p))
     except Exception as e:                                   # noqa: BLE001
         return _sp_err(e)
 
