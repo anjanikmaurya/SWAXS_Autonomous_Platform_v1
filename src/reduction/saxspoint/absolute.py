@@ -68,6 +68,15 @@ def scale_for(s, sample: str, T_s: float, T_s_var: float, wavelength_nm: float,
     if getattr(s, "thickness_source", "") == "file" and file_thickness_mm:
         d_mm = file_thickness_mm
     rho = by_name(sample, getattr(s, "density_g_cm3", None), getattr(s, "density_by_name", {}))
+    try:                                                               # a typed "1,0" or "" never stops a run
+        d_mm = float(str(d_mm).replace(",", ".")) if d_mm not in (None, "") else None
+        rho = float(str(rho).replace(",", ".")) if rho not in (None, "") else None
+    except ValueError:
+        return {**out, "note": f"thickness {d_mm!r} or density {rho!r} is not a number: relative"}
+    if d_mm is not None and not (np.isfinite(d_mm) and d_mm > 0):
+        d_mm = None
+    if rho is not None and not (np.isfinite(rho) and rho > 0):
+        rho = None
     E = 1239.842 / wavelength_nm if wavelength_nm else None
     if mode == "volume" and d_mm:                                        # a thickness given: no T needed
         t_cm = float(d_mm) / 10.0
@@ -92,7 +101,7 @@ def scale_for(s, sample: str, T_s: float, T_s_var: float, wavelength_nm: float,
         return {**out, **info, "note": "volume units need a density or a thickness: relative"}
     t = m / float(rho)
     return {**out, **info, "units": "cm^-1" if K else "per cm (relative)", "divide": t / (K or 1.0),
-            "density_g_cm3": float(rho), "thickness_cm": t, "thickness_err": sm / float(rho) if sm else None,
+            "areal_mass_g_cm2": m, "areal_mass_err": sm, "density_g_cm3": float(rho), "thickness_cm": t, "thickness_err": sm / float(rho) if sm else None,
             "from": "Beer-Lambert with the density"}
 
 
@@ -103,7 +112,8 @@ def check_sources(scales: dict) -> list[str]:
     by = {}
     for (cfg, src, sdd), sc in scales.items():
         if sc.get("areal_mass_g_cm2"):
-            by.setdefault((cfg, sdd), {})[src] = sc["areal_mass_g_cm2"]
+            sd = round(float(sdd)) if sdd not in (None, "") and np.isfinite(float(sdd)) else sdd   # Cu and Mo stored a few 0.1 mm apart
+            by.setdefault((cfg, sd), {})[src] = sc["areal_mass_g_cm2"]
     for (cfg, sdd), d in by.items():
         if len(d) > 1:
             vals = sorted(d.items())

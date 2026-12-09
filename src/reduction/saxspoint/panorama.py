@@ -19,6 +19,10 @@ def stitch(tiles, geoms, masks, comb, *, average: bool = True, bins: tuple[int, 
     a sparse image; edge pixels next to the direct beam also read high); "average" averages them.
     ``average``: within one tile, average the pixels falling in a cell (else sum)."""
     pitch = tiles[0].pixel_size_m[1] * 1e3
+    same_pitch = all(abs(m.pixel_size_m[0] - tiles[0].pixel_size_m[0]) < 1e-12 and
+                     abs(m.pixel_size_m[1] - tiles[0].pixel_size_m[1]) < 1e-12 for m in tiles)
+    if bins is None and same_pitch:
+        return _stitch_by_offset(tiles, geoms, masks, comb, average, overlap)
     per = []
     for m, g, mk, c in zip(tiles, geoms, masks, comb):
         py, px = m.pixel_size_m
@@ -57,6 +61,46 @@ def stitch(tiles, geoms, masks, comb, *, average: bool = True, bins: tuple[int, 
         sig = np.sqrt(V) / N if average else np.where(N > 0, np.sqrt(V), np.nan)
     return {"image": img[::-1], "sigma": sig[::-1], "coverage": cov[::-1],
             "extent_mm": [float(ex[0]), float(ex[-1]), float(ey[0]), float(ey[-1])], "overlap": overlap}
+
+
+def _stitch_by_offset(tiles, geoms, masks, comb, average: bool, overlap: str) -> dict:
+    """stitch() at the pixel pitch, by placing each tile at its offset from the beam (rounded to a
+    pixel): the tiles are translated copies of one detector, so no binning is needed. Same rules as
+    the binned path (one tile per cell, the one farthest from its edge, or the average), in float32:
+    a 9-tile panorama takes ~0.1 GB and well under a second, against ~0.9 GB and a second binned."""
+    py, px = tiles[0].pixel_size_m
+    offs = [(-int(round(g.beam_rc[0])), -int(round(g.beam_rc[1]))) for g in geoms]   # tile row/col of the beam -> 0
+    r0 = min(o[0] for o in offs); c0 = min(o[1] for o in offs)
+    r1 = max(o[0] + m.shape[0] for o, m in zip(offs, tiles)); c1 = max(o[1] + m.shape[1] for o, m in zip(offs, tiles))
+    ny, nx = r1 - r0, c1 - c0
+    S = np.zeros((ny, nx), np.float32); V = np.zeros((ny, nx), np.float32)
+    N = np.zeros((ny, nx), np.float32); cov = np.zeros((ny, nx), np.float32); best = np.full((ny, nx), -1.0, np.float32)
+    for (ro, co), m, mk, c in zip(offs, tiles, masks, comb):
+        R, C = np.indices(m.shape, dtype=np.int32)
+        edge = np.minimum(np.minimum(R, m.shape[0] - 1 - R), np.minimum(C, m.shape[1] - 1 - C)).astype(np.float32)
+        del R, C
+        ok = ~mk & np.isfinite(c.image)
+        sl = (slice(ro - r0, ro - r0 + m.shape[0]), slice(co - c0, co - c0 + m.shape[1]))
+        img = np.where(ok, c.image, 0).astype(np.float32); var = np.where(ok, c.variance, 0).astype(np.float32)
+        cov[sl] += ok
+        if overlap == "average":
+            S[sl] += img; V[sl] += var; N[sl] += ok
+        else:
+            sc = np.where(ok, edge, -1.0)
+            take = sc > best[sl]
+            S[sl][take], V[sl][take], N[sl][take], best[sl][take] = img[take], var[take], 1.0, sc[take]
+        del edge, ok, img, var
+    with np.errstate(invalid="ignore", divide="ignore"):
+        if average:
+            img = np.where(N > 0, S / N, np.nan); sig = np.where(N > 0, np.sqrt(V) / N, np.nan)
+        else:
+            img = np.where(N > 0, S, np.nan); sig = np.where(N > 0, np.sqrt(V), np.nan)
+    # row index grows downwards = y decreasing (y = -(R - beam_r) py): already 'upper' orientation
+    extent = [c0 * px * 1e3, c1 * px * 1e3, -r1 * py * 1e3, -r0 * py * 1e3]
+    if not (N > 0).any():
+        return {"image": np.full((1, 1), np.nan), "sigma": np.full((1, 1), np.nan), "coverage": np.zeros((1, 1)),
+                "extent_mm": [0.0, 0.0, 0.0, 0.0], "overlap": overlap}
+    return {"image": img, "sigma": sig, "coverage": cov, "extent_mm": [float(v) for v in extent], "overlap": overlap}
 
 
 def seam_check(tiles, geoms, masks, comb, flats, norms, limit_sigma: float = 3.0, nbins: int = 60,

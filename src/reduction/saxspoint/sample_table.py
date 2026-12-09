@@ -42,7 +42,10 @@ def _rows(p: Path) -> list[list[str]]:
         wb.close()
         return out
     text = p.read_text(encoding="utf-8-sig", errors="replace")
-    dialect = csv.Sniffer().sniff(text[:2000], delimiters=",;\t") if text.strip() else csv.excel
+    try:
+        dialect = csv.Sniffer().sniff(text[:2000], delimiters=",;\t") if text.strip() else csv.excel
+    except csv.Error:                                                  # one column only: no delimiter to find
+        dialect = csv.excel
     return [[c.strip() for c in r] for r in csv.reader(text.splitlines(), dialect)]
 
 
@@ -65,7 +68,8 @@ def read(p: Path) -> dict:
     """{"rows": [{row, sample, composition, density, thickness_mm}], "errors": [...], "file": ...}.
     Cached on the file's modification time."""
     try:
-        mt = p.stat().st_mtime
+        st_ = p.stat()
+        mt = (st_.st_mtime_ns, st_.st_size)
     except OSError:
         return {"file": str(p), "rows": [], "errors": [f"{p.name}: not found"]}
     hit = _CACHE.get(str(p))

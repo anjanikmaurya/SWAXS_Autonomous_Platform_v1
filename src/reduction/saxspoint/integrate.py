@@ -121,7 +121,9 @@ METHODS = {"full": ("full", "histogram", "cython"), "bbox": ("bbox", "histogram"
            "no": ("no", "histogram", "cython")}
 
 
-def _prepare(tiles, cal, frames, masks, opts):
+def _prepare(tiles, cal, frames, masks, opts, light: bool = False):
+    """Geometry, masks, combined frames and (unless ``light``: the 2D images need only those three)
+    the per-pixel corrections and normalisation of every tile."""
     geoms, ginfo = tile_geometries(tiles, cal, centre=opts.centre, box_mm=opts.centre_box_mm,
                                    manual_rc=opts.manual_centre_rc)
     mlist, minfo = build_masks(tiles, geoms, masks)
@@ -136,6 +138,8 @@ def _prepare(tiles, cal, frames, masks, opts):
             mlist[i] = (rotate_about(mlist[i].astype(float), -ang, g.beam_rc, order=0, cval=1.0) > 0.5) | ~np.isfinite(c.image)
         ginfo["aligned_deg"] = round(float(ang), 3)
     data, var, flats, norms = [], [], [], []
+    if light:
+        return geoms, ginfo, mlist, minfo, comb, data, var, flats, norms
     counts = opts.mode == "counts"
     for m, g, c in zip(tiles, geoms, comb):
         data.append(c.image)
@@ -158,7 +162,7 @@ def _prepare(tiles, cal, frames, masks, opts):
         elif opts.self_absorption:
             sa = self_absorption_flat(tth, m.transmittance)
             f = f * np.where(np.degrees(tth) >= opts.self_absorption_min_deg, sa, 1.0)
-        flats.append(f)
+        flats.append(np.asarray(f, np.float32) if np.ndim(f) else f)   # float32: half the memory, ample precision
         i0 = m.i0                                                   # as stored (see i0_absorber)
         norms.append((c.count_time if opts.divide_time else 1.0) * (i0 if opts.divide_i0 else 1.0)
                      * (m.transmittance if opts.divide_transmission else 1.0))

@@ -267,10 +267,15 @@ def _local_ratio(a: Curve, b: Curve, q_join: float, span: float = 1.15, min_pts:
         if sa.sum() < min_pts or sb.sum() < min_pts:
             continue
         grid = np.linspace(lo, hi, 400)
-        ia = np.trapz(np.interp(grid, a.q[sa], a.I[sa]), grid)
-        ib = np.trapz(np.interp(grid, b.q[sb], b.I[sb]), grid)
-        if ia > 0 and ib > 0:
-            return float(ia / ib)
+        trap = getattr(np, "trapezoid", None) or np.trapz              # numpy 2 renamed it
+        ia = trap(np.interp(grid, a.q[sa], a.I[sa]), grid)
+        ib = trap(np.interp(grid, b.q[sb], b.I[sb]), grid)
+        # error of each integral (bins independent): a signal at the noise level gives no factor
+        ea = np.sqrt(np.sum((a.sigma[sa] * np.gradient(a.q[sa])) ** 2)) if sa.sum() > 1 else np.inf
+        eb = np.sqrt(np.sum((b.sigma[sb] * np.gradient(b.q[sb])) ** 2)) if sb.sum() > 1 else np.inf
+        if ia > 5 * ea and ib > 5 * eb:
+            r = float(ia / ib)
+            return r if 0.2 <= r <= 5 else None                        # beyond that: not a level difference
     return None
 
 
@@ -284,15 +289,24 @@ def _join_factors(parts: list[Part], chosen: np.ndarray, g: np.ndarray) -> dict[
     if not chosen.size:
         return f
     runs = np.r_[0, np.flatnonzero(np.diff(chosen)) + 1]
+    lens = np.diff(np.r_[runs, chosen.size])
     order = [int(chosen[i]) for i in runs]
+    main = {}                                                          # each part's longest run: its real hand-over
+    for i, k in enumerate(order):
+        if k not in main or lens[i] > lens[main[k]]:
+            main[k] = i
     f[order[0]] = 1.0
-    for i, (k_prev, k) in enumerate(zip(order[:-1], order[1:])):
-        if k in f:
+    for i in sorted(main.values()):
+        k = order[i]
+        if k in f or i == 0:
             continue
-        r = _local_ratio(parts[k_prev].curve, parts[k].curve, float(g[runs[i + 1]]))
+        k_prev = order[i - 1]
+        r = _local_ratio(parts[k_prev].curve, parts[k].curve, float(g[runs[i]]))
         if r is None:
             r = overlap_ratio(parts[k_prev].curve, parts[k].curve)
-        f[k] = f.get(k_prev, 1.0) * (r if r and np.isfinite(r) and r > 0 else 1.0)
+        f[k] = f.get(k_prev, 1.0) * (r if r and np.isfinite(r) and 0.2 <= r <= 5 else 1.0)
+    for k in set(order) - set(f):
+        f[k] = 1.0
     return f
 
 
@@ -499,7 +513,12 @@ def merge_sample(parts: list[Part], opt: MergeOptions = MergeOptions()) -> dict[
         if cu:
             out["SWAXS"] = combine(cu)
     else:
-        if cu:
+        if cu and opt.scale == "match":                 # one merge, then cut: the factors of one chain (a split
+            full, info = combine(cu)                    #   merge worked them out per file: a step at q_split)
+            lo, hi = full.q < opt.q_split, full.q >= opt.q_split
+            s = (Curve(full.q[lo], full.I[lo], full.sigma[lo], full.meta), {**info, "cut": [None, opt.q_split]})
+            w = (Curve(full.q[hi], full.I[hi], full.sigma[hi], full.meta), {**info, "cut": [opt.q_split, None]})
+        elif cu:
             s = combine(cu, q_hi=opt.q_split)
             w = combine(cu, q_lo=opt.q_split)
             if s[0].q.size:

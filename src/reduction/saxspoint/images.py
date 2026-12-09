@@ -28,58 +28,77 @@ def _counts(comb, tiles):
     out = []
     for c, m in zip(comb, tiles):
         n = len(c.used) if c.used else m.frames.shape[0]
-        out.append(np.asarray(c.image, float) * n)
+        out.append(np.asarray(c.image, np.float32) * np.float32(n))
     return out
 
 
-def detector_image(tiles, geoms, masks, comb) -> dict:
+def detector_image(tiles, geoms, masks, comb, counts=None) -> dict:
     """The stitched detector image: counts per pixel, extent (mm from the beam), origin 'upper'."""
     from .correct import Combined                                      # noqa: PLC0415
     from .panorama import stitch                                       # noqa: PLC0415
-    cc = [Combined(image=i, variance=i.copy(), count_time=c.count_time) for i, c in zip(_counts(comb, tiles), comb)]
+    counts = counts if counts is not None else _counts(comb, tiles)
+    cc = [Combined(image=i, variance=i, count_time=c.count_time) for i, c in zip(counts, comb)]
     st = stitch(tiles, geoms, masks, cc)
     return {"image": st["image"], "extent": st["extent_mm"], "origin": "upper",
             "xlabel": "x (mm, from the beam)", "ylabel": "y (mm)"}
 
 
-def qmap_image(tiles, geoms, masks, comb, cells: int | None = None) -> dict:
+def _best_tile_hist(tiles, geoms, masks, counts, coords, bins):
+    """One tile per cell where tiles overlap (the one whose pixels lie farthest from its edge),
+    tile by tile, so only one tile's arrays are held at a time (a 9-tile panorama: ~35 MB, not ~300).
+    ``coords(m, g) -> (a, b, edge)`` gives the two binned coordinates of every pixel."""
+    eb, ea = bins
+    S = np.zeros((eb.size - 1, ea.size - 1)); N = np.zeros_like(S); best = np.full(S.shape, -1.0)
+    for m, g, mk, cnt in zip(tiles, geoms, masks, counts):
+        a, b, edge = coords(m, g)
+        ok = ~mk & np.isfinite(cnt) & np.isfinite(a) & np.isfinite(b)
+        if ok.any():
+            a, b, v, e = a[ok], b[ok], cnt[ok], edge[ok].astype(np.float32)
+            s_, _, _ = np.histogram2d(b, a, bins=[eb, ea], weights=v)
+            n_, _, _ = np.histogram2d(b, a, bins=[eb, ea])
+            e_, _, _ = np.histogram2d(b, a, bins=[eb, ea], weights=e)
+            with np.errstate(invalid="ignore", divide="ignore"):
+                sc = np.where(n_ > 0, e_ / n_, -1.0)
+            t = sc > best
+            S[t], N[t], best[t] = s_[t], n_[t], sc[t]
+        del a, b, edge
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return np.where(N > 0, S / N, np.nan), N
+
+
+def _ranges(tiles, geoms, masks, coords):
+    """(a0, a1, b0, b1, n valid pixels) over all tiles, one tile in memory at a time."""
+    a0 = b0 = np.inf; a1 = b1 = -np.inf; n = 0
+    for m, g, mk in zip(tiles, geoms, masks):
+        a, b, _ = coords(m, g)
+        ok = ~mk & np.isfinite(a) & np.isfinite(b)
+        if ok.any():
+            a0, a1 = min(a0, float(a[ok].min())), max(a1, float(a[ok].max()))
+            b0, b1 = min(b0, float(b[ok].min())), max(b1, float(b[ok].max()))
+            n += int(ok.sum())
+        del a, b
+    return a0, a1, b0, b1, n
+
+
+def _qxy(m, g):
+    q, chi, edge = _q_chi(m, g)
+    c = np.radians(chi)
+    return (q * np.cos(c)).astype(np.float32), (q * np.sin(c)).astype(np.float32), edge
+
+
+def qmap_image(tiles, geoms, masks, comb, cells: int | None = None, counts=None) -> dict:
     """I(q_x, q_y): q_x = q cos(chi), q_y = q sin(chi); counts per pixel, one tile per cell."""
-    per = []
-    for m, g, mk, cnt in zip(tiles, geoms, masks, _counts(comb, tiles)):
-        py, px = m.pixel_size_m
-        R, C = np.indices(m.shape)
-        x = (C - g.beam_rc[1]) * px
-        y = -(R - g.beam_rc[0]) * py
-        tth = np.arctan2(np.hypot(x, y), g.distance_m) if not (g.rot1 or g.rot2) else g.two_theta()
-        q = 4 * np.pi / (m.wavelength_m * 1e9) * np.sin(tth / 2)
-        chi = np.arctan2(y, x)
-        ok = ~mk & np.isfinite(cnt)
-        if not ok.any():
-            continue
-        edge = np.minimum(np.minimum(R, m.shape[0] - 1 - R), np.minimum(C, m.shape[1] - 1 - C))
-        per.append(((q * np.cos(chi))[ok], (q * np.sin(chi))[ok], cnt[ok], edge[ok].astype(float)))
-        del R, C, x, y, tth, q, chi, edge
-    if not per:
+    counts = counts if counts is not None else _counts(comb, tiles)
+    qx0, qx1, qy0, qy1, n = _ranges(tiles, geoms, masks, _qxy)
+    if not n:
         return {"image": np.full((1, 1), np.nan), "extent": [0, 1, 0, 1], "origin": "lower",
                 "xlabel": "$q_x$ (nm$^{-1}$)", "ylabel": "$q_y$ (nm$^{-1}$)"}
-    qx0 = min(p[0].min() for p in per); qx1 = max(p[0].max() for p in per)
-    qy0 = min(p[1].min() for p in per); qy1 = max(p[1].max() for p in per)
     if cells is None:                         # about one cell per pixel across the panorama
-        cells = int(np.clip(np.sqrt(sum(p[0].size for p in per)) * 1.1, 200, 1600))
+        cells = int(np.clip(np.sqrt(n) * 1.1, 200, 1600))
     nx = cells
     ny = max(1, int(round(cells * (qy1 - qy0) / max(qx1 - qx0, 1e-12))))
     ex, ey = np.linspace(qx0, qx1, nx + 1), np.linspace(qy0, qy1, ny + 1)
-    S = np.zeros((ny, nx)); N = np.zeros((ny, nx)); best = np.full((ny, nx), -1.0)
-    for qx, qy, v, e in per:
-        s_, _, _ = np.histogram2d(qy, qx, bins=[ey, ex], weights=v)
-        n_, _, _ = np.histogram2d(qy, qx, bins=[ey, ex])
-        e_, _, _ = np.histogram2d(qy, qx, bins=[ey, ex], weights=e)
-        with np.errstate(invalid="ignore", divide="ignore"):
-            sc = np.where(n_ > 0, e_ / n_, -1.0)
-        t = sc > best
-        S[t], N[t], best[t] = s_[t], n_[t], sc[t]
-    with np.errstate(invalid="ignore", divide="ignore"):
-        img = np.where(N > 0, S / N, np.nan)
+    img, _ = _best_tile_hist(tiles, geoms, masks, counts, _qxy, (ey, ex))
     return {"image": img, "extent": [float(ex[0]), float(ex[-1]), float(ey[0]), float(ey[-1])], "origin": "lower",
             "xlabel": "$q_x$ (nm$^{-1}$)", "ylabel": "$q_y$ (nm$^{-1}$)",
             "qx": 0.5 * (ex[1:] + ex[:-1]), "qy": 0.5 * (ey[1:] + ey[:-1])}
@@ -96,33 +115,22 @@ def _q_chi(m, g):
     return q, np.degrees(np.arctan2(y, x)), edge
 
 
-def cake_image(tiles, geoms, masks, comb, nq: int = 400, nchi: int = 180) -> dict:
+def _qchi32(m, g):
+    q, chi, edge = _q_chi(m, g)
+    return q.astype(np.float32), chi.astype(np.float32), edge
+
+
+def cake_image(tiles, geoms, masks, comb, nq: int = 400, nchi: int = 180, counts=None) -> dict:
     """I(q, chi): counts per pixel against q (nm^-1, across, nq linear bins) and the azimuthal angle chi
     (deg; 0 = right, 90 = up, seen from the sample; nchi bins, 2 deg by default), the frames used summed.
     Where tiles overlap, a cell takes the tile whose pixels lie farthest from its edge (as the q-map)."""
-    per = []
-    for m, g, mk, cnt in zip(tiles, geoms, masks, _counts(comb, tiles)):
-        q, chi, edge = _q_chi(m, g)
-        ok = ~mk & np.isfinite(cnt) & (q > 0)
-        if ok.any():
-            per.append((q[ok], chi[ok], cnt[ok], edge[ok].astype(float)))
-        del q, chi, edge
-    if not per:
+    counts = counts if counts is not None else _counts(comb, tiles)
+    q0, q1, _, _, n = _ranges(tiles, geoms, masks, _qchi32)
+    if not n or not q1 > q0:
         return {"image": np.full((1, 1), np.nan), "extent": [0, 1, -180, 180], "origin": "lower", "kind": "cake",
                 "xlabel": "q (nm$^{-1}$)", "ylabel": "χ (°)"}
-    q0 = min(p[0].min() for p in per); q1 = max(p[0].max() for p in per)
     eq, ec = np.linspace(q0, q1, nq + 1), np.linspace(-180, 180, nchi + 1)
-    S = np.zeros((nchi, nq)); N = np.zeros((nchi, nq)); best = np.full((nchi, nq), -1.0)
-    for q, chi, v, e in per:
-        s_, _, _ = np.histogram2d(chi, q, bins=[ec, eq], weights=v)
-        n_, _, _ = np.histogram2d(chi, q, bins=[ec, eq])
-        e_, _, _ = np.histogram2d(chi, q, bins=[ec, eq], weights=e)
-        with np.errstate(invalid="ignore", divide="ignore"):
-            sc = np.where(n_ > 0, e_ / n_, -1.0)
-        t = sc > best
-        S[t], N[t], best[t] = s_[t], n_[t], sc[t]
-    with np.errstate(invalid="ignore", divide="ignore"):
-        img = np.where(N > 0, S / N, np.nan)
+    img, N = _best_tile_hist(tiles, geoms, masks, counts, _qchi32, (ec, eq))
     return {"image": img, "extent": [float(eq[0]), float(eq[-1]), -180.0, 180.0], "origin": "lower", "kind": "cake",
             "xlabel": "q (nm$^{-1}$)", "ylabel": "χ (°)  0 = right, 90 = up",
             "q": 0.5 * (eq[1:] + eq[:-1]), "chi": 0.5 * (ec[1:] + ec[:-1]), "pixels": N}
@@ -186,7 +194,7 @@ def write(im: dict, base: Path, *, title: str, formats=("png",), data=(), dpi: i
             from PIL import Image                                       # noqa: PLC0415
             p = base.with_name(base.name + "_data.tif")
             a = arr if im["origin"] == "upper" else arr[::-1]           # first row at the top, as displayed
-            Image.fromarray(a, mode="F").save(p)
+            Image.fromarray(np.ascontiguousarray(a, np.float32)).save(p)   # float32 -> mode F
         elif f == "edf":
             import fabio.edfimage                                       # noqa: PLC0415
             p = base.with_name(base.name + "_data.edf")

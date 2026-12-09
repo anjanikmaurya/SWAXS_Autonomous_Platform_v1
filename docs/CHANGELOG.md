@@ -7,6 +7,21 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint: final audit (correctness, robustness, performance)
+
+- Blank: the same Blank (last by name, then repeat index) now gives both T_Blank and the subtracted curve
+  (T came from the latest file by time); a sample is subtracted only where the Blank has data (it was
+  extrapolated flat), and a Blank without valid points leaves the configuration out with a note.
+- Split output with scale match: one merge, then cut at q_split (each file had its own factors: a step at 7).
+- Join factors: none from integrals at the noise level, none outside 0.2-5, a part's factor from its longest
+  run (not a gap it fills); `np.trapezoid` where numpy has it.
+- Units: a NaN or text thickness / density never reaches the scale; Cu / Mo areal masses compared at the
+  rounded distance, also in volume mode. Sample table: one-column CSV reads; cache keyed on time and size.
+- Speed and memory: the stitched detector image places tiles by offset (9 tiles: 0.16 s and 0.3 GB, was
+  1.9 s and 1.3 GB); q-map and cake bin tile by tile (90-190 MB, was ~300); the 2D images no longer
+  recompute the corrections; counts per pixel computed once for all images; flat-field factors in float32;
+  the Blank curves are loaded once per pass.
+
 ### SAXSpoint merge: no step at the joins
 
 - Scale match is now local: each configuration is scaled to the one before it at the q where it takes over,
