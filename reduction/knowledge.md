@@ -355,7 +355,7 @@ a pass every N seconds).
   configuration is replaced by the next; a configuration's gaps (module gaps, holder shadow) are filled
   from the next one and never bridged by a straight line. The q ranges used are in the file header
   ("used:"). Also: *finest wins*, *weighted* (averages only where the curve is smooth). Overlap ratios
-  are flagged; *scale: match* (off by default) scales each configuration to the one before it at the q where it takes over (median ratio within ±10 % in q, Bragg peaks left out; factors chained, so the curve has no step at a join), and the outer 8 % of each configuration's q range is left to the next one (`merge.end_trim`; panorama corners read high) (on the
+  are flagged; *scale: match* (off by default) scales each configuration to the one before it at the q where it takes over (ratio of the integrated intensities within ±15 % in q, so broader peaks do not bias it; factors chained, so the curve has no step at a join); the outer 3 % of each configuration's q range is left to the next one (`merge.end_trim`; panorama corners read high), and WAXS is used to its end before Extreme WAXS (`merge.use_to_end`) (on the
   reference zeolites Extreme WAXS is about 10 % low: another illuminated spot).
 - **2D images** (step 9, on by default): per measurement a detector image (tiles stitched, mm from the beam)
   and a q-map (q_x, q_y, transmission), counts per pixel over the frames used, in
