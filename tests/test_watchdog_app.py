@@ -414,7 +414,7 @@ def test_flushing_reports_time_left_and_the_background_collection():
         "state": "flushing", "supervising": True,
         "flush_remaining_s": 845.0, "flush_pump": "P3",
         "spec": {"collecting": True}})
-    assert (phase, label) == ("flushing", "FLUSHING")
+    assert (phase, label) == ("flushing", "Flushing")
     assert "14m 05s left" in detail
     assert "pump P3" in detail
     assert "background" in detail, \
@@ -427,7 +427,7 @@ def test_temperature_gated_arming_reports_the_gap_to_target():
         "temperature": {"current": 188.4, "target": 240.0, "tolerance": 2.0,
                         "source": "beamline", "stale": False, "stable": False},
         "spec": {}})
-    assert (phase, label) == ("ramping", "RAMPING TO TEMPERATURE")
+    assert (phase, label) == ("ramping", "Ramping to temperature")
     assert "188.4 → 240.0 °C" in detail and "+51.6 to go" in detail
     assert "±2 °C band" in detail, "the tolerance decides when the run starts"
 
@@ -461,7 +461,7 @@ def test_a_stale_beamline_reading_reports_its_age_not_its_value():
                               "source": "beamline", "stale": True, "age_s": 735.0})
     assert "25.0" not in detail, \
         "a stale value is whatever it was when the source died — do not show it"
-    assert "STALE" in detail and "12m 15s old" in detail
+    assert "stale" in detail and "12m 15s old" in detail
     assert "time out" in detail
 
 
@@ -474,7 +474,7 @@ def test_a_simulated_reading_is_labelled_simulated():
 def test_a_live_reading_carries_no_disclaimer():
     detail = wd._temp_detail({"target": 240.0, "current": 188.4, "tolerance": 2.0,
                               "source": "beamline", "stale": False})
-    for word in ("simulated", "placeholder", "STALE"):
+    for word in ("simulated", "placeholder", "stale"):
         assert word not in detail, detail
 
 
@@ -501,7 +501,7 @@ def test_timed_arming_is_a_countdown_not_a_temperature():
     phase, label, detail = wd._reactor_phase({
         "state": "arming", "supervising": True, "arm_mode": "timed",
         "arm_remaining_s": 95.0, "arm_total_s": 300.0, "spec": {}})
-    assert (phase, label) == ("arming", "ARMING")
+    assert (phase, label) == ("arming", "Arming")
     assert "1m 35s of 5m 00s left" == detail
 
 
@@ -509,7 +509,7 @@ def test_running_is_synthesising_until_the_detector_starts():
     phase, label, detail = wd._reactor_phase({
         "state": "running", "supervising": True,
         "elapsed_s": 412.0, "duration_s": 900.0, "spec": {"collecting": False}})
-    assert (phase, label) == ("synthesising", "SYNTHESISING")
+    assert (phase, label) == ("synthesising", "Synthesising")
     assert detail == "6m 52s of 15m 00s"
 
 
@@ -517,13 +517,13 @@ def test_running_becomes_collecting_once_spec_is_collecting():
     phase, label, detail = wd._reactor_phase({
         "state": "running", "supervising": True,
         "spec": {"collecting": True, "frames": 10, "exposure_s": 30}})
-    assert (phase, label) == ("collecting", "COLLECTING")
+    assert (phase, label) == ("collecting", "Collecting")
     assert "10 frames" in detail and "30s exposure" in detail
 
 
 @pytest.mark.parametrize("state,phase,label", [
-    ("ready", "ready", "READY TO START"),
-    ("estop", "estop", "EMERGENCY STOP"),
+    ("ready", "ready", "Ready to start"),
+    ("estop", "estop", "Emergency stop"),
     ("idle", "idle", ""),
 ])
 def test_the_remaining_reactor_states(state, phase, label):
@@ -538,7 +538,7 @@ def test_no_reactor_answer_is_empty_not_a_guess():
 
 def test_an_unknown_future_state_is_passed_through_rather_than_hidden():
     p, l, _d = wd._reactor_phase({"state": "purging", "supervising": True, "spec": {}})
-    assert (p, l) == ("purging", "PURGING"), \
+    assert (p, l) == ("purging", "Purging"), \
         "a state this map has not seen must still reach the operator"
 
 
@@ -549,9 +549,9 @@ def test_the_loop_state_carries_the_phase_to_the_dashboard(monkeypatch):
               "analyzer": {}, "status": {}, "monitors": {}}
     loop = wd._loop_state(probes)
     assert loop["reactor"]["phase"] == "flushing"
-    assert loop["reactor"]["phase_label"] == "FLUSHING"
+    assert loop["reactor"]["phase_label"] == "Flushing"
     assert "10m 00s left" in loop["reactor"]["phase_detail"]
-    assert loop["reactor"]["detail"] == "FLUSHING", \
+    assert loop["reactor"]["detail"] == "Flushing", \
         "the circle should read the phase, not the bare state name"
 
 

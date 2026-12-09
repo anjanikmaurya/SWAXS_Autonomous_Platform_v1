@@ -1186,7 +1186,7 @@ Everything to the right of this may be out of date.">${icoSvg('warning')} data $
 
   row.innerHTML = staleChip + items.map(h => {
     const port = h.port ? ` :${h.port}` : '';
-    const title = `${h.app}${port}: ${h.ok ? 'active' : 'PROBLEM'}${h.note ? ' · ' + h.note : ''}`;
+    const title = `${h.app}${port}: ${h.ok ? 'active' : 'problem'}${h.note ? ' · ' + h.note : ''}`;
     return `<span class="health-item${stale ? ' is-stale' : ''}" title="${esc(title)}">
       <span class="health-dot ${h.ok ? 'ok' : 'err'}"></span>
       <span class="health-name">${esc(h.app)}</span></span>`;
@@ -1235,13 +1235,13 @@ function setNode(id, node) {
 // this is the operator-facing wording for it, in the present tense, because
 // the banner answers "what is it doing right now".
 const STAGE_BANNER = {
-  collect:  ['COLLECTING',  'the reactor is running a condition and the detector is writing frames'],
-  reduce:   ['REDUCING',    '2D frames → 1D curves, one .dat per frame'],
-  average:  ['AVERAGING',   'holding frames until the batch is full, then averaging them'],
-  subtract: ['SUBTRACTING', 'removing the background average from the sample average'],
-  fit:      ['FITTING',     'fitting the subtracted curve, then proposing the next condition'],
-  idle:     ['IDLE',        'no stage has reported; nothing is running'],
-  error:    ['UNAVAILABLE', 'metrics could not be computed; see the app log'],
+  collect:  ['Collecting',  'the reactor is running a condition and the detector is writing frames'],
+  reduce:   ['Reducing',    '2D frames → 1D curves, one .dat per frame'],
+  average:  ['Averaging',   'holding frames until the batch is full, then averaging them'],
+  subtract: ['Subtracting', 'removing the background average from the sample average'],
+  fit:      ['Fitting',     'fitting the subtracted curve, then proposing the next condition'],
+  idle:     ['Idle',        'no stage has reported; nothing is running'],
+  error:    ['Unavailable', 'metrics could not be computed; see the app log'],
 };
 
 // Fallback wording when the reactor is in a phase but publishes no numbers
@@ -1732,7 +1732,7 @@ function renderAlerts() {
     if (!s.quiet_hours) {
       qNote.textContent = 'off: progress and results send at any hour';
     } else if (active) {
-      qNote.textContent = `${s.quiet_hours} (your local time): IN EFFECT NOW. `
+      qNote.textContent = `${s.quiet_hours} (your local time): in effect NOW. `
         + 'Results, progress and campaign messages are held; '
         + 'safety and stall alerts still send.';
     } else {

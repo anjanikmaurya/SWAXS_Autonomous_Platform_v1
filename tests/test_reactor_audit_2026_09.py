@@ -533,7 +533,7 @@ def test_r6_the_page_says_whether_the_temperature_is_a_measurement():
     for field in ("source", "stale", "age_s"):
         assert re.search(rf"T\.{field}\b|temperature\.{field}\b", tpl), \
             f"temperature.{field} is not read by the UI"
-    assert "NOT A MEASUREMENT" in tpl
+    assert "Not a measurement" in tpl
 
 
 def test_r6_delivered_volume_is_displayed():
@@ -545,7 +545,7 @@ def test_r17_the_page_notices_when_the_app_stops_answering():
     'running · 240 °C' on screen indefinitely."""
     tpl = _tpl()
     assert "es.onerror" in tpl, "EventSource failures are still unhandled"
-    assert "DISCONNECTED" in tpl
+    assert "Disconnected" in tpl
     assert "_lastFrame" in tpl, "nothing tracks how old the last frame is"
 
 

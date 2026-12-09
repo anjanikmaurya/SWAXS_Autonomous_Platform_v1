@@ -7,6 +7,13 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### All apps: no all-caps text
+
+- One shared rule (`swaxs-tokens.css`) shows every heading, section label, badge and tab as written, never in
+  capitals, with normal letter-spacing. Status words written in capitals are now sentence case: the watchdog's
+  stage labels (Collecting, Reducing, Arming, Ready to start, …), the reactor's Stale / Not a measurement /
+  Disconnected / Arming, the hub's Standard / Autonomous.
+
 ### SAXSpoint: cake image
 
 - 2D images (step 9) and Inspect: a third image, the cake, q against the azimuthal angle χ (2° bins), each q

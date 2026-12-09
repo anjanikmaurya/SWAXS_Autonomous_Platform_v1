@@ -83,7 +83,7 @@ function harness() {
   };
 }
 
-const FLUSH = {phase: 'flushing', phase_label: 'FLUSHING',
+const FLUSH = {phase: 'flushing', phase_label: 'Flushing',
                phase_detail: '14m 05s left · pump P3'};
 let passed = 0;
 function check(name, fn) {
@@ -96,7 +96,7 @@ console.log('stage banner precedence');
 check('a finished fit does not hold the banner through the flush', h => {
   const r = h.show({pipeline: {current_stage: 'fit'}},
                    {reactor: FLUSH, fit: {state: 'done', detail: '9.8 nm'}});
-  assert.strictEqual(r.name, 'FLUSHING',
+  assert.strictEqual(r.name, 'Flushing',
     'THE BUG: current_stage is still "fit" but the reactor is flushing');
   assert.strictEqual(r.state, 'waiting', 'a flush is waiting, not running or late');
   assert.strictEqual(r.halo, 'collect', 'the reactor circle is the one to halo');
@@ -106,7 +106,7 @@ check('concurrent pipeline work is reported on the sub-line', h => {
   const r = h.show({pipeline: {current_stage: 'fit'}},
     {reactor: FLUSH,
      average: {state: 'waiting', detail: '7/10 frames', recipe_id: 'Run11_r003'}});
-  assert.strictEqual(r.name, 'FLUSHING');
+  assert.strictEqual(r.name, 'Flushing');
   assert.ok(/meanwhile/.test(r.sub), 'the pipeline work must not be lost: ' + r.sub);
   assert.ok(/waiting to average/.test(r.sub), 'grammar: ' + r.sub);
   assert.ok(/Run11_r003/.test(r.sub));
@@ -123,7 +123,7 @@ check('a stall outranks the reactor phase', h => {
 check('a live pipeline stage shows when the reactor is idle', h => {
   const r = h.show({pipeline: {current_stage: 'fit'}},
     {reactor: {phase: 'idle'}, subtract: {state: 'running', recipe_id: 'Run11_r003'}});
-  assert.strictEqual(r.name, 'SUBTRACTING');
+  assert.strictEqual(r.name, 'Subtracting');
   assert.strictEqual(r.state, 'running');
   assert.strictEqual(r.halo, 'subtract');
 });
@@ -131,43 +131,43 @@ check('a live pipeline stage shows when the reactor is idle', h => {
 check('a merely-done stage reads IDLE, not its own name', h => {
   const r = h.show({pipeline: {current_stage: 'fit'}},
                    {reactor: {phase: 'idle'}, fit: {state: 'done'}});
-  assert.strictEqual(r.name, 'IDLE',
+  assert.strictEqual(r.name, 'Idle',
     'nothing is running — the last thing to finish must not look current');
   assert.strictEqual(r.halo, null, 'nothing to halo when nothing is live');
 });
 
 check('a ready reactor says so rather than just IDLE', h => {
   const r = h.show({pipeline: {current_stage: 'fit'}},
-    {reactor: {phase: 'ready', phase_label: 'READY TO START'}, fit: {state: 'done'}});
-  assert.strictEqual(r.name, 'IDLE');
+    {reactor: {phase: 'ready', phase_label: 'Ready to start'}, fit: {state: 'done'}});
+  assert.strictEqual(r.name, 'Idle');
   assert.ok(/armed and waiting/.test(r.sub), r.sub);
 });
 
 check('collecting and ramping are distinguished by colour', h => {
   const c = h.show({pipeline: {current_stage: 'collect'}},
-    {reactor: {phase: 'collecting', phase_label: 'COLLECTING',
+    {reactor: {phase: 'collecting', phase_label: 'Collecting',
                phase_detail: '10 frames · 30s exposure'}});
-  assert.strictEqual(c.name, 'COLLECTING');
+  assert.strictEqual(c.name, 'Collecting');
   assert.strictEqual(c.state, 'running');
 
   const m = h.show({pipeline: {current_stage: 'fit'}},
-    {reactor: {phase: 'ramping', phase_label: 'RAMPING TO TEMPERATURE',
+    {reactor: {phase: 'ramping', phase_label: 'Ramping to temperature',
                phase_detail: '188 → 240 °C'}});
-  assert.strictEqual(m.name, 'RAMPING TO TEMPERATURE');
+  assert.strictEqual(m.name, 'Ramping to temperature');
   assert.strictEqual(m.state, 'waiting', 'ramping is legitimate waiting');
 });
 
 check('an e-stop is shown as a fault', h => {
   const r = h.show({pipeline: {current_stage: 'collect'}},
-    {reactor: {phase: 'estop', phase_label: 'EMERGENCY STOP',
+    {reactor: {phase: 'estop', phase_label: 'Emergency stop',
                phase_detail: 'check the reactor app'}});
-  assert.strictEqual(r.name, 'EMERGENCY STOP');
+  assert.strictEqual(r.name, 'Emergency stop');
   assert.strictEqual(r.state, 'stalled');
 });
 
 check('no loop data at all is IDLE, not a crash', h => {
   const r = h.show({}, {});
-  assert.strictEqual(r.name, 'IDLE');
+  assert.strictEqual(r.name, 'Idle');
   assert.strictEqual(r.state, 'idle');
 });
 

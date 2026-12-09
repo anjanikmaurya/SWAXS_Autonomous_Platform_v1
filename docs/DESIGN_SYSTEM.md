@@ -132,6 +132,11 @@ Single-workspace apps (quality, assistant) have the top bar only. All of it is
 styled in the shared stylesheet. Side panels that hold
 CONTENT (the assistant's knowledge base) are fine. Guarded by `tests/test_ui_icon_policy.py`.
 
+**No all-caps text** (December 2026). Headings, section labels, badges, tabs and status labels show the
+text as written, in sentence case; one rule in `swaxs-tokens.css` (`text-transform:none !important`, normal
+letter-spacing) overrides every app rule below that still says `uppercase`. Acronyms (SAXS, WAXS, …) are written
+in capitals in the source; the watchdog's stage labels and the reactor's status words are sentence case.
+
 **Instructions and form sizes** (December 2026). Every app's notes under or beside a
 setting (`.fnote`, `.hint`, `.muted`, `.sub`, `.hd-note` and the like; not status pills, the
 top bar or the sidebar) are grey, `--note`, at 14px / 1.45, from one rule in

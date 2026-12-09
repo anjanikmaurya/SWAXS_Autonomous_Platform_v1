@@ -468,3 +468,10 @@ html body :is(.fnote, .hint, .eq-desc, .muted, .sub, .step-sub, .note, .mode-not
               .i0-reject-note):not(.pill):not(.topbar *):not(#sidebar *) {
   color:var(--note); font-size:14px; line-height:1.45; }
 html body #sidebar .nav-btn.soon { opacity:1; }
+
+/* ── No all-caps text anywhere (operator, December 2026) ─────────────────────
+ * Headings, section labels, badges and tabs show the text as written (sentence
+ * case), never transformed to capitals; the wide letter-spacing that went with
+ * the capitals goes too. !important so an app's own rule or an inline style
+ * cannot bring capitals back. Acronyms (SAXS, WAXS, ...) are written that way. */
+html body *, html body *::before, html body *::after { text-transform:none !important; letter-spacing:normal !important; }

@@ -336,7 +336,7 @@ select{background:var(--surface2);border:1px solid var(--border-strong);border-r
     <div class="nav-hint" id="routeHint">Continuous flow, five pumps, SAXS/WAXS at the beamline.</div>
     <div id="sidebar-controls"><div class="nav-section-label">Pump controls</div><div class="side-ctl"><div id="armPanel" class="arm-panel" style="display:none">
         <div class="arm-head">
-          <span class="arm-badge" id="armBadge">ARMING</span>
+          <span class="arm-badge" id="armBadge">Arming</span>
           <span class="arm-text" id="armMsg"></span>
         </div>
         <div class="arm-bar" id="armBar"><i id="armBarFill"></i></div>
@@ -1403,7 +1403,7 @@ function render(st){
     if(e){
       if(T.source==='beamline' && T.stale){
         e.className='t-src bad';
-        e.textContent='STALE'+(T.age_s!=null?' '+Math.round(T.age_s)+'s':'')+': interlock blind';
+        e.textContent='Stale'+(T.age_s!=null?' '+Math.round(T.age_s)+'s':'')+': interlock blind';
         e.title='No successful read for this long. The over-temperature cut-out has nothing to compare against.';
       } else if(T.source==='beamline' && st.backend!=='real'){
         e.className='t-src warn'; e.textContent='simulated';
@@ -1416,7 +1416,7 @@ function render(st){
         e.className='t-src warn'; e.textContent='simulated';
         e.title='A simulated ramp (Simulation mode), not a measurement.';
       } else {
-        e.className='t-src bad'; e.textContent='NOT A MEASUREMENT';
+        e.className='t-src bad'; e.textContent='Not a measurement';
         e.title='No temperature source is wired. This is the ambient default and never changes, so the over-temperature interlock cannot fire. Do not use temperature arming.';
       }
     }
@@ -1523,7 +1523,7 @@ function setLive(){
     p.title='No update has arrived recently. Everything below may be out of date.';
     document.body.style.opacity='';
   } else {
-    p.className='live-pill down'; p.textContent='DISCONNECTED '+Math.round(age/1000)+'s';
+    p.className='live-pill down'; p.textContent='Disconnected '+Math.round(age/1000)+'s';
     p.title='The reactor app is not answering. This page shows the last update received, '
           + 'not live values. Check that the app is running.';
     // Dim the whole page so a stale reading cannot be mistaken for a live one.

@@ -558,7 +558,7 @@ def _temp_detail(temp: dict) -> str:
     if temp.get("stale"):
         age = temp.get("age_s")
         aged = f" ({_fmt_secs_short(age)} old)" if age else ""
-        return (f"target {tgt_s} · SENSOR READING STALE{aged} — arming will "
+        return (f"target {tgt_s} · sensor reading stale{aged} — arming will "
                 f"time out rather than open the gate")
     if not (isinstance(cur, (int, float)) and isinstance(tgt, (int, float))):
         return f"target {tgt_s}"
@@ -603,7 +603,7 @@ def _reactor_phase(reactor: dict) -> tuple[str, str, str]:
     temp = reactor.get("temperature") or {}
 
     if state == "estop":
-        return "estop", "EMERGENCY STOP", "the rig was stopped — check the reactor app"
+        return "estop", "Emergency stop", "the rig was stopped — check the reactor app"
 
     if state == "flushing":
         left = _fmt_secs_short(reactor.get("flush_remaining_s"))
@@ -612,7 +612,7 @@ def _reactor_phase(reactor: dict) -> tuple[str, str, str]:
         # The background is collected during the flush, on the clean capillary.
         if spec.get("collecting"):
             bits.append("collecting the background")
-        return "flushing", "FLUSHING", " · ".join(b for b in bits if b)
+        return "flushing", "Flushing", " · ".join(b for b in bits if b)
 
     if state == "arming":
         mode = str(reactor.get("arm_mode") or "")
@@ -621,32 +621,32 @@ def _reactor_phase(reactor: dict) -> tuple[str, str, str]:
             left = _fmt_secs_short(reactor.get("arm_remaining_s"))
             total = _fmt_secs_short(reactor.get("arm_total_s"))
             span = f"{left} of {total} left" if left and total else left
-            return "arming", "ARMING", span or "waiting out the arming delay"
+            return "arming", "Arming", span or "waiting out the arming delay"
         # Temperature-gated arming is the one an operator actually waits on,
         # so the numbers here have to be the REAL ones — and have to say so
         # when they are not. With no sensor wired, TempController.read() is
         # still the shipped stub that returns the 25 °C ambient default
         # forever; printing "25.0 → 240.0 °C (+215.0 to go)" presents that
         # placeholder as a measurement, and it will never change.
-        return "ramping", "RAMPING TO TEMPERATURE", _temp_detail(temp)
+        return "ramping", "Ramping to temperature", _temp_detail(temp)
 
     if state == "running":
         if spec.get("collecting"):
             frames, exp = spec.get("frames"), spec.get("exposure_s")
             bits = [f"{frames} frames" if frames else "",
                     f"{exp}s exposure" if exp else ""]
-            return "collecting", "COLLECTING", " · ".join(b for b in bits if b)
+            return "collecting", "Collecting", " · ".join(b for b in bits if b)
         el, dur = reactor.get("elapsed_s"), reactor.get("duration_s")
         detail = ""
         if el is not None:
             detail = _fmt_secs_short(el) + (f" of {_fmt_secs_short(dur)}" if dur else "")
-        return "synthesising", "SYNTHESISING", detail or "reagents flowing"
+        return "synthesising", "Synthesising", detail or "reagents flowing"
 
     if state == "ready":
-        return "ready", "READY TO START", "armed and waiting for the next condition"
+        return "ready", "Ready to start", "armed and waiting for the next condition"
     if state in ("", "idle"):
         return "idle", "", ""
-    return state, state.upper(), ""
+    return state, state.replace("_", " ").capitalize(), ""
 
 
 def _loop_state(probes: dict) -> dict:
