@@ -122,7 +122,7 @@ const SP_FIELDS = [   // [control id, settings path, kind or {get,set}]
   ['i_unit', 'integration.unit', map({qnm: 'q_nm^-1', qa: 'q_A^-1', tth: '2th_deg', r: 'r_mm'})],
   ['i_rb1', 'integration.rebin', map({no: 'no', bin: 'bin', logr: 'log'})], ['c6-rebin-the-1d-0', 'integration.rebin_n', 'i'], ['c6-rebin-the-1d-1', 'integration.rebin_per_decade', 'i'],
   ['i_fitcopy', 'integration.fit_copy', 'b'], ['c6-copy-for-fitting-0', 'integration.fit_copy_points', 'i'],
-  ['sp-minfrac', 'integration.min_pixel_fraction', 'n'], ['sp-tiles', 'tiles_expected', 'i'], ['c7-panorama-0', 'wait_tiles_s', minutes],
+  ['sp-minfrac', 'integration.min_pixel_fraction', 'n'], ['c7-panorama-0', 'wait_tiles_s', minutes],
   ['o_mode', 'merge.mode'], ['c8-output-files-0', 'merge.q_split', 'n'], ['c8-output-files-1', 'merge.q_bounds', nlist],
   ['o_mo', 'merge.mo'], ['o_w', 'merge.weights'], ['c8-merge-weights-0', 'merge.overlap_limit', pct], ['sp-ov', 'merge.overlap'], ['sp-pf', 'merge.prefer_finer', 'n'], ['sp-trim', 'merge.trim', 'n'],
   ['sp-wsm', 'merge.weighted_smooth_only', 'b'], ['sp-holes', 'merge.fill_holes', 'b'], ['sp-scale', 'merge.scale'],
@@ -187,7 +187,7 @@ function spTileRule(ex, by) {
   box.innerHTML = Object.entries(L).map(([k, v]) => {
     const ids = v.tiles || [];
     const head = `<div class="hint" style="margin-bottom:3px">${v.label || k}</div>`;
-    const nExp = `<div class="ir" style="margin-top:4px"><span class="hint">full panorama</span><input type="number" min="1" data-texp="${k}" style="width:56px" value="${(by || {})[k] || (by || {})[k.replace(/_\d+mm$/, '')] || ''}" placeholder="${v.most || 'auto'}"><span class="hint">tiles</span></div>`;
+    const nExp = `<div class="ir" style="margin-top:4px"><span class="hint">full panorama</span><input type="number" min="1" data-texp="${k}" style="width:64px" title="blank = automatic" value="${(by || {})[k] || (by || {})[k.replace(/_\d+mm$/, '')] || ''}" placeholder="${v.most || 'auto'}"><span class="hint">tiles</span></div>`;
     if (!ids.length) return `<div>${head}<span class="hint">single image (no panorama)</span></div>`;
     const R = Math.max(...ids.map(t => +t[0])), C = Math.max(...ids.map(t => +t[1]));
     const rows = []; for (let r = R; r >= 0; r--) rows.push(r);
@@ -285,7 +285,7 @@ function spCollect() {
   document.querySelectorAll('#sp-maskfiles input[data-sdd]').forEach(e => { if (e.value.trim()) s.masks.files[e.dataset.sdd] = e.value.trim(); });
   s.masks.shadow_by_config = Object.assign({}, s.masks.shadow_by_config || {});
   document.querySelectorAll('#sp-shadowcfg select').forEach(e => { s.masks.shadow_by_config[e.dataset.cfg] = e.value; });
-  s.tiles_expected_by_config = {};
+  s.tiles_expected_by_config = {}; s.tiles_expected = 0;   // per configuration below only (blank = automatic)
   document.querySelectorAll('#sp-tilerule input[data-texp]').forEach(e => { const n = parseInt(e.value, 10); if (n > 0) s.tiles_expected_by_config[e.dataset.texp] = n; });
   if (!s.exports.parts.length) s.exports.parts = ['file'];
   SP.fitMode = $sp('g_src').value === 'fit';

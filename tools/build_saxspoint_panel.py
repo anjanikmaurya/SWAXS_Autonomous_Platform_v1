@@ -87,10 +87,6 @@ ADDED = {
            "mask the real anisotropy as shadow."),
     "c6": ("Curve ends", '<div class="ir"><span class="hint">drop bins with fewer than</span><input type="number" id="sp-minfrac" step="0.01" style="width:70px">'
            '<span class="hint">× the median pixels per bin</span></div>', "A bin fed by a few corner pixels is not a measurement."),
-    "c7": ("Tiles per panorama", '<div class="ir"><input type="number" id="sp-tiles" min="0" style="width:70px"><span class="hint">tiles; 0 = automatic (default)</span></div>',
-           "Automatic: per configuration, source and distance, the most tiles any measurement of that kind has in the data folder "
-           "(users measure 1, 2 x 2, 3 x 3 ... panoramas, and different ones per distance); while the newest tile is less than "
-           "5 min old a measurement waits, since more may come. A number per configuration can be set under Tiles used."),
     "c8": ("Overlaps", '<div class="ir"><select id="sp-ov" style="width:340px">'
            '<option value="crossover">lowest error wins, switch at the crossover (default)</option>'
            '<option value="finest">the finest configuration wins</option>'
@@ -245,7 +241,10 @@ ADDED_AFTER = [
     ("c7", "Gapless pairs", ("Tiles used", '<div id="sp-tilerule" style="display:flex;flex-wrap:wrap;gap:18px"></div>',
         "Untick a tile to leave it out of the 1D curve of that configuration in every measurement (the panorama as seen from "
         "the sample: top row 20-22, centre 11). The centre tile is always used; the tile beside the direct beam is left out by "
-        "step 2. For one measurement only, use Inspect → Tiles. A change makes the next pass reduce those measurements again.")),
+        "step 2. For one measurement only, use Inspect → Tiles. A change makes the next pass reduce those measurements again. "
+        "Full panorama: blank = automatic (the grey number: the most tiles any measurement of that kind has in the data folder; "
+        "while the newest tile is under 5 min old a measurement waits, since more may come); a number fixes it for that "
+        "configuration, source and distance.")),
     ("c8", "Also export", ("2D images", '<div class="sp-chk">'
         '<label class="inline" style="gap:6px"><input type="checkbox" id="sp-im-det"><span>detector image (tiles stitched, mm)</span></label>'
         '<label class="inline" style="gap:6px"><input type="checkbox" id="sp-im-q"><span>q-map (q<sub>x</sub>, q<sub>y</sub>, transmission)</span></label></div>'

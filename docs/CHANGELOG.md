@@ -14,6 +14,9 @@ this file is the running summary. Dates are when the work landed on `main`.
   (`.9375rem`, weight 600; 16/18 px panels). One rule in `assets/icons/swaxs-tokens.css`, copied to each
   app's `static/`. Reduction: tick boxes no longer stretch or wrap under their text (2D images formats,
   Compare with SAXSanalysis); the sidebar note about the output folders is gone.
+- SAXSpoint step 7: the separate "Tiles per panorama" row is gone (it repeated the per-configuration "full
+  panorama" box under Tiles used). Each configuration, source and distance has one box: blank = automatic (the
+  grey number shown), a number fixes it. The page saves `tiles_expected: 0`; a value there still works from YAML.
 
 ### SAXSpoint 700: step 8, background and absolute scale (Beer-Lambert from the composition)
 
