@@ -39,6 +39,10 @@ from .naming import (DEFAULT_EXCLUDE, DEFAULT_INCLUDE, DEFAULT_STANDARDS, FileIn
 from .reader import ReadError, read_measurement
 from .rebin import rebin_log
 from .absolute import check_sources, scale_for
+from .sample_table import match as table_match, read as read_table, resolve as resolve_table, tables as unit_tables
+
+UNIT_KEYS = ("normalise_to", "thickness_mm", "thickness_by_name", "thickness_source", "composition", "composition_by_name",
+             "density_g_cm3", "density_by_name", "units_skip", "absolute_factor", "sample_table")
 from .export import ExportOptions, compare_with_export, export_curve, find_saxsanalysis_export
 
 
@@ -136,6 +140,8 @@ class PipelineSettings:
     density_g_cm3: float | None = None           # volume units from T: t = m / density
     density_by_name: dict = field(default_factory=dict)
     units_skip: tuple = ("LaB6", "AgBeh", "Water", "GC", "Glassy")   # standards: never scaled
+    sample_table: str = ""                       # CSV / Excel, one row per sample: composition, density, thickness
+                                                 #   (sample_table.py); rows typed on the page win for the same name
     # step 7
     gapless: bool = True                         # integrate gapless (shifted) shots with the others
     stitch: bool = False                         # also a stitched 2D image (for looking, not for the 1D)
@@ -448,8 +454,8 @@ class SaxspointPipeline:
         was reduced with the current settings."""
         import hashlib                                                  # noqa: PLC0415
         d = _jsonable(asdict(self.s))
-        for k in ("data_directory", "project_root", "operator", "file_settle_s", "wait_tiles_s", "exports"):
-            d.pop(k, None)
+        for k in ("data_directory", "project_root", "operator", "file_settle_s", "wait_tiles_s", "exports") + UNIT_KEYS:
+            d.pop(k, None)                                              # step 8 only redoes the merge after background
         d.get("masks", {}).pop("user_mask", None)
         cal = self.s.poni_dir / CAL_FILE
         d["_calibration"] = cal.read_text() if cal.is_file() else ""
@@ -645,6 +651,11 @@ class SaxspointPipeline:
                 after.add((sample, idx))
             self.state["to_merge"] = [t for t in self.state.get("to_merge", []) if tuple(t) != (sample, idx)]
             self._save_state()
+        ufp = self.units_fingerprint()
+        if self.s.merge.when == "after" and self.state.get("units_fp") not in (None, ufp):
+            self.log("↻ step 8 settings or the sample table changed: every sample merged after background again", "info")
+            after |= {tuple(json.loads(k)) for k in self.state.get("parts", {})}
+        self.state["units_fp"] = ufp
         if after:                                                      # merge after background
             if any(self.is_blank(s_) for s_, _ in after):              # a new Blank: every sample again
                 after |= {tuple(json.loads(k)) for k in self.state.get("parts", {})}
@@ -976,6 +987,28 @@ class SaxspointPipeline:
             notes += check_sources({(p.config, p.source, sdd[(p.config, p.source)]): p.meta["units"] for p in out})
         return out, notes
 
+    def units_fingerprint(self) -> str:
+        """Step 8's settings and the sample table's content: a change redoes only the merge after background."""
+        import hashlib                                                  # noqa: PLC0415
+        d = {k: _jsonable(getattr(self.s, k, None)) for k in UNIT_KEYS}
+        p = resolve_table(self.s.project_root, self.s.sample_table)
+        d["_table"] = read_table(p)["rows"] if p is not None else []
+        return hashlib.sha1(json.dumps(d, sort_keys=True, default=str).encode()).hexdigest()[:12]
+
+    def _unit_settings(self):
+        """The settings step 8 uses: the page's tables over the sample table's rows (the page wins)."""
+        import dataclasses                                              # noqa: PLC0415
+        comp, dens, thick, rows = unit_tables(self.s.project_root, self.s.sample_table)
+        if getattr(self, "_table_logged", None) != self.s.sample_table and self.s.sample_table:
+            p = resolve_table(self.s.project_root, self.s.sample_table)
+            for e in read_table(p)["errors"][:20]:
+                self.log(f"sample table: {e}", "warn")
+            self._table_logged = self.s.sample_table
+        s = dataclasses.replace(self.s, composition_by_name={**comp, **(self.s.composition_by_name or {})},
+                                density_by_name={**dens, **(self.s.density_by_name or {})},
+                                thickness_by_name={**thick, **(self.s.thickness_by_name or {})})
+        return s, rows
+
     @staticmethod
     def _t_raw(meta: dict) -> float:
         tb = meta.get("t_blank")
@@ -989,8 +1022,13 @@ class SaxspointPipeline:
         T_s = Ts / Tb if Tb and np.isfinite(Tb) else np.nan
         var = float(p.meta.get("transmittance_var") or 0.0) / (Tb * Tb) if Tb else 0.0
         ft = p.meta.get("sample_thickness_m")
-        return scale_for(self.s, sample, T_s, var, p.meta.get("wavelength_nm") or 0.0,
-                         file_thickness_mm=ft * 1e3 if ft else None)
+        us, rows = self._unit_settings()
+        sc = scale_for(us, sample, T_s, var, p.meta.get("wavelength_nm") or 0.0, file_thickness_mm=ft * 1e3 if ft else None)
+        pat = table_match(sample, rows)
+        page = table_match(sample, list(self.s.composition_by_name or {}) + list(self.s.density_by_name or {}))
+        if pat and not (page and len(page) >= len(pat)):
+            sc["table"] = f"{Path(self.s.sample_table).name} row {rows[pat]} ({pat})"
+        return sc
 
     def _merge_and_write(self, sample: str, idx: int, after_background: bool = False) -> list[str]:
         parts = self._load_parts(sample, idx)
@@ -1101,6 +1139,7 @@ class SaxspointPipeline:
                      + " g/cm^2") if u.get("areal_mass_g_cm2") else "",
                     f"t {u['thickness_cm'] * 10:.4g} mm ({u.get('from', '')})" if u.get("thickness_cm") else "",
                     f"K {u['K']:g}" if u.get("K") else "no K"]
+            bits.append(f"from {u['table']}" if u.get("table") else "")
             return f"{p.config} {p.source}: " + ", ".join(b for b in bits if b)
         u0 = next(u for u in us if u.get("divide"))
         return (f"Units: {u0['units']} ({u0.get('composition') or ''}); " + "; ".join(one(p) for p in parts))

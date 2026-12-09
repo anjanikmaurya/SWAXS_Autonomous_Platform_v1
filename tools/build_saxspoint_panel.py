@@ -535,6 +535,9 @@ def background_step(soup) -> None:
         '<table class="sp-tbl" id="sp-density-pat"><tr><th>Sample name contains</th><th>Density (g/cm³)</th></tr>'
         + "".join(f'<tr><td><input id="sp-dens-p{i}" placeholder="add a pattern"></td><td><input id="sp-dens-v{i}" placeholder="g/cm³"></td></tr>' for i in range(3))
         + '</table>', "html.parser"))
+    for h in mass.select(".hint"):
+        if h.get_text(strip=True) == "composition":
+            h.string = "or type the composition here (a few samples)"
     code = mass.find("code")
     if code is not None:
         code.string = "I = K · (I_sample − I_Blank) / m,  m = −ln(T / T_Blank) / (µ/ρ)"
@@ -549,7 +552,20 @@ def background_step(soup) -> None:
         '<span class="fnote">On top of step 5\'s normalisation (t, I₀, T, ΔΩ). Optional, per sample: only samples with a composition '
         '(or a thickness) are scaled; the Blank and the standards never are. Only with Background = After background.</span></div>', "html.parser")
     ucell = units.select_one(".cell")
-    ucell.insert(1, vol); ucell.insert(2, mass)
+    table = BeautifulSoup(
+        '<div class="opt" data-show="sp-units:mass|volume"><div class="subopt">'
+        '<div class="ir" style="flex-wrap:wrap"><span class="hint" style="white-space:nowrap">sample table</span><input type="text" id="sp-stable" style="width:240px;flex:0 1 240px" '
+        'placeholder="e.g. samples.csv or samples.xlsx">'
+        '<button class="btn btn-ghost btn-sm" type="button" onclick="openBrowser(\'sp-stable\',\'file\')">Browse…</button>'
+        '<button class="btn btn-ghost btn-sm" type="button" onclick="spTableCreate()">Create from the data folder</button>'
+        '<button class="btn btn-ghost btn-sm" type="button" onclick="spTableCheck()">Check</button></div>'
+        '<div id="sp-stable-res"></div>'
+        '<span class="hint">For many samples: one row per sample (or part of a name) with <b>sample</b>, <b>composition</b>, '
+        'and for volume units <b>density_g_cm3</b> or <b>thickness_mm</b>; blank = not given, other columns ignored. '
+        '<b>Create from the data folder</b> writes the table with every sample already listed: open it in Excel, fill in the '
+        'formulas, save (CSV or .xlsx), then Check. Read again whenever it changes, also during a run; rows typed below win '
+        'for the same name.</span><span class="new-tag">added December 2026</span></div></div>', "html.parser")
+    ucell.insert(1, table); ucell.insert(2, vol); ucell.insert(3, mass)
     fg.append(units)
     lab, cell = take(c5, "Absolute-scale check")
     lab.string = "Absolute-scale check (K)"
@@ -590,7 +606,10 @@ def build() -> str:
 #tab-sp-setup label.inline,#tab-sp-setup .sp-chk label{font-size:.9375rem;font-weight:500;color:var(--txt)}
 #tab-sp-setup .cell>label.inline{flex-wrap:nowrap;align-items:flex-start}
 #tab-sp-setup .ir>label.inline{flex:0 0 auto;flex-wrap:nowrap}
-#tab-sp-setup .ir{flex-wrap:wrap}
+#tab-sp-setup .ir:has(>label.inline){flex-wrap:wrap}
+#sp-stable-res{font-size:14px;line-height:1.45}
+#sp-stable-res .warn{color:var(--warn-text)}
+#sp-stable-res .st-done{color:var(--ok-text)}
 #tab-sp-setup .cell>label.inline>input{margin-top:3px}
 #tab-sp-setup label.inline>input[type=checkbox],#tab-sp-setup label.inline>input[type=radio]{flex:0 0 auto}
 </style>""")

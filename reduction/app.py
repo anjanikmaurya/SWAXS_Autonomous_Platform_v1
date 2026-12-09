@@ -1724,6 +1724,28 @@ def sp_abscheck():
         return _sp_err(e)
 
 
+@app.route("/api/saxspoint/sample_table", methods=["GET", "POST"])
+def sp_sample_table():
+    """GET: the sample table read against the data folder (step 8). POST {path, create: true}:
+    write a table with one row per sample of the data folder (never over an existing file)."""
+    try:
+        from src.reduction.saxspoint import sample_table as st              # noqa: PLC0415
+        from src.reduction.saxspoint.pipeline import SaxspointPipeline      # noqa: PLC0415
+        root = _sp_project()
+        s = load_settings(root)
+        samples = sorted({m.sample for m in SaxspointPipeline(s, log=lambda *a, **k: None).measurements()[0]})
+        if request.method == "POST":
+            b = request.get_json(force=True) or {}
+            path = (b.get("path") or "samples.csv").strip()
+            n = st.write_template(st.resolve(root, path), samples, [s.merge.blank, *s.units_skip])
+            s.sample_table = path
+            save_settings(s)
+            return jsonify({"ok": True, "created": path, "rows": n, **st.overview(s, samples)})
+        return jsonify({"ok": True, **st.overview(s, samples)})
+    except Exception as e:                                   # noqa: BLE001
+        return _sp_err(e)
+
+
 @app.route("/api/saxspoint/standards")
 def sp_standards():
     """Calibration standards found in the data directory (Fit now, the q check)."""

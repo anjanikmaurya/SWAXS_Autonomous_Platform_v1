@@ -107,7 +107,7 @@ const SP_FIELDS = [   // [control id, settings path, kind or {get,set}]
   ['c4-beam-centre-1', 'integration.manual_centre_rc.1', 'n'], ['c4-beam-centre-2', 'integration.manual_centre_rc.0', 'n'],
   ['n_t', 'integration.divide_time', 'b'], ['n_i0', 'integration.divide_i0', 'b'], ['sp-i0abs', 'integration.i0_absorber', 'b'], ['n_T', 'integration.divide_transmission', 'b'], ['n_sa', 'integration.solid_angle', 'b'],
   ['c5-normalise-by-0', 'thickness_mm', 'nn'], ['c5-normalise-by-7', 'composition'],
-  ['sp-units', 'normalise_to'], ['sp-density', 'density_g_cm3', 'nn'],
+  ['sp-units', 'normalise_to'], ['sp-density', 'density_g_cm3', 'nn'], ['sp-stable', 'sample_table'],
   ['n_tc', 't_check', 'b'], ['c5-transmission-check-1', 't_images_tol', pct], ['c5-transmission-check-2', 'i0_drift_tol', pct],
   ['c5-transmission-check-3', 't_between_tol', pct], ['n_tcf', 't_fail'], ['sp-tblank', 't_blank'], ['c5-transmission-check-0', 't_spread_tol', pct],
   ['n_de', 'integration.detector_efficiency', 'b'], ['n_sa2', 'integration.self_absorption', 'b'], ['c5-self-absorption-0', 'integration.self_absorption_min_deg', 'n'],
@@ -239,6 +239,7 @@ function spFill(s) {
 
   $sp('n_msrc').value = Object.keys(s.composition_by_name || {}).length ? 'pat' : 'all';
   SP.loading = false; evalShow(); spSum();
+  if (s.normalise_to && s.normalise_to !== 'relative') spTableCheck();
 }
 const SP_DENS = ['sp-dens-p0', 'sp-dens-v0', 'sp-dens-p1', 'sp-dens-v1', 'sp-dens-p2', 'sp-dens-v2'];
 function spPairs(ids, obj) { const ks = Object.keys(obj); for (let i = 0; i < ids.length; i += 2) {
@@ -478,6 +479,34 @@ async function spDrawSave() {
 }
 
 // ── step 5: absolute-scale check ─────────────────────────────────────────────
+// ── step 8: the sample table (composition, density, thickness per sample) ─────────
+function spTableShow(r) {
+  const el = $sp('sp-stable-res'); if (!el) return;
+  if (!r.ok) { el.innerHTML = `<span class="warn">${r.error || 'failed'}</span>`; return; }
+  const esc = t => String(t == null ? '' : t).replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'})[c]);
+  const head = r.file ? (r.exists ? `<b>${r.rows}</b> row(s) read from <span class="mono">${esc(r.file)}</span>` : `<span class="warn">${esc(r.file)} not found</span>`) : 'no sample table: only the rows typed below are used';
+  const miss = r.missing.length ? `<br><span class="warn">⚠ ${r.missing.length} sample(s) without a composition stay relative: ${r.missing.map(esc).join(', ')}</span>` : '<br><span class="st-done">✓ every sample has a composition (or is the Blank / a standard)</span>';
+  const errs = r.errors.length ? '<br><span class="warn">' + r.errors.map(esc).join('<br>') + '</span>' : '';
+  const unused = r.unused.length ? `<br><span class="hint">rows matching no sample in the data folder: ${r.unused.map(esc).join(', ')}</span>` : '';
+  const rows = r.samples.map(o => `<tr${!o.from && !o.never ? ' style="color:var(--warn-text)"' : ''}><td>${esc(o.sample)}</td><td class="mono">${esc(o.composition) || (o.never ? '' : '-')}</td>` +
+    `<td>${o.density == null ? '' : esc(o.density)}</td><td>${o.thickness_mm == null ? '' : esc(o.thickness_mm)}</td><td class="hint">${o.never ? esc(o.never) + ': never scaled' : (esc(o.from) || 'stays relative')}</td></tr>`).join('');
+  el.innerHTML = `<div style="margin:6px 0">${head}${miss}${errs}${unused}</div>` + (r.samples.length ?
+    `<details${r.missing.length || r.errors.length ? ' open' : ''}><summary class="hint" style="cursor:pointer">what each sample will use (${r.samples.length})</summary>` +
+    `<table class="sp-tbl"><tr><th>Sample</th><th>Composition</th><th>Density (g/cm³)</th><th>Thickness (mm)</th><th>From</th></tr>${rows}</table></details>` : '');
+}
+async function spTableCheck() {
+  const el = $sp('sp-stable-res'); if (el) el.textContent = 'reading…';
+  try { spTableShow(await (await fetch('/api/saxspoint/sample_table')).json()); } catch (e) { spTableShow({ok: false, error: String(e)}); }
+}
+async function spTableCreate() {
+  const path = $sp('sp-stable').value.trim() || 'samples.csv';
+  const r = await (await fetch('/api/saxspoint/sample_table', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({path})})).json();
+  if (r.ok) { $sp('sp-stable').value = r.created; if (SP.settings) SP.settings.sample_table = r.created;
+    alert(`${r.created} written in the project folder with ${r.rows} sample(s). Open it in Excel, fill in the composition (and density or thickness for volume units), save, then press Check.`); }
+  spTableShow(r);
+}
+document.addEventListener('change', ev => { if (ev.target && (ev.target.id === 'sp-stable' || ev.target.id === 'sp-units')) setTimeout(() => { if ($sp('sp-units').value !== 'relative') spTableCheck(); }, 1200); });
+
 async function spAbsCheck() {
   const find = name => { const m = (SP.ms || []).concat(SP.stds || []).find(x => name && (x.sample === name || (x.name || '').indexOf(name) >= 0)); return m && m.key; };
   const kind = $sp('n_std').value, d = parseFloat($sp('c5-normalise-by-0').value);

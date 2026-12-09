@@ -7,6 +7,14 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint step 8: the sample table
+
+- Composition, density and thickness for many samples from a CSV or Excel file in the project (`sample_table`),
+  one row per sample or name pattern; "Create from the data folder" writes it with every sample listed, "Check"
+  shows what each sample will use, bad rows (by row number) and samples that stay relative. Read again when it
+  changes, also during a run; a change redoes only the merges after background (step-8 settings no longer
+  count as "older settings" for the reductions). Page rows win for the same name; headers name the row used.
+
 ### All apps: grey instructions, one form size
 
 - Instructions (the notes under or beside a setting) are grey in every app (`--note`, AA in both themes), so

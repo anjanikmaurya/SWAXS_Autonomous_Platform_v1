@@ -336,6 +336,16 @@ a pass every N seconds).
   each `*_sub.dat` has a "Units:" line (per configuration T/T_Blank, µ/ρ, m ± error or t, K); the manifest
   has `absolute_units.per_configuration`; Inspect shows "Units (step 8)". With When to merge = Here (before
   background) everything stays relative. Code: `src/reduction/saxspoint/absolute.py`.
+  **Many samples: the sample table** (step 8, shown with per mass / per volume): a CSV or Excel file in the
+  project, one row per sample or part of a name, columns `sample`, `composition`, `density_g_cm3`,
+  `thickness_mm` (found by name in any case and order; also name / formula / density / thickness; other
+  columns such as notes are ignored; blank = not given). **Create from the data folder** writes
+  `samples.csv` (or .xlsx) with every sample already listed, the Blank and standards marked; fill it in Excel
+  and press **Check**: rows read, rows with a bad formula or number (row number given, left out), samples that
+  will stay relative, and what each sample will use and from where. Read again whenever it changes, also
+  during a run: a change (or any step-8 setting) redoes only the merges after background, not the
+  reductions. Rows typed on the page win for the same name. The `_sub.dat` header says which row was used.
+  Code: `src/reduction/saxspoint/sample_table.py`.
 - **Overlaps** (step 9, default *lowest error wins*): at each q the configuration with the lowest error per
   unit q (σ/I × √bin width, over ±3 % in q) is used, a finer one kept while within 1.5 × the best. Every
   point is a measured point of one configuration (peaks keep their resolution); the noisy end of a

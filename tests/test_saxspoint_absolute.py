@@ -1,7 +1,9 @@
 """Step 8: Beer-Lambert mass / volume scale after background, per configuration, optional per sample."""
 from __future__ import annotations
 
+import os
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
@@ -114,3 +116,55 @@ def test_the_longest_matching_pattern_wins():
     tab = {"FAU": "Na2Al2Si4O12", "NiFAU": "NiNa2Al2Si4O12", "SiO2": "SiO2", "NiSiO2": "NiSi4O8"}
     assert by_name("NiFAU_D1", "", tab) == "NiNa2Al2Si4O12" and by_name("FAU_C1", "", tab) == "Na2Al2Si4O12"
     assert by_name("NiSiO2_D4", "", tab) == "NiSi4O8" and by_name("SiO2_D3", "", tab) == "SiO2"
+
+
+# ── the sample table (CSV / Excel) ───────────────────────────────────────────
+def test_sample_table_csv_any_column_names_and_errors(tmp_path):
+    from src.reduction.saxspoint.sample_table import read                  # noqa: PLC0415
+    p = tmp_path / "s.csv"
+    p.write_text("Note;Sample Name;Formula;Density (g/cm3)\nx;FAU;Na2Al2Si4O12;\ny;NiFAU;Ni0.1Na2Al2Si4O12;1,9\n"
+                 "z;Bad;Qz2;\nw;Neg;SiO2;-1\n;;;\n")
+    t = read(p)
+    rows = {r["sample"]: r for r in t["rows"]}
+    assert rows["FAU"]["composition"] == "Na2Al2Si4O12" and rows["NiFAU"]["density"] == pytest.approx(1.9)
+    assert "composition" not in rows["Bad"] and "density" not in rows["Neg"]
+    assert any("row 4 (Bad)" in e for e in t["errors"]) and any("row 5 (Neg)" in e for e in t["errors"])
+
+
+def test_sample_table_template_and_excel(tmp_path):
+    from src.reduction.saxspoint.sample_table import read, write_template  # noqa: PLC0415
+    p = tmp_path / "s.xlsx"
+    assert write_template(p, ["FAU_C1", "Blank_C4", "LaB6"], ["Blank", "LaB6"]) == 3
+    with pytest.raises(FileExistsError):
+        write_template(p, ["x"], [])
+    import openpyxl                                                          # noqa: PLC0415
+    wb = openpyxl.load_workbook(p)
+    ws = wb.active
+    assert [c.value for c in ws[1]][:2] == ["sample", "composition"] and ws["E2"].value == "Blank: never scaled"
+    ws["B3"] = "SiO2"                                                        # FAU_C1 (sorted after Blank_C4)
+    wb.save(p)
+    assert {r["sample"]: r.get("composition") for r in read(p)["rows"]}["FAU_C1"] == "SiO2"
+
+
+def test_pipeline_uses_the_table_page_rows_win_and_a_change_redoes_the_merge(tmp_path, monkeypatch):
+    from src.reduction.saxspoint.sample_table import overview              # noqa: PLC0415
+    monkeypatch.setenv("SWAXS_SLACK_WEBHOOK_URL", "")
+    data = tmp_path / "frames"
+    for name, T in (("FAU_C1", 0.37), ("MFI_A3", 0.37), ("Blank_C4", 0.9)):
+        _old(write_h5z(data / name / f"{name}_000_SAXS_CuSource" / _fn(100), dist_m=0.10, T=T))
+    proj = _project(tmp_path)
+    (proj / "samples.csv").write_text("sample,composition\nFAU,SiO2\n")
+    st = lambda **kw: _settings(data, proj, merge=MergeOptions(when="after"), normalise_to="mass",   # noqa: E731
+                                sample_table="samples.csv", **kw)
+    SaxspointPipeline(st()).run_once()
+    sub = lambda n: (proj / "1D" / "SAXS" / "Subtracted" / f"{n}_0001_SAXS_sub.dat").read_text()     # noqa: E731
+    assert "from samples.csv row 2 (FAU)" in sub("FAU_C1") and "Units: relative" in sub("MFI_A3")
+    ov = overview(st(), ["FAU_C1", "MFI_A3", "Blank_C4"])
+    assert ov["missing"] == ["MFI_A3"] and [o["never"] for o in ov["samples"] if o["sample"] == "Blank_C4"] == ["the Blank"]
+    time.sleep(0.01)
+    (proj / "samples.csv").write_text("sample,composition\nFAU,SiO2\nMFI,SiO2\n")
+    os.utime(proj / "samples.csv", (time.time() + 5, time.time() + 5))
+    SaxspointPipeline(st()).run_once()                                       # nothing new: only the table changed
+    assert "row 3 (MFI)" in sub("MFI_A3")
+    SaxspointPipeline(st(composition_by_name={"FAU": "Al2O3"})).run_once()   # the page wins for the same name
+    assert "Al2O3" in sub("FAU_C1") and "samples.csv" not in sub("FAU_C1")
