@@ -7,6 +7,19 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint 700: the tile beside the beamstop is left out
+
+- The steps in the Blank's merged curve (all samples, visible on the Blank) came from one tile: the one
+  next to the beam (Pano21), where the beam is not behind the beamstop (it moves with the detector). On
+  the Blank it reads 1.3-3.4x the centre tile at every q they share (SAXS q 0.5-2, 20-80 mm from the
+  beam), decaying with distance; the other eight tiles agree within a few %. Its pixels joining the
+  average at the disc edge (q 0.2 with 8 mm, 0.5 with 20 mm) and the other tiles at q 0.96 made the steps.
+- Default now "leave the tile out" (step 2, Direct beam in a panorama tile). Deviation of the 9-tile
+  curve from the centre tile alone, median: Blank SAXS 22 % -> 6 %, WAXS 6.3 -> 3.7 %, Extreme WAXS
+  1.3 -> 0.7 %; FAU unchanged (0.7-0.9 %). No q range is lost.
+- Not the holder: its countersunk holes shadow the Extreme WAXS panorama at high 2θ (the 44-46° cut), but
+  SAXS q 0.2-2 is 2θ < 3°, and the lower tiles agree with the centre tile.
+
 ### SAXSpoint 700: merged curve in order of distance, then source
 
 - "Lowest error wins" now gives each configuration one contiguous q range, in order SAXS -> WAXS ->

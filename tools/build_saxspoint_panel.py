@@ -383,6 +383,14 @@ def update_wording(soup) -> None:
                 '(logged); samples are redone when a new Blank arrives. Do not run the Background app on these samples as well.</span>'
                 '<span class="new-tag">added December 2026</span></div>', "html.parser"))
     # defaults of December 2026 (the page shows them until the settings load)
+    sel = soup.find(id="m_db")
+    if sel is not None:
+        for o in sel.find_all("option"):
+            if o.has_attr("selected"):
+                del o["selected"]
+            if o.get("value") == "drop":
+                o["selected"] = ""
+                o.string = "leave the tile out (default)"
     e = soup.find(id="c2-direct-beam-in-a-panoram-0")
     if e is not None:
         e["value"] = "20"
@@ -451,7 +459,7 @@ def build() -> str:
                  ("project 2D/SAXS", "project 2D"),
                  (">also a stitched 2D image<", ">also the stitched image as arrays in extra/ (the pictures: step 8, 2D images)<"),
                  ("Mask, leave out, or keep.</td><td>mask, 2 mm</td><td>0.5 to 10 mm</td>",
-                  "Mask, leave out, or keep. 20 mm: in the tile beside the stop the beam is not behind the beamstop; its tails read up to 20x high near the beam (Blank) and 1.06x at 16-22 mm. The centre tile measures the same q.</td><td>mask, 20 mm</td><td>2 to 30 mm</td>"),
+                  "Leave out (default), mask a disc, or keep. In the tile beside the stop the beam is not behind the beamstop: on the Blank that tile reads 1.3-3.4x the centre tile at every q they share, so a disc is not enough. The other tiles measure the same q.</td><td>leave the tile out</td><td>or a disc of 2 to 30 mm</td>"),
                  ("when a SAXSanalysis 1D export of the same measurement is found",
                   "when a SAXSanalysis 1D export of the same measurement is found (WAXS and Extreme WAXS; its SAXS exports are not in counts)"),
                  ("Tick the stitched 2D image only to look at the pattern or draw masks.",

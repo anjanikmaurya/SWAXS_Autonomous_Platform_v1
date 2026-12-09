@@ -27,7 +27,13 @@ class MaskOptions:
     arm: str = "auto"                           # auto / up / down / left / right / none
     threshold_on: bool = True
     threshold: tuple[float, float] = (0.0, 1e100)   # keep min <= I <= max (zero counts are data)
-    direct_beam: str = "mask"                   # mask / drop (leave the tile out) / keep (diagnostics only)
+    # drop (leave the tile out; default since December 2026) / mask (a disc of direct_beam_radius_mm) /
+    # keep (diagnostics). In the tile beside the stop the beam is not behind the beamstop (it moves with
+    # the detector): on the empty-holder Blank that tile read 1.3-3.4x the centre tile at every q it
+    # shares with it (SAXS q 0.5-2, i.e. 20-80 mm from the beam), so a disc is not enough; it made the
+    # steps in the Blank's curve (median deviation from the centre tile 22 % with a 20 mm disc, 6 %
+    # without the tile). The centre tile and the others measure the same q.
+    direct_beam: str = "drop"
     direct_beam_radius_mm: float = 20.0         # disc round the direct beam in a tile beside the stop (December
     # 2026). In that tile (Pano21: the beam 6 px off its edge, not behind the beamstop, which moves with the
     # detector) the unblocked beam's tails add counts: on the empty-holder Blank it reads 9-23x the centre

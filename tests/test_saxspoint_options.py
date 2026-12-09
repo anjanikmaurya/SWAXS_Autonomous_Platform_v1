@@ -259,7 +259,7 @@ def test_seam_check_flags_a_tile_on_another_scale(tmp_path):
     for pair, flagged in (((a, b), False), ((a, c), True)):
         g, _ = tile_geometries(list(pair), CAL, centre="file")
         import dataclasses  # noqa: PLC0415
-        mk, _ = build_masks(list(pair), g, dataclasses.replace(NO, direct_beam_radius_mm=1.0))   # 8 mm would cover this tiny tile
+        mk, _ = build_masks(list(pair), g, dataclasses.replace(NO, direct_beam="mask", direct_beam_radius_mm=1.0))   # tiny tiles
         comb = [combine_frames(t) for t in pair]
         r = seam_check(list(pair), g, mk, comb, [None, None], [1.0, 1.0])
         assert bool(r["flagged"]) is flagged, r

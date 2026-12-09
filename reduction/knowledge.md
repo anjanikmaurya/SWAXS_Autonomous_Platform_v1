@@ -306,8 +306,8 @@ a pass every N seconds).
   efficiency (matters for Mo), flat-sample self-absorption, polarisation p = 0. Relative units only;
   absolute units come after the Blank is subtracted.
 - **Masks**: the beamstop moves with the detector (one shadow, disc + arm, on the same pixels in every
-  tile); the direct beam is masked in a tile it falls next to (a disc of 20 mm: in that tile the beam is not
-  behind the beamstop, and its tails read up to 20x high near the beam on the Blank); the sample-holder shadow at high angles
+  tile); the tile the direct beam falls next to is left out by default (in it the beam is not behind the
+  beamstop, and on the Blank it reads 1.3-3.4x the centre tile at every shared q; the other tiles cover that q); the sample-holder shadow at high angles
   is found automatically (isotropic samples; switch off for oriented ones) and the data are cut where it
   covers most of the ring (2θ = 44° on the reference Extreme WAXS panoramas). It is set per configuration
   (default off for SAXS, on for WAXS and Extreme WAXS). The search runs on the image divided by its mean
