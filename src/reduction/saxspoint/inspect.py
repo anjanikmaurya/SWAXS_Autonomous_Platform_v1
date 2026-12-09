@@ -130,7 +130,7 @@ def sample_view(s, sample: str, idx: int, points: int = 900) -> dict:
         p = out_root / rec["path"]
         d = _read(p) if p.is_file() else None
         imgs = {}
-        for kind in ("detector", "qmap"):
+        for kind in ("detector", "qmap", "cake"):
             hits = sorted(img_dir.glob(f"{sample}_{rec['config']}_{rec['source']}_{int(idx):04d}_{kind}.*"))
             hits = [h for h in hits if h.suffix.lower() in (".png", ".jpg", ".svg")]
             if hits:

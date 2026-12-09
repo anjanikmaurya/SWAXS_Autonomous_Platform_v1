@@ -29,7 +29,7 @@
   <div class="spi-opts">
    <label class="inline" style="gap:6px"><input type="checkbox" id="spi-o-sum" checked onchange="spiRender()"><span>what was used</span></label>
    <label class="inline" style="gap:6px"><input type="checkbox" id="spi-o-1d" checked onchange="spiRender()"><span>1D curves</span></label>
-   <label class="inline" style="gap:6px"><input type="checkbox" id="spi-o-2d" checked onchange="spiRender()"><span>2D images (detector, q-map)</span></label>
+   <label class="inline" style="gap:6px"><input type="checkbox" id="spi-o-2d" checked onchange="spiRender()"><span>2D images (detector, q-map, cake)</span></label>
    <label class="inline" style="gap:6px"><input type="checkbox" id="spi-o-beam" onchange="spiRender()"><span>beam images and T (read from the raw files, a few s each)</span></label>
   </div>
   <span class="fnote">Everything the pipeline used and wrote for one sample, per distance and source: to check the reduction before
@@ -196,8 +196,8 @@ function spiMerge(v) {
 }
 function spi2D(v) {
   const figs = [];
-  v.configs.forEach(c => ['detector', 'qmap'].forEach(k => { const rel = (c.images || {})[k];
-    figs.push(rel ? `<figure><img loading="lazy" src="/api/saxspoint/inspect/file?rel=${encodeURIComponent(rel)}"><figcaption>${c.config} ${c.source}: ${k === 'qmap' ? 'q-map (q_x, q_y)' : 'detector, tiles stitched (mm)'}</figcaption></figure>`
+  v.configs.forEach(c => ['detector', 'qmap', 'cake'].forEach(k => { const rel = (c.images || {})[k];
+    figs.push(rel ? `<figure><img loading="lazy" src="/api/saxspoint/inspect/file?rel=${encodeURIComponent(rel)}"><figcaption>${c.config} ${c.source}: ${({qmap: 'q-map (q_x, q_y)', cake: 'cake: q vs χ, ÷ ring mean', detector: 'detector, tiles stitched (mm)'})[k]}</figcaption></figure>`
               : `<figure><div class="hint" style="padding:30px;border:1px dashed var(--border);border-radius:6px">${c.config} ${c.source}: no ${k} image (step 9, 2D images; then Reprocess)</div></figure>`); }));
   $sp('spi-2d').innerHTML = figs.join('');
 }

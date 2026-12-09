@@ -148,7 +148,7 @@ class PipelineSettings:
     stitch_bins: tuple | None = None             # None: one pixel pitch
     stitch_average: bool = True                  # average the pixels in a cell (else sum)
     stitch_overlap: str = "one"                  # where tiles overlap: one (the tile farthest from its edge) / average
-    images_2d: tuple = ("detector", "qmap")      # 2D images per measurement: detector (stitched, mm) and/or qmap
+    images_2d: tuple = ("detector", "qmap")      # 2D images per measurement: detector (stitched, mm), qmap, cake (q, chi)
     images_2d_formats: tuple = ("png",)          # png / jpg / tif / pdf / svg
     images_2d_data: tuple = ()                   # the arrays as well: npz (with axes) / tif (32-bit) / edf
     images_2d_folder: str = "SAXS/Reduction/2D"  # inside the output folder (1D/), or an absolute folder
@@ -698,8 +698,8 @@ class SaxspointPipeline:
         return True
 
     def _images_2d(self, m, tiles, cal, masks, idx: int) -> list[str]:
-        """The detector image and the q-map of this measurement (images.py), for the eye."""
-        kinds = [k for k in (self.s.images_2d or ()) if k in ("detector", "qmap")]
+        """The detector image, the q-map and the cake of this measurement (images.py), for the eye."""
+        kinds = [k for k in (self.s.images_2d or ()) if k in ("detector", "qmap", "cake")]
         if not kinds:
             return []
         import dataclasses                                              # noqa: PLC0415
@@ -717,8 +717,8 @@ class SaxspointPipeline:
                     f"{len(tiles)} tile(s), {nfr} x {c0.count_time:g} s")
             out = []
             for k in kinds:
-                im = images.detector_image(tiles, geoms, mlist, comb) if k == "detector" else \
-                    images.qmap_image(tiles, geoms, mlist, comb)
+                im = {"detector": images.detector_image, "qmap": images.qmap_image,
+                      "cake": images.cake_image}[k](tiles, geoms, mlist, comb)
                 out += images.write(im, base.with_name(base.name + "_" + k), title=what,
                                     formats=self.s.images_2d_formats, data=self.s.images_2d_data)
             del geoms, mlist, comb

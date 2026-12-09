@@ -1,5 +1,7 @@
 """2D images of one measurement for the eye: the detector image (all tiles stitched, mm from the
-beam) and the q-map (q_x, q_y, transmission geometry), in counts per pixel summed over the frames used.
+beam) and the q-map (q_x, q_y, transmission geometry), in counts per pixel summed over the frames used,
+and the cake: q against the azimuthal angle chi, each q column divided by its mean round the ring, so
+any change of intensity with direction (orientation, texture, the holder shadow) stands out as colour.
 
 * Every measured pixel is shown: only bad pixels, module gaps, beamstop and direct beam are
   masked (the holder shadow and the 2theta cut belong to the 1D curves; seeing the shadow here is
@@ -10,7 +12,7 @@ beam) and the q-map (q_x, q_y, transmission geometry), in counts per pixel summe
   optionally as npz (with the axes), 32-bit tif or edf (image only).
 
 Written by the pipeline to ``<out>/<images_2d_folder>`` (default 1D/SAXS/Reduction/2D) as
-``<sample>_<config>_<source>_<index>_detector.<ext>`` and ``..._qmap.<ext>``.
+``<sample>_<config>_<source>_<index>_detector.<ext>``, ``..._qmap.<ext>`` and ``..._cake.<ext>``.
 """
 from __future__ import annotations
 
@@ -84,6 +86,64 @@ def qmap_image(tiles, geoms, masks, comb, cells: int | None = None) -> dict:
             "qx": 0.5 * (ex[1:] + ex[:-1]), "qy": 0.5 * (ey[1:] + ey[:-1])}
 
 
+def _q_chi(m, g):
+    py, px = m.pixel_size_m
+    R, C = np.indices(m.shape)
+    x = (C - g.beam_rc[1]) * px
+    y = -(R - g.beam_rc[0]) * py
+    tth = np.arctan2(np.hypot(x, y), g.distance_m) if not (g.rot1 or g.rot2) else g.two_theta()
+    q = 4 * np.pi / (m.wavelength_m * 1e9) * np.sin(tth / 2)
+    edge = np.minimum(np.minimum(R, m.shape[0] - 1 - R), np.minimum(C, m.shape[1] - 1 - C))
+    return q, np.degrees(np.arctan2(y, x)), edge
+
+
+def cake_image(tiles, geoms, masks, comb, nq: int = 400, nchi: int = 180) -> dict:
+    """I(q, chi) / <I>_chi(q): q (nm^-1) across, chi (deg; 0 = right, 90 = up, seen from the sample)
+    up. Counts per pixel, one tile per cell where tiles overlap, then each q column divided by its
+    mean over the directions measured; 1 = the ring average. No data: blank."""
+    per = []
+    for m, g, mk, cnt in zip(tiles, geoms, masks, _counts(comb, tiles)):
+        q, chi, edge = _q_chi(m, g)
+        ok = ~mk & np.isfinite(cnt) & (q > 0)
+        if ok.any():
+            per.append((q[ok], chi[ok], cnt[ok], edge[ok].astype(float)))
+        del q, chi, edge
+    if not per:
+        return {"image": np.full((1, 1), np.nan), "extent": [0, 1, -180, 180], "origin": "lower", "kind": "ratio",
+                "xlabel": "q (nm$^{-1}$)", "ylabel": "χ (°)"}
+    q0 = min(p[0].min() for p in per); q1 = max(p[0].max() for p in per)
+    eq, ec = np.linspace(q0, q1, nq + 1), np.linspace(-180, 180, nchi + 1)
+    S = np.zeros((nchi, nq)); N = np.zeros((nchi, nq)); best = np.full((nchi, nq), -1.0)
+    for q, chi, v, e in per:
+        s_, _, _ = np.histogram2d(chi, q, bins=[ec, eq], weights=v)
+        n_, _, _ = np.histogram2d(chi, q, bins=[ec, eq])
+        e_, _, _ = np.histogram2d(chi, q, bins=[ec, eq], weights=e)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            sc = np.where(n_ > 0, e_ / n_, -1.0)
+        t = sc > best
+        S[t], N[t], best[t] = s_[t], n_[t], sc[t]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        img = np.where(N > 0, S / N, np.nan)
+        ring = np.nanmean(img, axis=0)
+        rel = img / np.where(ring > 0, ring, np.nan)[None, :]
+    return {"image": rel, "extent": [float(eq[0]), float(eq[-1]), -180.0, 180.0], "origin": "lower", "kind": "ratio",
+            "xlabel": "q (nm$^{-1}$)", "ylabel": "χ (°)  0 = right, 90 = up",
+            "q": 0.5 * (eq[1:] + eq[:-1]), "chi": 0.5 * (ec[1:] + ec[:-1]), "ring_mean": ring}
+
+
+def _render_ratio(ax, img, extent):
+    """Intensity / ring mean on a diverging scale centred at 1; limits from the data."""
+    import copy                                                        # noqa: PLC0415
+    import matplotlib.pyplot as plt                                    # noqa: PLC0415
+    d = np.abs(img[np.isfinite(img)] - 1)
+    span = float(np.clip(np.percentile(d, 98) if d.size else 0.5, 0.05, 1.0))
+    cm = copy.copy(plt.get_cmap("RdBu_r"))
+    cm.set_bad((1, 1, 1, 0))
+    art = ax.imshow(img, origin="lower", extent=extent, cmap=cm, vmin=1 - span, vmax=1 + span,
+                    interpolation="nearest", aspect="auto")
+    return art, {"label": f"intensity / mean round the ring (1 = average; ±{100 * span:.0f} % shown)\nwhite: no data"}
+
+
 def write(im: dict, base: Path, *, title: str, formats=("png",), data=(), dpi: int = 120) -> list[str]:
     """Figures (one render, saved in each format) and optionally the array itself."""
     import matplotlib                                                  # noqa: PLC0415
@@ -101,10 +161,14 @@ def write(im: dict, base: Path, *, title: str, formats=("png",), data=(), dpi: i
     if fmts:
         with lock:
             fig, ax = plt.subplots(figsize=(7.2, 6.4))
-            art, info = render(ax, im["image"], im["extent"], origin=im["origin"], label="counts per pixel (all frames)")
+            if im.get("kind") == "ratio":
+                art, info = _render_ratio(ax, im["image"], im["extent"])
+                ax.set_yticks(range(-180, 181, 45))
+            else:
+                art, info = render(ax, im["image"], im["extent"], origin=im["origin"], label="counts per pixel (all frames)")
+                ax.set_aspect("equal")
             fig.colorbar(art, ax=ax, fraction=0.046, extend="both", label=info["label"])
             ax.set_xlabel(im["xlabel"]); ax.set_ylabel(im["ylabel"])
-            ax.set_aspect("equal")
             ax.set_title(title, fontsize=10)
             for f in fmts:
                 p = base.with_name(base.name + "." + f)
@@ -116,8 +180,9 @@ def write(im: dict, base: Path, *, title: str, formats=("png",), data=(), dpi: i
     for f in (d.lower().lstrip(".") for d in data or ()):
         if f == "npz":
             p = base.with_name(base.name + "_data.npz")
-            extra = {k: im[k] for k in ("qx", "qy") if k in im}
-            np.savez_compressed(p, counts_per_pixel=arr, extent=np.asarray(im["extent"]), origin=im["origin"], **extra)
+            extra = {k: im[k] for k in ("qx", "qy", "q", "chi", "ring_mean") if k in im}
+            key = "intensity_over_ring_mean" if im.get("kind") == "ratio" else "counts_per_pixel"
+            np.savez_compressed(p, **{key: arr}, extent=np.asarray(im["extent"]), origin=im["origin"], **extra)
         elif f == "tif":
             from PIL import Image                                       # noqa: PLC0415
             p = base.with_name(base.name + "_data.tif")
@@ -128,7 +193,7 @@ def write(im: dict, base: Path, *, title: str, formats=("png",), data=(), dpi: i
             p = base.with_name(base.name + "_data.edf")
             a = arr if im["origin"] == "upper" else arr[::-1]
             fabio.edfimage.EdfImage(data=a, header={"extent": " ".join(f"{v:.6g}" for v in im["extent"]),
-                                                   "units": "counts per pixel", "x": im["xlabel"], "y": im["ylabel"]}).write(str(p))
+                                                   "units": "I / ring mean" if im.get("kind") == "ratio" else "counts per pixel", "x": im["xlabel"], "y": im["ylabel"]}).write(str(p))
         else:
             continue
         written.append(str(p))

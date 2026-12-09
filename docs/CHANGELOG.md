@@ -7,6 +7,13 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint: cake image
+
+- 2D images (step 9) and Inspect: a third image, the cake, q against the azimuthal angle χ (2° bins), each q
+  column divided by its mean round the ring, on a diverging scale centred at 1: orientation, texture and the
+  holder shadow show as colour. `images_2d: [..., cake]`; `_cake.png` and, with arrays, `_cake_data.npz`
+  (intensity_over_ring_mean, q, chi, ring_mean).
+
 ### SAXSpoint: I₀ no longer × the absorber factor
 
 - "× the beam absorber" removed: I₀ is the file's flux_entering_sample as stored. With the factor, fumed SiO₂
