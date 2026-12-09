@@ -131,7 +131,7 @@ def test_not_built_options_are_tagged_and_locked():
     assert "(not built yet)" not in soup.find(id="g_src").find("option", attrs={"value": "fit"}).get_text()
     assert soup.find(id="c5-transmission-check-0")["value"] == "0"          # opt-in
     assert len(soup.select(".nb-tag")) == 4
-    assert soup.find(id="readyCard") is None and soup.find(id="sp-ready") is not None    # checklist removed
+    assert soup.find(id="readyCard") is None and soup.find(id="sp-ready") is None    # the whole top bar removed
     assert "Ready to watch" not in str(soup)
 
 

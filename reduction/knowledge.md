@@ -313,7 +313,7 @@ a pass every N seconds).
   beamstop, and on the Blank it reads 1.3-3.4x the centre tile at every shared q; the other tiles cover that q); the sample-holder shadow at high angles
   is found automatically (isotropic samples; switch off for oriented ones) and the data are cut where it
   covers most of the ring (2θ = 44° on the reference Extreme WAXS panoramas). It is set per configuration
-  (default off for SAXS, on for WAXS, and for Extreme WAXS "brightest directions only": above 2θ = 20°
+  (**anisotropic samples — fibres, films, oriented or flow-aligned material, textured powders: set it off for every configuration, since the search and the brightest directions take real anisotropy for shadow**; default off for SAXS, on for WAXS, and for Extreme WAXS "brightest directions only": above 2θ = 20°
   only the part of each ring within 5 % of its brightest 10° wedge, because the holder's countersunk hole
   dims each ring by 10-30 % smoothly with direction at 59 mm). The search runs on the image divided by its mean
   round each ring, so a sharp Bragg ring is not taken for a shadow (before December 2026 it was, which left
@@ -390,6 +390,26 @@ a pass every N seconds).
 - Routes: `/api/instrument`, `/api/saxspoint/settings`, `/calibration`, `/scan`, `/test` (one
   measurement, writes nothing), `/fileinfo`, `/standards`, `/fit`, `/mask`, `/template`, `/abscheck`,
   `/config`, `/run`, `/monitor/start|stop|status`.
+
+### SAXSpoint 700: long unattended and autonomous runs
+
+How the SAXSpoint reduction stays up for days:
+
+- **Nothing kept in memory between measurements:** each measurement's images are read, reduced and freed
+  (del + gc), pyFAI's caches are reset, every figure is closed; merging reads the per-configuration files back
+  from disk. Each pass starts from the files and the state on disk. Measured: about 0.3 MB more per 10
+  measurements (the state itself), a pass over 120 unchanged measurements 0.06 s. The pass summary carries the
+  process memory (`memory_mb`) so a monitor can watch it.
+- **Progress is never lost:** each finished measurement is appended to a journal
+  (`.swaxs_state/saxspoint_reduction.journal`, one line), the full state is written at most every 20 s and at the
+  end of a pass; a crash or a kill replays the journal on the next start.
+- **One bad file does not stop the run:** a measurement whose reduction fails is logged and skipped for this
+  pass, tried again on the next ones, and after 3 failures with the same files left alone until they change (or
+  Reprocess). A failed merge is retried on the next pass. A failed pass is logged and the watcher goes on.
+- **Files still arriving:** a file younger than "file complete" is not read; a panorama waits while its newest
+  tile is under 5 min old (automatic tile count) or until its tiles are in.
+- **Bounded output:** each rewritten merged file goes to superseded/ once per new configuration of that
+  sample; the live log keeps the last lines only.
 
 ## Troubleshooting
 

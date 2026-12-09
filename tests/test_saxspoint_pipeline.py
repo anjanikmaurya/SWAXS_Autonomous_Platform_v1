@@ -254,7 +254,7 @@ def test_work_done_before_the_app_is_killed_is_not_redone_and_is_merged_later(tm
     pipe._merge_and_write = lambda *a: (_ for _ in ()).throw(KeyboardInterrupt())   # dies at the merge
     with pytest.raises(KeyboardInterrupt):
         pipe.run_once()
-    st = json.loads(pipe.state_path.read_text())
+    st = SaxspointPipeline(_settings(data, proj)).state                # the saved state + its journal
     assert len(st["done"]) == 3 and len(st["to_merge"]) == 3          # recorded as it went
     s = SaxspointPipeline(_settings(data, proj)).run_once()
     assert s["reduced"] == [] and s["unchanged"] == 3 and len(s["written"]) == 3   # merged now, not reduced again
@@ -426,3 +426,27 @@ def test_tiles_per_panorama_are_found_from_the_data(tmp_path, monkeypatch):
     by = SaxspointPipeline(_settings(data, proj, tiles_expected_by_config={"SAXS_Cu": 4}))
     ms, _ = by.measurements()
     assert {by.expected_tiles(m) for m in ms} == {4}
+
+
+
+def test_one_bad_measurement_does_not_stop_the_pass_and_is_retried_three_times(tmp_path, monkeypatch):
+    import src.reduction.saxspoint.pipeline as P                         # noqa: PLC0415
+    monkeypatch.setenv("SWAXS_SLACK_WEBHOOK_URL", "")
+    data = tmp_path / "frames"
+    _old(write_h5z(data / "A" / "A_000_SAXS_CuSource" / _fn(100), dist_m=0.10))
+    _old(write_h5z(data / "B" / "B_000_SAXS_CuSource" / _fn(100), dist_m=0.10))
+    proj = _project(tmp_path)
+    real = P.reduce_measurement
+
+    def flaky(tiles, *a, **k):
+        if "/A/" in str(tiles[0].path):
+            raise ValueError("broken file")
+        return real(tiles, *a, **k)
+    monkeypatch.setattr(P, "reduce_measurement", flaky)
+    for n in (1, 2, 3):
+        s = SaxspointPipeline(_settings(data, proj)).run_once()
+        assert any("broken file" in r for r in s["refused"])                # A fails, the pass goes on
+    assert (proj / "1D" / "SAXS" / "Reduction" / "B_0001_SAXS.dat").is_file()
+    s = SaxspointPipeline(_settings(data, proj)).run_once()
+    assert any("failed 3 times" in r for r in s["refused"])                 # then left alone until it changes
+    assert s.get("memory_mb") is None or s["memory_mb"] > 0

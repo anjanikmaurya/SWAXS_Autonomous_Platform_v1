@@ -7,6 +7,19 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint 700: general instructions, long-run robustness, top bar removed
+
+- Long runs: a measurement that fails is logged and the pass goes on (it was stopping the whole pass, every
+  pass, at the same file); after 3 failures with the same files it is left alone until they change; failed
+  merges retried next pass. Progress in an append-only journal (one line per measurement) with the full state
+  written at most every 20 s, compact: the cost no longer grows with the run, and a kill loses nothing. The
+  pass summary reports the process memory. Soak test: 120 measurements in 12 passes, memory +6 MB, state 145 kB.
+- General instead of the reference data: mask files per distance found in the data (was a table for 1598 / 478
+  / 59 mm); Guide sentences that assumed those distances rewritten; the holder-shadow Guide says to switch it
+  off for anisotropic samples (fibres, films, oriented or flow-aligned material, textured powders).
+- The bar above the steps (warning line, Test on one file, Open all, Close all) is removed; the test image opens
+  from step 4 (beam centre by click, Fit's Update overlay), and the Guide's checks point to the Inspect tab.
+
 ### SAXSpoint 700: distances, sources and panoramas as each user measures them
 
 - Tiles per panorama: automatic by default (was a fixed 9): per configuration, source and distance, the most

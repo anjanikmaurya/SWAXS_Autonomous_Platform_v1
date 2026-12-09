@@ -78,6 +78,19 @@ STATE_FILE = "saxspoint_reduction.json"          # in <project>/.swaxs_state/
 SOURCE_CODE = {"Cu": 1, "Mo": 2}
 
 
+MAX_TRIES = 3            # a measurement that fails this often with the same files is skipped until they change
+STATE_SAVE_S = 20.0      # during a pass the state is written at most this often (and at the end, always)
+
+
+def _rss_mb() -> float | None:
+    """Resident memory of this process (MB), for the pass summary: a long run should stay flat."""
+    try:
+        import psutil                                                   # noqa: PLC0415
+        return round(psutil.Process().memory_info().rss / 2 ** 20, 1)
+    except Exception:                                                   # noqa: BLE001
+        return None
+
+
 @dataclass
 class PipelineSettings:
     data_directory: str
@@ -282,17 +295,62 @@ class SaxspointPipeline:
         st["done"] = done
         return st
 
+    @property
+    def journal_path(self) -> Path:
+        return self.state_path.with_suffix(".journal")
+
     def _load_state(self) -> dict:
         try:
-            return self._migrate(json.loads(self.state_path.read_text()))
+            st = self._migrate(json.loads(self.state_path.read_text()))
         except Exception:                                         # noqa: BLE001
-            return {"done": {}, "parts": {}}
+            st = {"done": {}, "parts": {}}
+        # measurements finished after the last full save (a crash or a kill): one JSON line each
+        try:
+            lines = self.journal_path.read_text().splitlines() if self.journal_path.is_file() else []
+        except OSError:
+            lines = []
+        for line in lines:
+            try:
+                e = json.loads(line)
+            except ValueError:                                    # a line cut short by the crash
+                continue
+            st.setdefault("done", {})[e["k"]] = e["done"]
+            if e.get("sk"):
+                st.setdefault("parts", {}).setdefault(e["sk"], {})[e["pk"]] = e["part"]
+                tm = st.setdefault("to_merge", [])
+                if json.loads(e["sk"]) not in tm:
+                    tm.append(json.loads(e["sk"]))
+        return st
 
-    def _save_state(self) -> None:
+    def _journal(self, k: str, sk: str | None = None, pk: str | None = None) -> None:
+        """Record one finished measurement at once, cheaply (the full state is written at most every
+        STATE_SAVE_S): a kill loses nothing, and the cost does not grow with the run."""
+        e = {"k": k, "done": self.state["done"][k]}
+        if sk:
+            e.update(sk=sk, pk=pk, part=self.state["parts"][sk][pk])
+        self.state_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(self.journal_path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(_jsonable(e), separators=(",", ":")) + "\n")
+            f.flush()
+        self._save_state()
+
+    def _save_state(self, force: bool = False) -> None:
+        """Atomic, compact; during a pass at most every STATE_SAVE_S (the state grows with every
+        measurement, about 4 kB each: a long autonomous run must not rewrite it after each one).
+        A crash loses at most that much progress, which is simply reduced again."""
+        now = time.time()
+        if not force and now - getattr(self, "_saved_at", 0.0) < STATE_SAVE_S:
+            self._dirty = True
+            return
         self.state_path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.state_path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.state, indent=1))
+        tmp.write_text(json.dumps(self.state, separators=(",", ":")))
         tmp.replace(self.state_path)
+        try:
+            self.journal_path.unlink()                               # now in the full state
+        except FileNotFoundError:
+            pass
+        self._saved_at, self._dirty = now, False
 
     # ── discovery ────────────────────────────────────────────────────────────
     def measurements(self) -> tuple[list[Measurement_], dict]:
@@ -424,7 +482,12 @@ class SaxspointPipeline:
             tb = self._t_blank_for(m, blank_T)
             from .tiles import tiles_out                                 # noqa: PLC0415
             tx = tiles_out(self.s, m.sample, self._index(m), m.config, m.source, m.sdd_mm)
-            if not reprocess and done.get("signature") == sig and done.get("t_blank") != (tb[0] if tb else None) \
+            if not reprocess and done.get("signature") == sig and "failed" in done:
+                if int(done.get("tries", 0)) >= MAX_TRIES:
+                    summary["refused"].append(f"{m.sample} {m.config} {m.source}: failed {done['tries']} times, skipped "
+                                              f"until its files change or Reprocess ({done['failed']})")
+                    continue
+            elif not reprocess and done.get("signature") == sig and done.get("t_blank") != (tb[0] if tb else None) \
                     and "refused" not in done:
                 self.log(f"↻ {m.sample} {m.config} {m.source}: the Blank's T changed, reduced again", "info")
             elif not reprocess and done.get("signature") == sig and sorted(done.get("tiles_out") or []) != sorted(tx) \
@@ -452,103 +515,114 @@ class SaxspointPipeline:
             self._n_left_out = sum(1 for f in m.files if (f.tile or "") in tx)
             if tx and any((f.tile or "") not in tx for f in m.files):         # tiles left out (rule / this measurement)
                 m = Measurement_(m.key, [f for f in m.files if (f.tile or "") not in tx])
-            try:
-                tiles = [read_measurement(f.path) for f in m.files]
-            except ReadError as e:
-                summary["refused"].append(f"{m.sample}: {e}")
-                self.log(f"⛔ {e}", "error")
-                continue
-            if self.s.missing == "manual":
+            try:                                  # one bad file must not stop the pass (long, unattended runs)
+                try:
+                    tiles = [read_measurement(f.path) for f in m.files]
+                except ReadError as e:
+                    summary["refused"].append(f"{m.sample}: {e}")
+                    self.log(f"⛔ {e}", "error")
+                    continue
+                if self.s.missing == "manual":
+                    for t in tiles:
+                        if not (np.isfinite(t.i0) and t.i0 > 0) and self.s.manual_i0:
+                            t.i0 = float(self.s.manual_i0); t.i_exit = t.i0 * float(self.s.manual_T or 1.0)
+                        if not (np.isfinite(t.transmittance) and t.transmittance > 0) and self.s.manual_T:
+                            t.transmittance = float(self.s.manual_T)
                 for t in tiles:
-                    if not (np.isfinite(t.i0) and t.i0 > 0) and self.s.manual_i0:
-                        t.i0 = float(self.s.manual_i0); t.i_exit = t.i0 * float(self.s.manual_T or 1.0)
-                    if not (np.isfinite(t.transmittance) and t.transmittance > 0) and self.s.manual_T:
-                        t.transmittance = float(self.s.manual_T)
-            for t in tiles:
-                t.t_file = t.transmittance
-                if tb and np.isfinite(t.transmittance):
-                    t.transmittance = t.transmittance / tb[0]
-            if not all(np.isfinite(t.i0) and t.i0 > 0 and np.isfinite(t.transmittance) and t.transmittance > 0
-                       for t in tiles):
-                summary["refused"].append(f"{m.sample} {m.config}: no I0 or T in the file")
-                self.log(f"⛔ {m.sample} {m.config} {m.source}: the file has no I0 or T (a test or alignment image?)",
-                         "error")
-                self.state["done"][k] = {"signature": sig, "at": self.now(), "refused": "no I0 or T"}
-                continue
-            if not all(t.all_corrections_applied for t in tiles):
-                summary["refused"].append(f"{m.sample} {m.config}: a detector correction was not applied")
-                self.log(f"⛔ {m.sample} {m.config}: the file says count rate / flat field / pixel mask "
-                         "was not applied by the detector", "error")
-                continue
-            t0 = time.time()
-            masks = self._masks_for(m)
-            iopts = self.s.integration
-            if self.s.exports.ascii2d and not iopts.qmap:                  # the 2D ASCII export needs the q-map
-                import dataclasses                                          # noqa: PLC0415
-                iopts = dataclasses.replace(iopts, qmap=True)
-            curve = reduce_measurement(tiles, c, frames=self.s.frames, masks=masks, opts=iopts)
-            if tb:
-                curve.meta["t_blank"] = {"T_blank": tb[0], "blank": tb[1], "T_file": tiles[0].t_file}
-            if tx:
-                curve.meta["tiles_out"] = tx
-            if curve.q.size < 10:
-                summary["refused"].append(f"{m.sample} {m.config}: no valid points after masking")
-                self.log(f"⛔ {m.sample} {m.config} {m.source}: no valid points after masking", "error")
-                continue
-            flags = self._checks(m, tiles, curve)
-            if self.s.t_check and self.s.t_fail == "stop" and any(f.startswith("T") or f.startswith("I0") for f in flags):
-                summary["refused"].append(f"{m.sample} {m.config} {m.source}: {'; '.join(flags)}")
-                self.log(f"⛔ {m.sample} {m.config} {m.source}: not written (transmission check: {'; '.join(flags)})", "error")
-                continue
-            if why:
-                flags.append(why)
-            curve.meta["flags"] = flags
-            idx = self._index(m)
-            det = detector_of(m.config, m.sdd_mm)
-            part_path = self.s.out_root / det / "Reduction" / "extra" / \
-                f"{m.sample}_{m.config}_{m.source}_{idx:04d}_{det}.dat"
-            write_dat(part_path, curve, self._header(m, curve), self._footer(tiles[0], curve))
-            self._write_extra(part_path, curve)
-            if self.s.exports.compare and m.config in (self.s.exports.compare_configs or ()):
-                ex = find_saxsanalysis_export(m.files[0].path.parent.parent, m.sample, m.config, m.source,
-                                              self.s.exports.compare_pattern)
-                if ex is not None:
-                    cq, cI = curve.q, curve.I
-                    if self.s.exports.compare_mode == "counts":       # like for like: no corrections, counts
-                        import dataclasses                              # noqa: PLC0415
-                        cc = reduce_measurement(tiles, c, frames=self.s.frames, masks=masks,
-                                                opts=dataclasses.replace(iopts, mode="counts", statistic="mean",
-                                                                         npt_mode="auto", rebin="no", desmear="off"))
-                        cq, cI = cc.q, cc.I
-                    cmpres = compare_with_export(cq, cI, ex, self.s.exports.compare_mode, self.s.exports.compare_limit)
-                    curve.meta["compare_saxsanalysis"] = cmpres
-                    self.log(f"  ≟ {m.sample} {m.config} {m.source} vs {ex.name}: shape within "
-                             f"{100 * cmpres.get('shape_deviation_median', float('nan')):.1f} % (median), ratio "
-                             f"{cmpres.get('ratio_median', float('nan')):.4g}"
-                             + ("" if cmpres.get("pass") else "  ⚠ above the limit"), "ok" if cmpres.get("pass") else "warn")
-            flags += self._panorama_extras(m, tiles, c, masks, part_path)
-            self._frame_extras(m, tiles, c, masks, part_path)
-            self._images_2d(m, tiles, c, masks, idx)
-            if self.s.integration.rebin == "res" and curve.q.size > 2:
-                from .rebin import resample                                # noqa: PLC0415
-                rq, rI, rs = resample(curve.q, curve.I, curve.sigma, self.s.integration.resample_points,
-                                      self.s.integration.resample_grid)
-                write_dat(part_path.with_name(part_path.stem + "_resampled.dat"), Curve(rq, rI, rs),
-                          ["RESAMPLED (interpolated): points are correlated; for display or grid matching only, never for fitting"], {})
-            sk = json.dumps([m.sample, idx])
-            self.state["parts"].setdefault(sk, {})[f"{m.config}_{m.source}"] = {
-                "path": self._out_rel(part_path), "config": m.config, "source": m.source, "meta": _jsonable(curve.meta)}
-            self.state["done"][k] = {"signature": sig, "at": self.now(), "settings": fp, "t_blank": tb[0] if tb else None,
-                                     "tiles_out": sorted(tx)}
-            touched.add((m.sample, idx))
-            self.state["to_merge"] = sorted([list(t) for t in touched])
-            self._save_state()                                           # progress survives a stop or a crash
-            summary["reduced"].append(f"{m.sample} {m.config} {m.source} ({len(tiles)} tiles, {time.time() - t0:.1f} s)")
-            self.log(f"✓ {m.sample} {m.config} {m.source}: {len(tiles)} tiles, T = {tiles[0].transmittance:.3f}"
-                     + (f"  ⚠ {'; '.join(flags)}" if flags else ""), "warn" if flags else "ok")
-            del tiles, curve
-            import gc                                                   # noqa: PLC0415
-            gc.collect()
+                    t.t_file = t.transmittance
+                    if tb and np.isfinite(t.transmittance):
+                        t.transmittance = t.transmittance / tb[0]
+                if not all(np.isfinite(t.i0) and t.i0 > 0 and np.isfinite(t.transmittance) and t.transmittance > 0
+                           for t in tiles):
+                    summary["refused"].append(f"{m.sample} {m.config}: no I0 or T in the file")
+                    self.log(f"⛔ {m.sample} {m.config} {m.source}: the file has no I0 or T (a test or alignment image?)",
+                             "error")
+                    self.state["done"][k] = {"signature": sig, "at": self.now(), "refused": "no I0 or T"}
+                    continue
+                if not all(t.all_corrections_applied for t in tiles):
+                    summary["refused"].append(f"{m.sample} {m.config}: a detector correction was not applied")
+                    self.log(f"⛔ {m.sample} {m.config}: the file says count rate / flat field / pixel mask "
+                             "was not applied by the detector", "error")
+                    continue
+                t0 = time.time()
+                masks = self._masks_for(m)
+                iopts = self.s.integration
+                if self.s.exports.ascii2d and not iopts.qmap:                  # the 2D ASCII export needs the q-map
+                    import dataclasses                                          # noqa: PLC0415
+                    iopts = dataclasses.replace(iopts, qmap=True)
+                curve = reduce_measurement(tiles, c, frames=self.s.frames, masks=masks, opts=iopts)
+                if tb:
+                    curve.meta["t_blank"] = {"T_blank": tb[0], "blank": tb[1], "T_file": tiles[0].t_file}
+                if tx:
+                    curve.meta["tiles_out"] = tx
+                if curve.q.size < 10:
+                    summary["refused"].append(f"{m.sample} {m.config}: no valid points after masking")
+                    self.log(f"⛔ {m.sample} {m.config} {m.source}: no valid points after masking", "error")
+                    continue
+                flags = self._checks(m, tiles, curve)
+                if self.s.t_check and self.s.t_fail == "stop" and any(f.startswith("T") or f.startswith("I0") for f in flags):
+                    summary["refused"].append(f"{m.sample} {m.config} {m.source}: {'; '.join(flags)}")
+                    self.log(f"⛔ {m.sample} {m.config} {m.source}: not written (transmission check: {'; '.join(flags)})", "error")
+                    continue
+                if why:
+                    flags.append(why)
+                curve.meta["flags"] = flags
+                idx = self._index(m)
+                det = detector_of(m.config, m.sdd_mm)
+                part_path = self.s.out_root / det / "Reduction" / "extra" / \
+                    f"{m.sample}_{m.config}_{m.source}_{idx:04d}_{det}.dat"
+                write_dat(part_path, curve, self._header(m, curve), self._footer(tiles[0], curve))
+                self._write_extra(part_path, curve)
+                if self.s.exports.compare and m.config in (self.s.exports.compare_configs or ()):
+                    ex = find_saxsanalysis_export(m.files[0].path.parent.parent, m.sample, m.config, m.source,
+                                                  self.s.exports.compare_pattern)
+                    if ex is not None:
+                        cq, cI = curve.q, curve.I
+                        if self.s.exports.compare_mode == "counts":       # like for like: no corrections, counts
+                            import dataclasses                              # noqa: PLC0415
+                            cc = reduce_measurement(tiles, c, frames=self.s.frames, masks=masks,
+                                                    opts=dataclasses.replace(iopts, mode="counts", statistic="mean",
+                                                                             npt_mode="auto", rebin="no", desmear="off"))
+                            cq, cI = cc.q, cc.I
+                        cmpres = compare_with_export(cq, cI, ex, self.s.exports.compare_mode, self.s.exports.compare_limit)
+                        curve.meta["compare_saxsanalysis"] = cmpres
+                        self.log(f"  ≟ {m.sample} {m.config} {m.source} vs {ex.name}: shape within "
+                                 f"{100 * cmpres.get('shape_deviation_median', float('nan')):.1f} % (median), ratio "
+                                 f"{cmpres.get('ratio_median', float('nan')):.4g}"
+                                 + ("" if cmpres.get("pass") else "  ⚠ above the limit"), "ok" if cmpres.get("pass") else "warn")
+                flags += self._panorama_extras(m, tiles, c, masks, part_path)
+                self._frame_extras(m, tiles, c, masks, part_path)
+                self._images_2d(m, tiles, c, masks, idx)
+                if self.s.integration.rebin == "res" and curve.q.size > 2:
+                    from .rebin import resample                                # noqa: PLC0415
+                    rq, rI, rs = resample(curve.q, curve.I, curve.sigma, self.s.integration.resample_points,
+                                          self.s.integration.resample_grid)
+                    write_dat(part_path.with_name(part_path.stem + "_resampled.dat"), Curve(rq, rI, rs),
+                              ["RESAMPLED (interpolated): points are correlated; for display or grid matching only, never for fitting"], {})
+                sk = json.dumps([m.sample, idx])
+                self.state["parts"].setdefault(sk, {})[f"{m.config}_{m.source}"] = {
+                    "path": self._out_rel(part_path), "config": m.config, "source": m.source, "meta": _jsonable(curve.meta)}
+                self.state["done"][k] = {"signature": sig, "at": self.now(), "settings": fp, "t_blank": tb[0] if tb else None,
+                                         "tiles_out": sorted(tx)}
+                touched.add((m.sample, idx))
+                self.state["to_merge"] = sorted([list(t) for t in touched])
+                self._journal(k, sk, f"{m.config}_{m.source}")          # progress survives a stop, a crash or a kill
+                summary["reduced"].append(f"{m.sample} {m.config} {m.source} ({len(tiles)} tiles, {time.time() - t0:.1f} s)")
+                self.log(f"✓ {m.sample} {m.config} {m.source}: {len(tiles)} tiles, T = {tiles[0].transmittance:.3f}"
+                         + (f"  ⚠ {'; '.join(flags)}" if flags else ""), "warn" if flags else "ok")
+                del tiles, curve
+                import gc                                                   # noqa: PLC0415
+                gc.collect()
+            except Exception as e:                                       # noqa: BLE001
+                tries = int(done.get("tries", 0)) + 1 if "failed" in done else 1
+                self.state["done"][k] = {"signature": sig, "at": self.now(), "failed": f"{type(e).__name__}: {e}"[:300],
+                                         "tries": tries}
+                summary["refused"].append(f"{m.sample} {m.config} {m.source}: failed ({type(e).__name__}: {e})")
+                self.log(f"⛔ {m.sample} {m.config} {m.source}: reduction failed (try {tries} of {MAX_TRIES}): "
+                         f"{type(e).__name__}: {e}", "error")
+                self._journal(k)
+                import gc                                               # noqa: PLC0415
+                gc.collect()
         pend = self.state.setdefault("pending", {})
         for sk in list(pend):
             s_, i_ = json.loads(sk)
@@ -558,7 +632,11 @@ class SaxspointPipeline:
             if self._should_wait(sample, idx, summary):
                 continue
             pend.pop(json.dumps([sample, idx]), None)
-            summary["written"] += self._merge_and_write(sample, idx)
+            try:
+                summary["written"] += self._merge_and_write(sample, idx)
+            except Exception as e:                                       # noqa: BLE001
+                self.log(f"⛔ {sample} {idx:04d}: merge failed ({type(e).__name__}: {e}); tried again next pass", "error")
+                continue
             if self.s.merge.when == "after":
                 after.add((sample, idx))
             self.state["to_merge"] = [t for t in self.state.get("to_merge", []) if tuple(t) != (sample, idx)]
@@ -568,10 +646,14 @@ class SaxspointPipeline:
                 after |= {tuple(json.loads(k)) for k in self.state.get("parts", {})}
             for sample, idx in sorted(after):
                 if not self.is_blank(sample):
-                    summary["written"] += self._merge_and_write(sample, idx, after_background=True)
+                    try:
+                        summary["written"] += self._merge_and_write(sample, idx, after_background=True)
+                    except Exception as e:                               # noqa: BLE001
+                        self.log(f"⛔ {sample} {idx:04d}: merge after background failed ({type(e).__name__}: {e})", "error")
         self.state["to_merge"] = [t for t in self.state.get("to_merge", []) if (t[0], t[1]) in
                                   {tuple(json.loads(k)) for k in self.state.get("pending", {})}]
-        self._save_state()
+        self._save_state(force=True)
+        summary["memory_mb"] = _rss_mb()
         return summary
 
     # ── pieces ───────────────────────────────────────────────────────────────

@@ -90,7 +90,7 @@ const SP_FIELDS = [   // [control id, settings path, kind or {get,set}]
   ['c1-files-0', 'include', list], ['c1-files-1', 'exclude', list], ['c1-calibration-standards-0', 'standards', list],
   ['s1name', 'sample_name', map({folder: 'folder', file: 'file'})], ['c1-file-complete-0', 'file_settle_s', 'n'],
   ['m_src', 'masks.source', map({auto: 'auto', file: 'file'})],
-  ['c2-mask-0', 'masks.files.1598'], ['c2-mask-1', 'masks.files.478'], ['c2-mask-2', 'masks.files.59'],
+
   ['m_bs', 'masks.beamstop', 'b'], ['c2-beamstop-0', 'masks.beamstop_radius_mm', 'nn'],
   ['m_bsshape', 'masks.arm', {get: v => v === 'none' ? 'circle' : 'pie', set: v => v === 'circle' ? 'none' : 'auto'}],
   ['m_thr', 'masks.threshold_on', 'b'], ['c2-threshold-0', 'masks.threshold.0', 'n'], ['c2-threshold-1', 'masks.threshold.1', 'n'],
@@ -157,6 +157,14 @@ const SP_IM = [['sp-im-det', 'detector', 'images_2d'], ['sp-im-q', 'qmap', 'imag
   ['sp-imf-png', 'png', 'images_2d_formats'], ['sp-imf-jpg', 'jpg', 'images_2d_formats'], ['sp-imf-tif', 'tif', 'images_2d_formats'],
   ['sp-imf-pdf', 'pdf', 'images_2d_formats'], ['sp-imf-svg', 'svg', 'images_2d_formats'],
   ['sp-imd-npz', 'npz', 'images_2d_data'], ['sp-imd-tif', 'tif', 'images_2d_data'], ['sp-imd-edf', 'edf', 'images_2d_data']];
+// step 2, mask files: one row per stored distance found in the data folder (and any saved)
+function spMaskFiles(files) {
+  const box = $sp('sp-maskfiles'); if (!box) return;
+  const sdds = [...new Set([...Object.values(SP.layouts || {}).map(v => String(v.sdd)), ...Object.keys(files || {})])].filter(Boolean).sort((a, b) => b - a);
+  box.innerHTML = '<tr><th>Distance</th><th>Mask filename (in the PONI directory)</th></tr>' + (sdds.length ? sdds.map(d =>
+    `<tr><td>${d} mm</td><td><input data-sdd="${d}" value="${(files || {})[d] || ''}" placeholder="blank = automatic"></td></tr>`).join('')
+    : '<tr><td colspan="2" class="hint">set the data directory (step 1): a row per distance found</td></tr>');
+}
 // step 2, Holder shadow: one choice per configuration found in the data folder (names vary between users)
 function spShadowCfg(by) {
   const box = $sp('sp-shadowcfg'); if (!box) return;
@@ -186,6 +194,7 @@ function spTileRule(ex, by) {
       return `<td style="padding:2px 6px;text-align:center"><label class="inline" style="gap:3px"><input type="checkbox" data-cfg="${k}" data-tile="${t}"${off ? '' : ' checked'}${ctr ? ' disabled' : ''}><span class="mono">${t}</span></label></td>`; }).join('') + '</tr>').join('') +
       '</table>' + nExp + '</div>'; }).join('');
 }
+function spReady(msg) { const e = $sp('sp-ready'); if (e) e.textContent = msg; else if (msg) console.warn(msg); }
 function spGet(o, path) { return path.split('.').reduce((a, k) => (a == null ? a : a[k]), o); }
 function spPut(o, path, v) { const ks = path.split('.'); let a = o;
   ks.slice(0, -1).forEach((k, i) => { if (a[k] == null) a[k] = /^\d+$/.test(ks[i + 1]) ? [] : {}; a = a[k]; }); a[ks[ks.length - 1]] = v; }
@@ -220,6 +229,7 @@ function spFill(s) {
   if ($sp('sp-im-folder')) $sp('sp-im-folder').value = s.images_2d_folder || '';
   spTileRule(s.tiles_excluded || {}, s.tiles_expected_by_config || {});
   spShadowCfg((s.masks || {}).shadow_by_config || {});
+  spMaskFiles((s.masks || {}).files || {});
   $sp('m_src').value = s.masks.source === 'draw' ? 'draw' : (s.masks.source === 'file' ? 'file' : 'auto');
 
   $sp('n_msrc').value = Object.keys(s.composition_by_name || {}).length ? 'pat' : 'all';
@@ -264,6 +274,8 @@ function spCollect() {
   if ($sp('sp-im-folder')) s.images_2d_folder = $sp('sp-im-folder').value.trim() || 'SAXS/Reduction/2D';
   s.tiles_excluded = {};
   document.querySelectorAll('#sp-tilerule input[data-cfg]').forEach(e => { if (!e.checked) (s.tiles_excluded[e.dataset.cfg] = s.tiles_excluded[e.dataset.cfg] || []).push(e.dataset.tile); });
+  s.masks.files = {};
+  document.querySelectorAll('#sp-maskfiles input[data-sdd]').forEach(e => { if (e.value.trim()) s.masks.files[e.dataset.sdd] = e.value.trim(); });
   s.masks.shadow_by_config = Object.assign({}, s.masks.shadow_by_config || {});
   document.querySelectorAll('#sp-shadowcfg select').forEach(e => { s.masks.shadow_by_config[e.dataset.cfg] = e.value; });
   s.tiles_expected_by_config = {};
@@ -278,23 +290,23 @@ document.addEventListener('change', ev => { if (ev.target.closest && ev.target.c
 
 async function spLoad() {
   const d = await (await fetch('/api/saxspoint/settings')).json();
-  if (!d.ok) { $sp('sp-ready').textContent = '⚠ ' + d.error; return; }
+  if (!d.ok) { spReady('⚠ ' + d.error); return; }
   spFill(d.settings); spCal(); spScan(); spStandards();
 }
 async function spSave() {
   const d = await (await fetch('/api/saxspoint/settings', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(spCollect())})).json();
-  if (!d.ok) { $sp('sp-ready').textContent = '⚠ not saved: ' + d.error; return; }
+  if (!d.ok) { spReady('⚠ not saved: ' + d.error); return; }
   SP.settings = d.settings; spScan();
 }
 
 // ── measurements; one warning line at the top when something stops the reduction ──
 async function spScan() {
-  const box = $sp('sp-ready');
+  const box = $sp('sp-ready') || {set innerHTML(v) { if (v) console.warn(String(v).replace(/<[^>]+>/g, '')); }, set textContent(v) {}};
   const d = await (await fetch('/api/saxspoint/scan')).json();
   if (!d.ok) { box.innerHTML = '<span class="st-rev">✗ Data directory: ' + d.error + ' → step 1</span>'; return; }
   SP.ms = d.measurements; const miss = d.missing_calibrations;
   if (d.layouts) { const first = !SP.layouts; SP.layouts = d.layouts;
-    if (SP.settings) { spTileRule(SP.settings.tiles_excluded || {}, SP.settings.tiles_expected_by_config || {}); spShadowCfg((SP.settings.masks || {}).shadow_by_config || {}); } }
+    if (SP.settings) { spTileRule(SP.settings.tiles_excluded || {}, SP.settings.tiles_expected_by_config || {}); spShadowCfg((SP.settings.masks || {}).shadow_by_config || {}); spMaskFiles((SP.settings.masks || {}).files || {}); } }
   box.innerHTML = !SP.ms.length ? '<span class="st-rev">✗ No measurement found in the data directory → step 1</span>'
     : miss.length ? '<span class="st-rev">✗ Calibration missing: ' + miss.map(x => x.sdd_mm + ' mm ' + x.source).join(', ') + ' → step 4 (these are refused)</span>' : '';
   ['lfSel', 'rfSel'].forEach(id => { const sel = $sp(id); if (!sel) return; const cur = sel.value; sel.innerHTML = '';

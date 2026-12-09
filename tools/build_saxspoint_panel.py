@@ -79,9 +79,12 @@ ADDED = {
            "Per configuration. Searched above 2θ = 10° (isotropic samples; off for oriented ones), on the image divided by its "
            "mean round each ring, so a sharp Bragg ring is not taken for a shadow. Reference zeolites: Extreme WAXS shadowed "
            "(57-59 % of the pixels, cut at 2θ = 44-46°), WAXS not (0.01 %). At 59 mm the sample sits in the holder's countersunk "
-           "hole: from 2θ ≈ 20-25° each ring also loses 10-30 % smoothly with direction (left and top most, the same on the Blank), "
+           "hole: from 2θ ≈ 20-25° (short distances, sample next to the detector) each ring also loses 10-30 % smoothly with direction (left and top most, the same on the Blank), "
            "too mild to be found as a shadow; brightest directions only (Extreme WAXS default) keeps the part of each ring "
-           "within 5 % of its brightest 10° wedge: +3 to +11 % at 2θ 24-44° on the reference samples, error bars ×1.1-1.7."),
+           "within 5 % of its brightest 10° wedge: +3 to +11 % at 2θ 24-44° on the reference samples, error bars ×1.1-1.7. "
+           "<b>Anisotropic samples</b> (fibres, films, oriented gels, textured powders, flow-aligned particles): set every "
+           "configuration to off. Both the search and the brightest directions assume the same intensity round a ring, and would "
+           "mask the real anisotropy as shadow."),
     "c6": ("Curve ends", '<div class="ir"><span class="hint">drop bins with fewer than</span><input type="number" id="sp-minfrac" step="0.01" style="width:70px">'
            '<span class="hint">× the median pixels per bin</span></div>', "A bin fed by a few corner pixels is not a measurement."),
     "c7": ("Tiles per panorama", '<div class="ir"><input type="number" id="sp-tiles" min="0" style="width:70px"><span class="hint">tiles; 0 = automatic (default)</span></div>',
@@ -106,6 +109,19 @@ ADDED = {
            "are written in the file header. Scaling corrects a real difference (Extreme WAXS sees another spot: T 0.46 vs 0.37 "
            "for FAU, about 10 % lower in the reference zeolites): use it knowingly."),
 }
+
+
+# Guide sentences that described the reference data as if every user had it (December 2026)
+GUIDE_GENERAL = [
+    ("1598 mm, 478 mm and Mo at 59 mm have no calibration yet; measure AgBeh (LaB\u2086 with Mo).",
+     "Every distance and source needs its own calibration: measure a standard at each (AgBeh at long distances, LaB\u2086 or Si at short ones)."),
+    ("1598 mm, 478 mm and Mo at 59 mm have no calibration yet; measure AgBeh (LaB₆ with Mo).",
+     "Every distance and source needs its own calibration: measure a standard at each (AgBeh at long distances, LaB₆ or Si at short ones)."),
+    ("LaB₆ has no ring at 478 or 1598 mm (q ≤ 7 nm⁻¹ there)", "LaB₆ has no ring below q = 15 nm⁻¹, so it cannot calibrate long distances (use AgBeh there)"),
+    ("LaB\u2086 has no ring at 478 or 1598 mm (q \u2264 7 nm\u207b\u00b9 there)", "LaB\u2086 has no ring below q = 15 nm\u207b\u00b9, so it cannot calibrate long distances (use AgBeh there)"),
+    ("(seen in LaB₆ 59 mm)", "(seen on LaB₆ at 59 mm in the reference data)"),
+    ("(15 to 17 px at 1598 mm)", "(wider at long distances: 15 to 17 px at 1598 mm in the reference data)"),
+]
 
 
 # What each Browse… opens: a folder or a file (by the input before it)
@@ -185,12 +201,7 @@ def replace_demo(soup, mod) -> None:
     # Ready to watch checklist: removed on request (December 2026). Its buttons stay, in a slim bar;
     # sp-ready is one line, shown only when something stops the reduction (no data, missing calibration)
     rc = soup.find(id="readyCard")
-    btns = rc.select_one(".card-hd > span")
-    bar = BeautifulSoup('<div id="spTopBar" style="display:flex;align-items:center;gap:10px;margin:0 0 10px">'
-                        '<div id="sp-ready" class="fnote" style="flex:1"></div></div>', "html.parser").div
-    btns["style"] = "display:flex;gap:6px;margin-left:auto"
-    bar.append(btns.extract())
-    rc.replace_with(bar)
+    rc.decompose()                                # the whole bar removed on request (December 2026)
     # Test card: real images and curve
     lf = soup.find(id="lfSel")
     lf["onchange"] = "spTest()"
@@ -334,6 +345,21 @@ def insert_inputs(soup) -> None:
         wrap.append(BeautifulSoup('<canvas id="lfDraw" style="position:absolute;left:0;top:0;width:100%;height:100%;cursor:crosshair;display:none"></canvas>', "html.parser"))
 
 
+def test_image_button(soup) -> None:
+    """The bar with 'Test on one file' is gone: the beam-by-click option opens the test image itself."""
+    for blk in soup.select('.opt[data-show="g_bc:click"] .subopt'):
+        blk.append(BeautifulSoup('<button class="btn btn-ghost btn-sm" type="button" onclick="openTest()">Open the test image</button>', "html.parser"))
+
+
+def mask_table_from_data(soup) -> None:
+    """Mask files per distance: rows are built from the distances in the data folder (users differ)."""
+    e = soup.find(id="c2-mask-0")
+    if e is None:
+        return
+    tb = e.find_parent("table")
+    tb.replace_with(BeautifulSoup('<table class="sp-tbl" id="sp-maskfiles"></table>', "html.parser"))
+
+
 def update_wording(soup) -> None:
     """Wording for the options built after mockup v23 (December 2026)."""
     def hint_after(el_id, text):
@@ -452,6 +478,8 @@ def build() -> str:
     add_msplit(soup)
     update_wording(soup)
     retire_stitched_block(soup)
+    mask_table_from_data(soup)
+    test_image_button(soup)
     # step 4, SAXSanalysis .xml: an Import button next to the path
     x = soup.find(id="c4-geometry-from-4")
     if x is not None:
@@ -463,7 +491,10 @@ def build() -> str:
   background:rgba(var(--sf),.08);color:var(--muted);border:1px dashed var(--border);white-space:nowrap}
 #tab-sp-setup [disabled]{opacity:.55;cursor:not-allowed}
 </style>""")
-    guide = json.dumps(mod.GUIDE)
+    gd = dict(mod.GUIDE)
+    for a, b in GUIDE_GENERAL:
+        gd = {k: v.replace(a, b) for k, v in gd.items()}
+    guide = json.dumps(gd)
     page = str(soup)
     # wording decided after mockup v23 (December 2026): SAXSpoint files sit in <project>/2D, no 2D/SAXS
     for a, b in (("the project's 2D/SAXS when the reactor copies files", "the project's 2D folder when the reactor copies files"),
@@ -473,6 +504,8 @@ def build() -> str:
                   "Leave out (default), mask a disc, or keep. In the tile beside the stop the beam is not behind the beamstop: on the Blank that tile reads 1.3-3.4x the centre tile at every q they share, so a disc is not enough. The other tiles measure the same q.</td><td>leave the tile out</td><td>or a disc of 2 to 30 mm</td>"),
                  ("when a SAXSanalysis 1D export of the same measurement is found",
                   "when a SAXSanalysis 1D export of the same measurement is found (WAXS and Extreme WAXS; its SAXS exports are not in counts)"),
+                 ("<h4>Check</h4><p>Test on one file:", "<h4>Check</h4><p>In the Inspect tab after a run (or the test image, step 4):"),
+                 ("click the beam on the test image (Test on one file)", "click the beam on the test image (Open the test image below)"),
                  ("Tick the stitched 2D image only to look at the pattern or draw masks.",
                   "To look at the pattern use the 2D images of step 8 (detector and q-map, on by default); the stitched image here only adds its arrays to extra/."),
                  ("In the Background app choose Fixed scale = 1.0: its default (auto) would rescale these data.",
