@@ -141,20 +141,21 @@ function spiSummary(v) {
     rows.map(([lab, f, sub]) => '<tr><th>' + lab + '</th>' + cs.map(c => `<td>${f(c)}${sub && sub(c) ? '<br><span class="hint">' + sub(c) + '</span>' : ''}</td>`).join('') + '</tr>').join('') + '</table>' +
     `<span class="fnote">Files: ${cs.map(c => c.file).join(' · ')}</span>`;
 }
+function spiUnits(u) { u = u || ''; return u.startsWith('cm^2/g') ? 'cm²/g' : u.startsWith('cm^-1') ? 'cm⁻¹' : u.startsWith('per g') ? 'per mass, relative' : u.startsWith('per cm') ? 'per volume, relative' : 'relative'; }
 function spiSeries() {
   const v = SPI.view, out = [];
-  if ($sp('spi-c-cfg').checked) v.configs.forEach((c, k) => c.curve && out.push({name: `${c.config} ${c.source}`, col: spiCol(`${c.config} ${c.source}`, k), d: c.curve}));
-  if ($sp('spi-c-mer').checked) v.merged.forEach((m, k) => out.push({name: 'merged: ' + m.file.split('/').pop(), col: ['#111827', '#6b7280'][k % 2], d: m.curve, w: 1.8}));
-  if ($sp('spi-c-sub').checked) v.subtracted.forEach((m, k) => out.push({name: 'after background: ' + m.file.split('/').pop(), col: ['#b91c1c', '#f97316'][k % 2], d: m.curve, w: 1.8}));
+  if ($sp('spi-c-cfg').checked) v.configs.forEach((c, k) => c.curve && out.push({name: `${c.config} ${c.source} (relative)`, col: spiCol(`${c.config} ${c.source}`, k), d: c.curve}));
+  if ($sp('spi-c-mer').checked) v.merged.forEach((m, k) => out.push({name: 'merged (relative): ' + m.file.split('/').pop(), col: ['#111827', '#6b7280'][k % 2], d: m.curve, w: 1.8}));
+  if ($sp('spi-c-sub').checked) v.subtracted.forEach((m, k) => out.push({name: `after background (${spiUnits(m.units)}): ` + m.file.split('/').pop(), col: ['#b91c1c', '#f97316'][k % 2], d: m.curve, w: 1.8}));
   if (SPI.tiles && SPI.tiles.preview) { const t = SPI.tiles;
     out.push({name: `${t.config} ${t.source}: now`, col: '#0f766e', d: t.curve_now, w: 1.6});
     out.push({name: `${t.config} ${t.source}: without tile ${t.preview.without.join(', ')}`, col: '#be123c', d: t.preview.curve, w: 1.6, dash: true}); }
-  if ($sp('spi-c-blk').checked) v.blank.forEach((b, k) => out.push({name: `Blank ${b.config} ${b.source} (${b.name})`, col: spiCol(`${b.config} ${b.source}`, k), d: b.curve, dash: true}));
+  if ($sp('spi-c-blk').checked) v.blank.forEach((b, k) => out.push({name: `Blank ${b.config} ${b.source} (${b.name}, relative)`, col: spiCol(`${b.config} ${b.source}`, k), d: b.curve, dash: true}));
   return out;
 }
 function spiPlotNow() {
   const cv = $sp('spi-plot'); if (!cv || !SPI.view) return;
-  const g = cv.getContext('2d'), W = cv.width, H = cv.height, m = {l: 70, r: 14, t: 12, b: 40};
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height, m = {l: 84, r: 14, t: 12, b: 40};
   g.clearRect(0, 0, W, H);
   const logx = $sp('spi-c-x').value === 'log', q0 = parseFloat($sp('spi-c-q0').value), q1 = parseFloat($sp('spi-c-q1').value);
   const ser = spiSeries().filter(s => !SPI.hidden[s.name]);
@@ -164,16 +165,17 @@ function spiPlotNow() {
   const css = getComputedStyle(document.body), mut = css.getPropertyValue('--muted') || '#888';
   g.font = '13px system-ui'; g.fillStyle = mut; g.strokeStyle = mut;
   if (!xs.length) { g.fillText('nothing to show', W / 2 - 40, H / 2); spiLegend([]); return; }
-  const x0 = Math.min(...xs), x1 = Math.max(...xs), y1 = Math.max(...ys), y0 = Math.max(Math.min(...ys), y1 - 7);
+  const ysd = ys.slice().sort((a, b) => a - b), x0 = Math.min(...xs), x1 = Math.max(...xs), y1 = Math.max(...ys);
+  const y0 = Math.max(ysd.at(Math.floor(ysd.length * 0.002)) - 0.2, y1 - 11);   // every curve shown: lowest 0.2 % of points may sit on the floor
   const X = v => m.l + (v - x0) / (x1 - x0 || 1) * (W - m.l - m.r), Y = v => m.t + (1 - (v - y0) / (y1 - y0 || 1)) * (H - m.t - m.b);
   g.globalAlpha = .25; g.lineWidth = 1;
   for (let k = Math.ceil(y0); k <= Math.floor(y1); k++) { g.beginPath(); g.moveTo(m.l, Y(k)); g.lineTo(W - m.r, Y(k)); g.stroke(); }
   g.globalAlpha = 1;
-  for (let k = Math.ceil(y0); k <= Math.floor(y1); k++) g.fillText('1e' + k, 8, Y(k) + 4);
+  g.textAlign = 'right'; for (let k = Math.ceil(y0); k <= Math.floor(y1); k++) g.fillText('1e' + k, m.l - 8, Y(k) + 4); g.textAlign = 'left';
   if (logx) { for (let k = Math.ceil(x0); k <= Math.floor(x1); k++) for (const f of [1, 2, 5]) { const v = k + Math.log10(f); if (v < x0 || v > x1) continue;
       g.fillText(String(+(f * Math.pow(10, k)).toPrecision(2)), X(v) - 8, H - m.b + 18); } }
   else { const step = Math.pow(10, Math.floor(Math.log10((x1 - x0) / 6 || 1))); for (let v = Math.ceil(x0 / step) * step; v <= x1; v += step * (x1 - x0 > 30 * step ? 5 : 1)) g.fillText(+v.toPrecision(3) + '', X(v) - 8, H - m.b + 18); }
-  g.fillText('q (nm⁻¹)', W / 2 - 20, H - 6); g.save(); g.translate(16, H / 2 + 30); g.rotate(-Math.PI / 2); g.fillText('I (log)', 0, 0); g.restore();
+  g.fillText('q (nm⁻¹)', W / 2 - 20, H - 6); g.save(); g.translate(18, H / 2); g.rotate(-Math.PI / 2); g.textAlign = 'center'; g.fillText('I (log scale; units in the legend)', 0, 0); g.restore(); g.textAlign = 'left';
   const err = $sp('spi-c-err').checked;
   ser.forEach(s => { g.strokeStyle = s.col; g.lineWidth = s.w || 1.2; g.setLineDash(s.dash ? [6, 4] : []); g.beginPath(); let on = false;
     s.d.q.forEach((x, i) => { const y = s.d.I[i]; if (!(x > 0 && y > 0) || (!isNaN(q0) && x < q0) || (!isNaN(q1) && x > q1)) { on = false; return; }

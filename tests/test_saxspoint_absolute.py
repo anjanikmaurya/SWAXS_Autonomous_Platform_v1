@@ -93,7 +93,7 @@ def test_pipeline_scales_each_subtracted_configuration_before_the_merge(tmp_path
     txt = (proj_m / name).read_text()
     assert "Units: cm^2/g (SiO2)" in txt and "T/T_Blank 0.4111" in txt
     red = (proj_m / "1D/SAXS/Reduction/FAU_C1_0001_SAXS.dat").read_text()
-    assert "Units" not in red                                           # before background: relative
+    assert "Units: relative" in red                                     # before background: relative
 
 
 def test_inspect_shows_the_units_per_configuration(tmp_path, monkeypatch):

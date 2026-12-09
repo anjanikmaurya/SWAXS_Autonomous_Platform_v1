@@ -1035,8 +1035,6 @@ class SaxspointPipeline:
         if not parts:
             return []
         notes = []
-        if not after_background and self.s.normalise_to in ("mass", "volume"):
-            notes = ["merged before background: relative units (the mass / volume scale needs the Blank subtracted)"]
         if after_background:
             parts, notes = self._subtracted_parts(sample, parts)
             for n in notes:
@@ -1087,7 +1085,8 @@ class SaxspointPipeline:
                    (("Merged after background: each configuration minus the Blank's same configuration at scale 1 ("
                      + ", ".join(sorted({p.meta.get('blank', '') for p in parts})) + ")"
                      + (f"; {'; '.join(notes)}" if notes else "")) if after_background else ""),
-                   self._units_line(parts) if after_background else "",
+                   self._units_line(parts) if after_background else
+                   "Units: relative (I0 . T . t . solid angle; the per-mass / per-volume scale is in the *_sub.dat after background)",
                    f"Flags: {'; '.join(info.get('flags', []) + notes) or 'none'}"]
             foot = {"i0": meta.get("i0", np.nan), "bstop": meta.get("i_exit", np.nan),
                     "Seconds": meta.get("count_time_s", np.nan), "sdd": meta.get("sdd_stored_mm", np.nan),
