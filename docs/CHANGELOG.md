@@ -35,6 +35,11 @@ this file is the running summary. Dates are when the work landed on `main`.
   The Guide of every step rewritten short (What it does / Do / Watch out / Check; References kept); the long
   "Every input" tables, which had stale defaults, removed.
 
+### SAXSpoint: "Start from a SAXSanalysis template (.sast)" removed
+
+- Not needed: the button, its route (`/api/saxspoint/template`) and `extras.read_sast` are gone. Settings are
+  saved and loaded as YAML; calibrations from SAXSanalysis .xml still import in step 4.
+
 ### SAXSpoint step 8: the sample table
 
 - Composition, density and thickness for many samples from a CSV or Excel file in the project (`sample_table`),

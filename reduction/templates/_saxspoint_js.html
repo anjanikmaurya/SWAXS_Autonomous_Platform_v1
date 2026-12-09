@@ -519,14 +519,6 @@ async function spAbsCheck() {
     : ` <span class="st-rev">${r.error}</span>`;
 }
 
-// ── SAXSanalysis template ────────────────────────────────────────────────────
-async function spTemplate() {
-  const path = prompt('Path of the SAXSanalysis template (.sast):'); if (!path) return;
-  const d = await (await fetch('/api/saxspoint/template', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({path})})).json();
-  if (!d.ok) { alert(d.error); return; }
-  spFill(d.settings); spCal(); alert('Applied: ' + JSON.stringify(d.applied) + (d.calibrations.length ? '\nCalibrations: ' + d.calibrations.join(', ') : ''));
-}
-
 // ── Save or load config (YAML) ───────────────────────────────────────────────
 async function spConfig(action) {
   const st = $sp('sp-cfg-status');

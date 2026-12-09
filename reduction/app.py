@@ -1650,41 +1650,6 @@ def sp_mask_draw():
         return _sp_err(e)
 
 
-@app.route("/api/saxspoint/template", methods=["POST"])
-def sp_template():
-    """Start from a SAXSanalysis template (.sast): the settings it sets, and the calibration
-    .xml it applies when that file is found next to it or in the data directory."""
-    try:
-        from src.reduction.saxspoint.extras import read_sast            # noqa: PLC0415
-        root = _sp_project()
-        path = Path((request.get_json(force=True) or {}).get("path", ""))
-        r = read_sast(path)
-        cur = settings_to_dict(load_settings(root))
-        for k, v in r["settings"].items():
-            if isinstance(v, dict):
-                cur.setdefault(k, {}).update(v)
-            else:
-                cur[k] = v
-        s = settings_from_dict(cur, root)
-        save_settings(s)
-        imported = []
-        t = _sp_geo.CalibrationTable.load(s.poni_dir / _sp_geo.CAL_FILE)
-        for x in r["calibration_xml"]:
-            for d in (path.parent, path.parent.parent, Path(s.data_directory), Path(s.data_directory).parent):
-                f = d / x
-                if f.is_file():
-                    sdd = _sp_geo.saxsanalysis_xml_sdd(f)
-                    t.add(_sp_geo.calibration_from_saxsanalysis_xml(f, sdd, "Cu"))
-                    imported.append(f"{x} ({sdd} mm, Cu)")
-                    break
-        if imported:
-            (s.poni_dir).mkdir(parents=True, exist_ok=True)
-            t.save(s.poni_dir / _sp_geo.CAL_FILE)
-        return jsonify({"ok": True, "applied": r["settings"], "calibrations": imported, "settings": settings_to_dict(s)})
-    except Exception as e:                                   # noqa: BLE001
-        return _sp_err(e)
-
-
 @app.route("/api/saxspoint/abscheck", methods=["POST"])
 def sp_abscheck():
     """Absolute-scale check: {kind: water, water_key, empty_key, thickness_mm, temp_C} or

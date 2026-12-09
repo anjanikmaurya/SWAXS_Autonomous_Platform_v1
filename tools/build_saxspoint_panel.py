@@ -225,8 +225,8 @@ def replace_demo(soup, mod) -> None:
             b["onclick"], b["type"] = "spConfig('load')", "button"
             grp = b.find_parent("div")
             grp.insert_after(BeautifulSoup('<div id="sp-cfg-status" class="fnote" style="margin-top:8px"></div>', "html.parser"))
-        elif txt.startswith("Start from a SAXSanalysis template"):
-            b["onclick"], b["type"] = "spTemplate()", "button"
+        elif txt.startswith("Start from a SAXSanalysis template"):     # not needed (December 2026)
+            b.decompose()
         elif txt.startswith("Browse"):
             prev = b.find_previous_sibling("input")
             if prev is not None and prev.get("id") and not b.get("onclick"):

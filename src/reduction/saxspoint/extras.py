@@ -5,11 +5,9 @@
 * ``lake_desmear``: Lake's iterative desmearing for line collimation (Lake 1967; Advanced), with a
   rectangular slit length or measured length / width profiles (``read_beam_profile``);
 * ``absolute_factor`` / ``glassy_carbon_factor``: the absolute-scale check (water, NIST SRM 3600);
-* ``read_sast``: settings from a SAXSanalysis template (.sast).
 """
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 import numpy as np
@@ -180,31 +178,3 @@ def glassy_carbon_factor(q, I_gc_per_cm, certified_csv: str | Path) -> dict:
     sel = (q >= lo) & (q <= hi)
     r = np.interp(q[sel], qc, Ic) / I_gc_per_cm[sel]
     return {"K": float(np.median(r)), "spread": float(np.std(r) / np.median(r)), "q_range": [float(lo), float(hi)]}
-
-
-# ── SAXSanalysis template (.sast) ────────────────────────────────────────────
-def read_sast(path: str | Path) -> dict:
-    """The settings a SAXSanalysis template sets, as a partial settings dict, plus the
-    calibration .xml files it applies. Tools read: Frame Averager (MedianFrames), Binning 2D
-    combiner (Average), Zero Point By Moments (box, recalculate), Beamline Parameter Fit Applier
-    (path), Masking (MinVal, MaxVal), Data Reduction (NumBins, AutoBinning, mode)."""
-    t = Path(path).read_text(encoding="utf-8-sig", errors="replace")
-    g = lambda tag: (re.search(fr"<{tag}>([^<]*)</{tag}>", t) or [None, None])[1]        # noqa: E731
-    out: dict = {"frames": {}, "masks": {}, "integration": {}}
-    mf = g("MedianFrames")
-    if mf and mf.strip() not in ("0", ""):
-        out["frames"].update({"mode": "median", "median_n": int(mf)})
-    if g("Average") is not None:
-        out["stitch_average"] = g("Average").strip().lower() == "true"
-    xm = re.search(r"Zero Point By Moments 2D.*?<XMax>([^<]+)</XMax>", t, re.S)
-    if xm:
-        out["integration"]["centre"] = "beam_image"
-        out["integration"]["centre_box_mm"] = round(abs(float(xm.group(1))) * 1e3, 2)
-    lo, hi = g("MinVal"), g("MaxVal")
-    if lo is not None and hi is not None:
-        out["masks"].update({"threshold_on": True, "threshold": [float(lo), float(hi)]})
-    nb, auto = g("NumBinsName"), g("AutoBinningName")
-    if nb and (auto or "").strip().lower() == "false":
-        out["integration"].update({"npt_mode": "n", "npt": int(nb)})
-    xmls = re.findall(r"<Path>([^<]*Calibration[^<]*\.xml)</Path>", t)
-    return {"settings": out, "calibration_xml": [Path(x.replace("\\", "/")).name for x in xmls]}

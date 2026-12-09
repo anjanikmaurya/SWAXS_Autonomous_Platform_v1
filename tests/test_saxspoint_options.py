@@ -392,20 +392,6 @@ def test_absolute_factor_from_water():
     assert r["K"] == pytest.approx(K_true, rel=1e-6)
 
 
-def test_template_settings():
-    from src.reduction.saxspoint.extras import read_sast
-    import tempfile
-    t = Path(tempfile.mkdtemp()) / "t.sast"
-    t.write_text('<SAXSanalysisSession><MedianFrames>3</MedianFrames><Average>False</Average>'
-                 '<ToolName>Zero Point By Moments 2D</ToolName><XMin>-0.0108</XMin><XMax>0.0106</XMax>'
-                 '<MinVal>0</MinVal><MaxVal>1E+100</MaxVal><NumBinsName>800</NumBinsName><AutoBinningName>False</AutoBinningName>'
-                 '<Path>C:\\x\\LaB6_Calibration_WAXS.xml</Path></SAXSanalysisSession>')
-    r = read_sast(t)
-    assert r["settings"]["frames"] == {"mode": "median", "median_n": 3}
-    assert r["settings"]["integration"]["npt"] == 800 and r["settings"]["integration"]["centre_box_mm"] == 10.6
-    assert r["calibration_xml"] == ["LaB6_Calibration_WAXS.xml"]
-
-
 def test_fit_now_finds_the_distance(tmp_path):
     from src.reduction.saxspoint.calib_fit import fit_from_tiles
     from saxspoint_fixture import ring_image
