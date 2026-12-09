@@ -310,7 +310,9 @@ a pass every N seconds).
   beamstop, and on the Blank it reads 1.3-3.4x the centre tile at every shared q; the other tiles cover that q); the sample-holder shadow at high angles
   is found automatically (isotropic samples; switch off for oriented ones) and the data are cut where it
   covers most of the ring (2θ = 44° on the reference Extreme WAXS panoramas). It is set per configuration
-  (default off for SAXS, on for WAXS and Extreme WAXS). The search runs on the image divided by its mean
+  (default off for SAXS, on for WAXS, and for Extreme WAXS "brightest directions only": above 2θ = 20°
+  only the part of each ring within 5 % of its brightest 10° wedge, because the holder's countersunk hole
+  dims each ring by 10-30 % smoothly with direction at 59 mm). The search runs on the image divided by its mean
   round each ring, so a sharp Bragg ring is not taken for a shadow (before December 2026 it was, which left
   gaps in the 1D curves).
 - **Output**: `1D/SAXS/Reduction/<sample>_0001_SAXS.dat` (q < 7 nm⁻¹), `1D/WAXS/Reduction/<sample>_0001_WAXS.dat`,

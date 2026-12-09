@@ -44,7 +44,13 @@ class MaskOptions:
     user_mask: np.ndarray | None = None         # True = masked, same shape as the detector (set by the pipeline)
     shadow: str = "auto"                        # auto (isotropic samples) / off: configurations not listed below
     # per configuration (December 2026). SAXS never reaches the 10 deg where the search starts.
-    shadow_by_config: dict = field(default_factory=lambda: {"SAXS": "off", "WAXS": "auto", "ExtremeWAXS": "auto"})
+    shadow_by_config: dict = field(default_factory=lambda: {"SAXS": "off", "WAXS": "auto", "ExtremeWAXS": "bright"})
+    # "bright" (Extreme WAXS, December 2026): as auto, and above bright_from_deg only the directions
+    # within bright_ratio of each ring's bright end are kept. At 59 mm the sample sits in the holder's
+    # countersunk hole: from 2theta ~ 20-25 deg the ring loses 10-30 % smoothly with direction (left and
+    # upper side most; the same on every sample and the Blank), which "auto" does not catch.
+    bright_from_deg: float = 20.0
+    bright_ratio: float = 0.95
     shadow_ratio: float = 0.8                   # masked where < this x the bright end of the ring
     shadow_smooth_px: int = 31
     shadow_cut_fraction: float = 0.75           # cut above the 2theta where this much of the ring is shadow
@@ -120,7 +126,7 @@ def build_masks(tiles, geoms, opt: MaskOptions) -> tuple[list[np.ndarray], dict]
             "direct_beam": opt.direct_beam, "user_mask": opt.user_mask is not None}
     shadow = shadow_for(opt, tiles[0])
     info["shadow"] = shadow
-    if shadow == "auto":
+    if shadow in ("auto", "bright"):
         imgs = [np.nanmean(m.frames, axis=0) for m in tiles]
         sh, sinfo = shadow_masks(imgs, [g.two_theta() for g in geoms], masks, n_frames=tiles[0].frames.shape[0],
                                  ratio=opt.shadow_ratio, smooth_px=opt.shadow_smooth_px)
@@ -132,6 +138,16 @@ def build_masks(tiles, geoms, opt: MaskOptions) -> tuple[list[np.ndarray], dict]
             info["two_theta_max_deg"] = cut
             info["two_theta_max_reason"] = (f"holder shadow covers >= {opt.shadow_cut_fraction:.0%} of the ring "
                                             f"from 2theta = {cut} deg: nothing left to trust beyond it")
+        if shadow == "bright":
+            # above bright_from_deg keep only the brightest directions of each ring: a graded holder
+            # shadow (10-30 %, smooth in direction) is too mild for the search above, and averaging it
+            # in reads the ring low; shadows can only take intensity away, so the bright end is the truth
+            br, binfo = bright_masks(imgs, geoms, masks, ratio=opt.bright_ratio, from_deg=opt.bright_from_deg,
+                                     smooth_px=opt.shadow_smooth_px)
+            masks = [m | b for m, b in zip(masks, br)]
+            info["bright_only_from_deg"] = opt.bright_from_deg
+            info["bright_ratio"] = opt.bright_ratio
+            info["bright_masked_fraction"] = binfo.get("shadow_fraction")
     info["masked_fraction"] = [round(float(x.mean()), 4) for x in masks]
     return masks, info
 
@@ -147,9 +163,66 @@ def shadow_for(opt: MaskOptions, m) -> str:
     return opt.shadow
 
 
+def bright_masks(images, geoms, masks, *, ratio: float = 0.95, from_deg: float = 20.0, bin_deg: float = 0.5,
+                 chi_deg: float = 10.0, min_px: int = 50, smooth_px: int = 31, fine_deg: float = 0.05):
+    """Keep only the brightest directions of each ring above ``from_deg`` (masks the rest).
+
+    The image is divided by its mean round each ring (fine 2theta bins, so Bragg rings cancel) and
+    smoothed; in each 2theta bin the reference is the brightest direction: the largest mean over
+    ``chi_deg`` wedges with at least ``min_px`` pixels (a pixel percentile would sit inside the
+    shadowed tiles when they hold most of the ring). Pixels below ``ratio`` x that are masked."""
+    from scipy.ndimage import uniform_filter                          # noqa: PLC0415
+    tth = [np.degrees(g.two_theta()) for g in geoms]
+    chis = []
+    for g, im in zip(geoms, images):
+        py, px = g.measurement.pixel_size_m
+        R, C = np.indices(im.shape)
+        chis.append(np.degrees(np.arctan2(-(R - g.beam_rc[0]) * py, (C - g.beam_rc[1]) * px)))
+    okall = [(~m & np.isfinite(im)) for im, m in zip(images, masks)]
+    t_ok = np.concatenate([t[o] for t, o in zip(tth, okall)])
+    if t_ok.size == 0:
+        return [np.zeros_like(m) for m in masks], {"shadow_fraction": 0.0}
+    v_ok = np.concatenate([im[o] for im, o in zip(images, okall)])
+    fine = np.arange(np.floor(t_ok.min()), np.ceil(t_ok.max()) + fine_deg, fine_deg)
+    fi = np.clip(np.digitize(t_ok, fine) - 1, 0, len(fine) - 2)
+    cnt = np.bincount(fi, minlength=len(fine) - 1)
+    prof = np.where(cnt > 0, np.bincount(fi, weights=v_ok, minlength=len(fine) - 1) / np.maximum(cnt, 1), np.nan)
+    sm = []
+    for im, t, o in zip(images, tth, okall):
+        pr = prof[np.clip(np.digitize(t, fine) - 1, 0, len(fine) - 2)]
+        with np.errstate(invalid="ignore", divide="ignore"):
+            rat = np.where(o & (pr > 0), im / pr, np.nan)
+        ok = np.isfinite(rat).astype(float)
+        num = uniform_filter(np.where(ok > 0, rat, 0.0), size=smooth_px, mode="constant")
+        den = uniform_filter(ok, size=smooth_px, mode="constant")
+        sm.append(np.where((den > 0.3) & (ok > 0), num / np.maximum(den, 1e-12), np.nan))
+    edges = np.arange(from_deg, max(from_deg + bin_deg, float(np.nanmax(t_ok))) + bin_deg, bin_deg)
+    nb, nc = len(edges) - 1, int(round(360 / chi_deg))
+    S = np.zeros((nb, nc)); N = np.zeros((nb, nc))
+    for v, t, c in zip(sm, tth, chis):
+        k = np.isfinite(v) & (t >= from_deg)
+        if not k.any():
+            continue
+        bi = np.clip(np.digitize(t[k], edges) - 1, 0, nb - 1)
+        ci = np.clip(((c[k] + 180) / chi_deg).astype(int), 0, nc - 1)
+        np.add.at(S, (bi, ci), v[k]); np.add.at(N, (bi, ci), 1)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        M = np.where(N >= min_px, S / N, np.nan)
+    ref = np.nanmax(np.where(np.isfinite(M), M, -np.inf), axis=1)
+    ref = np.where(np.isfinite(ref) & (ref > 0), ref, np.nan)
+    out, n_sh, n_ok = [], 0, 0
+    for v, t, m in zip(sm, tth, masks):
+        bi = np.clip(np.digitize(t, edges) - 1, 0, nb - 1)
+        r = ref[bi]
+        b = np.isfinite(v) & np.isfinite(r) & (t >= from_deg) & (v < ratio * r)
+        out.append(b)
+        n_sh += int(b.sum()); n_ok += int((~m).sum())
+    return out, {"shadow_fraction": round(n_sh / max(n_ok, 1), 4)}
+
+
 def shadow_masks(images, two_thetas, masks, *, ratio: float = 0.8, bin_deg: float = 0.5,
                  smooth_px: int = 31, percentile: float = 90.0, n_frames: int = 1,
-                 min_2theta_deg: float = 10.0, fine_deg: float = 0.05) -> tuple[list[np.ndarray], dict]:
+                 min_2theta_deg: float = 10.0, fine_deg: float = 0.05, nsig: float = 3.0) -> tuple[list[np.ndarray], dict]:
     """Shadows of the sample holder or cell: regions darker than the bright part of their ring.
 
     At one 2theta every pixel of a flat detector normal to the beam has the same solid angle,
@@ -208,7 +281,7 @@ def shadow_masks(images, two_thetas, masks, *, ratio: float = 0.8, bin_deg: floa
     for v, s_, t, m in zip(sm, sg, tth, masks):
         b = np.clip(np.digitize(t, edges) - 1, 0, len(edges) - 2)
         r = ref[b]
-        sh = np.isfinite(v) & np.isfinite(r) & (r > 0) & (v + 3 * s_ < ratio * r) & (t >= min_2theta_deg)
+        sh = np.isfinite(v) & np.isfinite(r) & (r > 0) & (v + nsig * s_ < ratio * r) & (t >= min_2theta_deg)
         out.append(sh)
         n_sh += int(sh.sum()); n_ok += int((~m).sum())
     return out, {"shadow_fraction": round(n_sh / max(n_ok, 1), 4), "shadow_ratio": ratio}

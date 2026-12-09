@@ -7,6 +7,16 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint 700: Extreme WAXS keeps only the brightest directions of each ring
+
+- At 59 mm the sample sits in the holder's countersunk hole; from 2θ ≈ 20-25° each ring loses 10-30 %
+  smoothly with direction (left and top most), the same on every sample and the Blank (tile 10 read
+  0.80-0.86 of the centre tile at the same q). Too mild for the shadow search, it read the ring low.
+- New holder-shadow mode "bright" (Extreme WAXS default): as before, plus above 2θ = 20° only pixels
+  within 5 % of the ring's brightest 10° wedge (on the image divided by its ring mean, smoothed) are
+  kept. Reference samples, Extreme WAXS Cu: +2.5 to +5 % (FAU, Blank) and +7 to +11 % (MFI) at
+  2θ 24-44°; 40-75 % of those pixels kept, error bars x1.1-1.7. Step 2: mode, start angle, tolerance.
+
 ### SAXSpoint 700: the tile beside the beamstop is left out
 
 - The steps in the Blank's merged curve (all samples, visible on the Blank) came from one tile: the one

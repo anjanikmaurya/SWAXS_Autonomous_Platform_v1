@@ -96,7 +96,7 @@ const SP_FIELDS = [   // [control id, settings path, kind or {get,set}]
   ['m_thr', 'masks.threshold_on', 'b'], ['c2-threshold-0', 'masks.threshold.0', 'n'], ['c2-threshold-1', 'masks.threshold.1', 'n'],
   ['m_db', 'masks.direct_beam'], ['c2-direct-beam-in-a-panoram-0', 'masks.direct_beam_radius_mm', 'n'],
   ['sp-shadow', 'masks.shadow'], ['sp-shadow-SAXS', 'masks.shadow_by_config.SAXS'], ['sp-shadow-WAXS', 'masks.shadow_by_config.WAXS'],
-  ['sp-shadow-ExtremeWAXS', 'masks.shadow_by_config.ExtremeWAXS'], ['sp-shr', 'masks.shadow_ratio', 'n'], ['sp-shc', 'masks.shadow_cut_fraction', 'n'],
+  ['sp-shadow-ExtremeWAXS', 'masks.shadow_by_config.ExtremeWAXS'], ['sp-brf', 'masks.bright_from_deg', 'n'], ['sp-brr', 'masks.bright_ratio', 'n'], ['sp-shr', 'masks.shadow_ratio', 'n'], ['sp-shc', 'masks.shadow_cut_fraction', 'n'],
   ['f_mode', 'frames.mode', map({mean: 'average', median: 'median', sel: 'frames'})], ['c3-combine-frames-1', 'frames.frames_text'],
   ['f_out', 'frames.reject_outliers', 'b'], ['c3-reject-outlier-frames-0', 'frames.mad_limit', 'n'], ['f_err', 'frames.error'],
   ['g_src', 'geometry_source', {get: v => ({table: 'poni', offset: 'off', stored: 'raw'})[v] || 'poni', set: v => ({poni: 'table', xml: 'table', off: 'offset', raw: 'stored'})[v] || 'table'}],

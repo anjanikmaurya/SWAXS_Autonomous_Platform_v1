@@ -186,3 +186,29 @@ def test_i0_includes_the_absorber_so_cu_and_mo_share_one_flux_scale(tmp_path):
     assert on / off == pytest.approx(m.absorber_attenuation) and m.absorber_attenuation == 57.0
     c = reduce_measurement([m], cal, masks=NO_STOP)
     assert "I0 x absorber 57" in c.meta["corrections"]
+
+
+def test_brightest_directions_only_removes_a_graded_shadow():
+    """A ring 20 % weaker over one side (too mild for the shadow search): 'bright' keeps the bright side."""
+    from src.reduction.saxspoint.correct import bright_masks, shadow_masks  # noqa: PLC0415
+    from src.reduction.saxspoint.geometry import TileGeometry  # noqa: PLC0415
+
+    class M:                                                                # the bits bright_masks reads
+        pixel_size_m = (75e-6, 75e-6)
+    n = 500
+    R, C = np.indices((n, n))
+    g = TileGeometry.__new__(TileGeometry)
+    g.measurement, g.beam_rc, g.distance_m, g.rot1, g.rot2, g.poni_offset_m = M(), (250.0, 250.0), 0.03, 0.0, 0.0, (0.0, 0.0)
+    tth = np.arctan2(np.hypot(R - 250, C - 250) * 75e-6, 0.03)
+    g.two_theta = lambda: tth
+    img = np.full((n, n), 400.0)
+    img[:, :200] *= 0.8                                                     # the left side, 20 % low
+    img = np.random.default_rng(4).poisson(img).astype(float)
+    mk = [np.zeros((n, n), bool)]
+    sh, _ = shadow_masks([img], [tth], mk)
+    assert sh[0].mean() < 0.01                                              # the search does not see it
+    br, info = bright_masks([img], [g], mk, from_deg=20.0)
+    t = np.degrees(tth)
+    left, right = (t > 25) & (C < 180), (t > 25) & (C > 300)
+    assert br[0][left].mean() > 0.95 and br[0][right].mean() < 0.05
+    assert not br[0][t < 19].any()                                          # below from_deg nothing is touched

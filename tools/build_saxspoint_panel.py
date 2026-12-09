@@ -68,16 +68,23 @@ INSERT = [
 # Rows the real-data check added (December 2026); not in the mockup
 ADDED = {
     "c2": ("Holder shadow", '<div class="ir">'
-           + "".join(f'<span class="hint">{lab}</span><select id="sp-shadow-{k}" style="width:110px"><option value="auto">find it</option>'
-                     f'<option value="off">off</option></select>' for k, lab in (("SAXS", "SAXS"), ("WAXS", "WAXS"), ("ExtremeWAXS", "Extreme WAXS")))
+           + "".join(f'<span class="hint">{lab}</span><select id="sp-shadow-{k}" style="width:{w}px"><option value="auto">find it</option>'
+                     + ('<option value="bright">find it + brightest directions only</option>' if k == "ExtremeWAXS" else "")
+                     + f'<option value="off">off</option></select>'
+                     for k, lab, w in (("SAXS", "SAXS", 110), ("WAXS", "WAXS", 110), ("ExtremeWAXS", "Extreme WAXS", 250)))
            + '<span class="hint">others</span><select id="sp-shadow" style="width:110px"><option value="auto">find it</option>'
            '<option value="off">off</option></select></div>'
+           '<div class="ir"><span class="hint">brightest directions only: above 2θ =</span><input type="number" id="sp-brf" step="1" style="width:60px">'
+           '<span class="hint">°, keep within</span><input type="number" id="sp-brr" step="0.01" style="width:60px"><span class="hint">× the brightest direction of the ring</span></div>'
            '<div class="ir"><span class="hint">mask below</span>'
            '<input type="number" id="sp-shr" step="0.05" style="width:70px"><span class="hint">× the bright end of the ring; cut where ≥</span>'
            '<input type="number" id="sp-shc" step="0.05" style="width:70px"><span class="hint">of the ring is shadow</span></div>',
            "Per configuration. Searched above 2θ = 10° (isotropic samples; off for oriented ones), on the image divided by its "
            "mean round each ring, so a sharp Bragg ring is not taken for a shadow. Reference zeolites: Extreme WAXS shadowed "
-           "(57-59 % of the pixels, cut at 2θ = 44-46°), WAXS not (0.01 %)."),
+           "(57-59 % of the pixels, cut at 2θ = 44-46°), WAXS not (0.01 %). At 59 mm the sample sits in the holder's countersunk "
+           "hole: from 2θ ≈ 20-25° each ring also loses 10-30 % smoothly with direction (left and top most, the same on the Blank), "
+           "too mild to be found as a shadow; brightest directions only (Extreme WAXS default) keeps the part of each ring "
+           "within 5 % of its brightest 10° wedge: +3 to +11 % at 2θ 24-44° on the reference samples, error bars ×1.1-1.7."),
     "c6": ("Curve ends", '<div class="ir"><span class="hint">drop bins with fewer than</span><input type="number" id="sp-minfrac" step="0.01" style="width:70px">'
            '<span class="hint">× the median pixels per bin</span></div>', "A bin fed by a few corner pixels is not a measurement."),
     "c7": ("Tiles per panorama", '<div class="ir"><input type="number" id="sp-tiles" style="width:70px"><span class="hint">tiles (3 × 3 = 9)</span></div>', ""),
