@@ -4,8 +4,12 @@ Default (mockup v23, step 8): SAXS and WAXS split at q = 7 nm^-1; Mo kept as its
 
 Overlaps (``overlap``), decided point by point on each configuration's own q points:
 
-* ``crossover`` (default, December 2026): at each q the configuration with the lowest relative
-  error per unit q (sigma / I x sqrt(bin width), smoothed along the curve) is used; a finer one (longer distance) is kept while
+* ``crossover`` (default, December 2026): the configurations in order of distance (longest first),
+  then source (Cu before Mo), each over one contiguous q range: the hand-over from one to the next is
+  the single split of their shared range with the lowest total error (relative error per unit q,
+  sigma / I x sqrt(bin width), smoothed along the curve), so a configuration is never used again after
+  the next one took over (point by point it switched back and forth at Bragg peaks, mixing
+  resolutions on one peak). The finer one is preferred by ``prefer_finer``; a finer one (longer distance) is kept while
   its error is within ``prefer_finer`` x the best. Each point comes from one measurement, so Bragg
   peaks keep their resolution, the noisy end of a configuration (corner bins, beamstop edge) is
   replaced by the next one, and the joins are at the crossovers, which are logged.
@@ -179,6 +183,66 @@ def _steady(chosen: np.ndarray, V: np.ndarray, has: np.ndarray, min_run: int, g=
     return c
 
 
+_SRC_RANK = {"Cu": 0, "Mo": 1}
+
+
+def _order_key(p: Part):
+    sdd = (p.meta or {}).get("sdd_stored_mm") or (p.curve.meta or {}).get("sdd_stored_mm")
+    return (-(float(sdd)) if sdd else 0.0, _SRC_RANK.get(p.source, 2), p.step)
+
+
+def _segments(g: np.ndarray, V: np.ndarray, R: np.ndarray, prefer_finer: float, fill_holes: bool) -> np.ndarray:
+    """Configuration chosen at each candidate q: part k (in order) is used from where part k-1 ends
+    to its own crossover with part k+1, never again after it (December 2026: before, the lowest
+    error point by point switched back and forth at Bragg peaks, mixing resolutions on one peak).
+    The crossover is the single split of the shared q range with the lowest total error
+    (variance per unit q; the finer one's counted / prefer_finer^2). A gap of the chosen part is
+    filled from the nearest part in order that has data there (fill_holes)."""
+    n, m = V.shape
+    Rf = np.where(np.isfinite(R) & V, R, np.nan)
+    dq = np.gradient(g) if g.size > 1 else np.ones_like(g)
+    dq = np.where(dq > 0, dq, np.nanmedian(dq[dq > 0]) if np.any(dq > 0) else 1.0)
+    edges = []                                                         # q where part k hands over to k+1
+    start = -np.inf
+    for k in range(n - 1):
+        a, b = V[k], V[k + 1]
+        lo = max(start, g[b].min() if b.any() else np.inf, g[a].min() if a.any() else np.inf)
+        hi = g[a].max() if a.any() else -np.inf
+        if not (hi > lo):                                              # no shared range: k runs to its end
+            edges.append(hi if np.isfinite(hi) else start)
+            start = edges[-1]
+            continue
+        sel = (g >= lo) & (g <= hi)
+        ra, rb = (Rf[k][sel] / prefer_finer) ** 2 * dq[sel], Rf[k + 1][sel] ** 2 * dq[sel]
+        # where one of the two has no data (its gap: filled from the other anyway) the split does not care
+        ca = np.where(np.isfinite(ra), ra, np.where(np.isfinite(rb), rb, 0.0))
+        cb = np.where(np.isfinite(rb), rb, ca)
+        # split after index i: part k up to i, part k+1 from i+1
+        cost = np.concatenate([[0.0], np.cumsum(ca)]) + np.concatenate([[cb.sum()], cb.sum() - np.cumsum(cb)])
+        i = int(np.argmin(cost))
+        gs = g[sel]
+        edge = lo if i == 0 else (gs[i - 1] if i < gs.size else hi)
+        edges.append(max(edge, start))
+        start = edges[-1]
+    edges = np.array(edges + [np.inf])
+    seg = np.searchsorted(edges, g, side="left")                       # part whose range holds q
+    seg = np.clip(seg, 0, n - 1)
+    chosen = seg.copy()
+    bad = ~V[seg, np.arange(m)]
+    if fill_holes and bad.any():
+        for j in np.flatnonzero(bad):                                  # nearest part in order with data there
+            k0 = seg[j]
+            for d in range(1, n):
+                for k in (k0 + d, k0 - d):
+                    if 0 <= k < n and V[k, j]:
+                        chosen[j] = k
+                        break
+                else:
+                    continue
+                break
+    return chosen
+
+
 def combine(parts: list[Part], q_lo: float = -np.inf, q_hi: float = np.inf, weights: str = "F",
             overlap: str = "crossover", prefer_finer: float = 1.5, trim: float = 2.0,
             smooth_only: bool = True, min_run: int = 12, fill_holes: bool = True,
@@ -189,7 +253,9 @@ def combine(parts: list[Part], q_lo: float = -np.inf, q_hi: float = np.inf, weig
     parts = [p for p in parts if p.curve.q.size and p.curve.q.max() >= q_lo and p.curve.q.min() < q_hi]
     if not parts:
         return Curve(np.array([]), np.array([]), np.array([]), {}), {"parts": []}
-    parts = sorted(parts, key=lambda p: p.step)                       # finest first
+    # in order of distance (longest first), then source (Cu before Mo); without a distance, the
+    # finest q step first
+    parts = sorted(parts, key=_order_key)
     factors = {}
     if scale == "match" and len(parts) > 1:
         # each configuration to the finer ones before it, by the median ratio in the overlap
@@ -230,11 +296,10 @@ def combine(parts: list[Part], q_lo: float = -np.inf, q_hi: float = np.inf, weig
         best = R.min(axis=0)
     if overlap == "finest":
         chosen = np.argmax(V, axis=0)                                  # the first (finest) valid part
-    else:                                                              # crossover: lowest error, finer preferred
-        ok = R <= prefer_finer * best[None, :]
-        chosen = np.argmax(ok, axis=0)
+    else:                                   # crossover: one contiguous q range per configuration, in order
+        chosen = _segments(g, V, R, prefer_finer, fill_holes)
     has = V.any(axis=0)
-    if overlap != "finest":
+    if overlap == "weighted":
         chosen = _steady(chosen, V, has, min_run, g)
     keep = has & (chosen == src)                                       # a point of the chosen part
     g, chosen = g[keep], chosen[keep]

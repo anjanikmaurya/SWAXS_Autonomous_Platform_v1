@@ -7,6 +7,15 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint 700: merged curve in order of distance, then source
+
+- "Lowest error wins" now gives each configuration one contiguous q range, in order SAXS -> WAXS ->
+  Extreme WAXS Cu -> Extreme WAXS Mo (longest distance first, Cu before Mo). The hand-over is the split of
+  the shared range with the lowest total error. Before, it switched point by point and on MFI went
+  WAXS / Extreme WAXS / WAXS / Extreme WAXS across the 5.6 and 6.3 nm^-1 peaks (tops from one resolution,
+  flanks from the other). Ni zeolites now: SAXS to 3.2, WAXS to 10-11.5, Extreme WAXS Cu to 30.5-31.9,
+  then Mo. Only a gap of a configuration is filled from the next one.
+
 ### SAXSpoint 700: Inspect tab
 
 - A third tab after Run & monitor (SAXSpoint only): pick a reduced sample and see, for every distance and

@@ -92,3 +92,41 @@ def test_scale_match_is_opt_in_and_reported():
     assert info["scaled"]["ExtremeWAXS Cu"] == pytest.approx(1 / 0.9, rel=1e-3)
     assert np.allclose(c.I * c.q, 1.0, rtol=1e-3)
     assert any("scaled x 1.111" in f for f in info["flags"])
+
+
+def test_one_range_per_configuration_in_order_of_distance_then_source():
+    """Bragg peaks: the finer configuration has the lower error on the peaks, the coarser between
+    them. Still one switch per pair, in order SAXS -> WAXS -> Extreme WAXS Cu -> Extreme WAXS Mo."""
+    def peaks(q):
+        return 0.1 + sum(np.exp(-0.5 * ((q - c) / 0.05) ** 2) for c in (5.6, 6.3, 7.0))
+    q1 = np.linspace(0.05, 5.0, 1500); q2 = np.linspace(0.3, 12, 1500); q3 = np.linspace(1, 30, 500); q4 = np.linspace(2, 60, 400)
+    saxs = Part("SAXS", "Cu", Curve(q1, 1 / q1, 0.01 / q1 * np.exp(q1 / 2)), {"sdd_stored_mm": 1598})
+    # WAXS: good, except in two narrow windows between the peaks where it is 4x noisier than
+    # Extreme WAXS (point by point the old rule switched there); its error grows past q = 10
+    rel = 0.005 * np.ones_like(q2)
+    rel[((q2 > 5.8) & (q2 < 6.1)) | ((q2 > 6.5) & (q2 < 6.8))] = 0.02
+    rel[q2 > 10] = 0.05
+    waxs = Part("WAXS", "Cu", Curve(q2, peaks(q2), rel * peaks(q2)), {"sdd_stored_mm": 478})
+    ext = Part("ExtremeWAXS", "Cu", Curve(q3, peaks(q3), 0.003 * peaks(q3)), {"sdd_stored_mm": 59})
+    mo = Part("ExtremeWAXS", "Mo", Curve(q4, peaks(q4), 0.002 * np.ones_like(q4)), {"sdd_stored_mm": 59})
+    c, info = combine([mo, ext, waxs, saxs])                         # any order in
+    names = [u["part"] for u in info["used"]]
+    assert names == ["SAXS Cu", "WAXS Cu", "ExtremeWAXS Cu", "ExtremeWAXS Mo"]
+    assert np.all(np.diff(c.q) > 0)
+    w = next(u for u in info["used"] if u["part"] == "WAXS Cu")
+    assert w["q_from"] < 5.6 and w["q_to"] > 7.0                      # every peak from WAXS alone
+
+
+def test_a_gap_is_still_filled_inside_the_range():
+    q = np.linspace(1, 10, 1800)
+    keep = (q < 4) | (q > 5)
+    waxs = Part("WAXS", "Cu", Curve(q[keep], 1 / q[keep], 0.001 / q[keep]), {"sdd_stored_mm": 478})
+    ext = Part("ExtremeWAXS", "Cu", Curve(np.linspace(0.5, 30, 600), 1 / np.linspace(0.5, 30, 600), 0.02 / np.linspace(0.5, 30, 600)),
+               {"sdd_stored_mm": 59})
+    c, info = combine([waxs, ext])
+    names = [u["part"] for u in info["used"]]
+    # below q = 1 only Extreme WAXS has data; then WAXS, Extreme WAXS in its gap only, WAXS again
+    assert names[:4] == ["ExtremeWAXS Cu", "WAXS Cu", "ExtremeWAXS Cu", "WAXS Cu"]
+    gap = info["used"][2]
+    assert gap["q_from"] > 3.9 and gap["q_to"] < 5.1
+    assert ((c.q > 4.05) & (c.q < 4.95)).sum() > 5
