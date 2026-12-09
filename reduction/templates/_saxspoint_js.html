@@ -49,6 +49,8 @@ function evalShow() {
     if (p[0] === 'pill') { vals = p[2].split('|'); const a = document.querySelector('.sp-pills[data-name="' + p[1] + '"] .norm-pill.active'); v = a ? a.dataset.v : ''; }
     else { vals = p[1].split('|'); const c = $sp(p[0]); if (!c) return; v = (c.type === 'checkbox') ? (c.checked ? 'on' : 'off') : c.value; }
     e.style.display = vals.indexOf(v) >= 0 ? '' : 'none'; });
+  document.querySelectorAll('#tab-sp-setup [data-row-show]').forEach(e => { const p = e.dataset.rowShow.split(':'), c = $sp(p[0]);
+    if (c) e.style.display = p[1].split('|').indexOf(c.value) >= 0 ? '' : 'none'; });   // a whole row: its label and cell
   const on = ['i_cake', 'i_qmap'].some(i => { const e = $sp(i); return e && e.checked; });
   document.querySelectorAll('#tab-sp-setup .r2d').forEach(e => e.style.display = on ? '' : 'none');
 }

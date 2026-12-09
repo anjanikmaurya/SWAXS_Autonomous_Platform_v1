@@ -555,6 +555,10 @@ def background_step(soup) -> None:
     lab, cell = take(c5, "Absolute-scale check")
     lab.string = "Absolute-scale check (K)"
     fg.append(lab); fg.append(cell)
+    # the absolute scale and its K only with Background = After background (the default)
+    for lab in fg.find_all("label", recursive=False):
+        if lab.get_text(strip=True).startswith("Absolute"):
+            lab["data-row-show"] = lab.find_next_sibling()["data-row-show"] = "o_when:after"
     c8.insert_before(card)
 
 
