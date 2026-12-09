@@ -44,7 +44,14 @@ async function spSetInstrument(inst, save) {
 })();
 document.querySelectorAll('#tab-sp-setup .sp-pills').forEach(g => g.querySelectorAll('.norm-pill').forEach(b => {
   b.onclick = () => { g.querySelectorAll('.norm-pill').forEach(x => x.classList.toggle('active', x === b)); spChanged(); }; }));
+// tabs that stand for a hidden select (step 8, absolute-scale check): click sets it, the page reads it
+document.querySelectorAll('#tab-sp-setup .sp-tabs').forEach(g => g.querySelectorAll('.norm-pill').forEach(b => {
+  b.onclick = () => { const sel = $sp(g.dataset.for); if (!sel) return; sel.value = b.dataset.v;
+    sel.dispatchEvent(new Event('change', {bubbles: true})); }; }));
+function spTabsSync() { document.querySelectorAll('#tab-sp-setup .sp-tabs').forEach(g => { const sel = $sp(g.dataset.for);
+  g.querySelectorAll('.norm-pill').forEach(b => b.classList.toggle('active', !!sel && b.dataset.v === sel.value)); }); }
 function evalShow() {
+  spTabsSync();
   document.querySelectorAll('#tab-sp-setup .opt[data-show]').forEach(e => { const p = e.dataset.show.split(':'); let vals, v;
     if (p[0] === 'pill') { vals = p[2].split('|'); const a = document.querySelector('.sp-pills[data-name="' + p[1] + '"] .norm-pill.active'); v = a ? a.dataset.v : ''; }
     else { vals = p[1].split('|'); const c = $sp(p[0]); if (!c) return; v = (c.type === 'checkbox') ? (c.checked ? 'on' : 'off') : c.value; }

@@ -591,6 +591,24 @@ def background_step(soup) -> None:
     fg.append(units)
     lab, cell = take(c5, "Absolute-scale check")
     lab.string = "Absolute-scale check (K)"
+    # tabs instead of the drop-down (December 2026); the select stays, hidden, as the value the page saves
+    sel = cell.find("select", id="n_std")
+    if sel is not None:
+        tabs = soup.new_tag("div", attrs={"class": "norm-pills sp-tabs", "data-for": "n_std", "style": "margin-bottom:6px"})
+        for o in sel.find_all("option"):
+            bt = soup.new_tag("button", attrs={"class": "norm-pill", "type": "button", "data-v": o.get("value", "")})
+            bt.string = o.get_text(strip=True)
+            tabs.append(bt)
+        sel["style"] = "display:none"
+        sel.find_parent("div", class_="ir").insert_before(tabs)
+        none = BeautifulSoup('<div class="opt" data-show="n_std:none"><div class="subopt"><span class="hint">No standard: '
+                             'K = 1 (the I₀ scale is absolute when the beam image is counted for 1 s, SAXSanalysis §6.2.9).'
+                             '</span></div></div>', "html.parser")
+        cell.append(none)
+        run = sel.find_parent("div", class_="ir").extract()          # the Run button and its result: after the details
+        wrap = soup.new_tag("div", attrs={"class": "opt", "data-show": "n_std:water|gc"})
+        wrap.append(run)
+        cell.append(wrap)
     fg.append(lab); fg.append(cell)
     # the absolute scale and its K only with Background = After background (the default)
     for lab in fg.find_all("label", recursive=False):
