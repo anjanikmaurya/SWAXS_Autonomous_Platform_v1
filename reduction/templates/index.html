@@ -195,7 +195,7 @@ html, body {
 }
 .ir input { flex: 1; }
 .fnote {
-  font-size:14px; color: var(--muted); padding-left: 2px;
+  font-size:14px; color: var(--faint); padding-left: 2px;   /* instructions: lighter than the controls */
 }
 .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
 
@@ -309,7 +309,7 @@ select option { background: var(--surface); }
 .vdiv    { width: 1px; height: 24px; background: var(--border); flex-shrink: 0; }
 
 /* ── Misc ─────────────────────────────────────────────────────────── */
-.hint  { font-size:14px; color: var(--muted); }
+.hint  { font-size:14px; color: var(--faint); }
 .inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
 /* Scrollbar */
@@ -459,9 +459,6 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{
     <span>SSRL BL 1-5<span class="inst-sub">SPEC · .raw + CSV/PDI</span></span></button>
   <button class="nav-btn inst-btn" data-inst="saxspoint" onclick="spSetInstrument('saxspoint', true)"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-flask"/></svg></span>
     <span>SAXSpoint 700<span class="inst-sub">SAXSdrive · .h5z (NeXus)</span></span></button>
-  <div style="padding:14px 16px;font-size:13px;line-height:1.5;color:rgba(var(--sf),.75)">
-    Both write the same 1D .dat to <code>1D/SAXS/Reduction</code> and <code>1D/WAXS/Reduction</code>,
-    so Average, Background, Quality and Analysis work the same.</div>
 </nav>
 
 <!-- ── Main ─────────────────────────────────────────────────────────────── -->
