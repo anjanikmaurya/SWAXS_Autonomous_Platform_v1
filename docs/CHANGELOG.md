@@ -10,10 +10,11 @@ this file is the running summary. Dates are when the work landed on `main`.
 ### SAXSpoint step 8: the sample table
 
 - Composition, density and thickness for many samples from a CSV or Excel file in the project (`sample_table`),
-  one row per sample or name pattern; "Create from the data folder" writes it with every sample listed, "Check"
-  shows what each sample will use, bad rows (by row number) and samples that stay relative. Read again when it
+  one row per sample or name pattern (any case, longest match wins); "Check" shows what each sample will use,
+  bad rows (by row number) and samples that stay relative. The table is the only per-sample input on the page
+  (the per-name composition, density and thickness boxes were removed as duplicates). Read again when it
   changes, also during a run; a change redoes only the merges after background (step-8 settings no longer
-  count as "older settings" for the reductions). Page rows win for the same name; headers name the row used.
+  count as "older settings" for the reductions). Headers name the row used.
 
 ### All apps: grey instructions, one form size
 

@@ -131,19 +131,16 @@ def test_sample_table_csv_any_column_names_and_errors(tmp_path):
     assert any("row 4 (Bad)" in e for e in t["errors"]) and any("row 5 (Neg)" in e for e in t["errors"])
 
 
-def test_sample_table_template_and_excel(tmp_path):
-    from src.reduction.saxspoint.sample_table import read, write_template  # noqa: PLC0415
-    p = tmp_path / "s.xlsx"
-    assert write_template(p, ["FAU_C1", "Blank_C4", "LaB6"], ["Blank", "LaB6"]) == 3
-    with pytest.raises(FileExistsError):
-        write_template(p, ["x"], [])
+def test_sample_table_excel(tmp_path):
+    from src.reduction.saxspoint.sample_table import read                  # noqa: PLC0415
     import openpyxl                                                          # noqa: PLC0415
-    wb = openpyxl.load_workbook(p)
-    ws = wb.active
-    assert [c.value for c in ws[1]][:2] == ["sample", "composition"] and ws["E2"].value == "Blank: never scaled"
-    ws["B3"] = "SiO2"                                                        # FAU_C1 (sorted after Blank_C4)
+    p = tmp_path / "s.xlsx"
+    wb = openpyxl.Workbook()
+    wb.active.append(["sample", "composition", "density_g_cm3"])
+    wb.active.append(["FAU_C1", "SiO2", 1.33])
     wb.save(p)
-    assert {r["sample"]: r.get("composition") for r in read(p)["rows"]}["FAU_C1"] == "SiO2"
+    r = read(p)["rows"][0]
+    assert r["composition"] == "SiO2" and r["density"] == pytest.approx(1.33)
 
 
 def test_pipeline_uses_the_table_page_rows_win_and_a_change_redoes_the_merge(tmp_path, monkeypatch):

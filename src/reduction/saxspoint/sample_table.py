@@ -23,7 +23,6 @@ COLUMNS = {
     "density": ("density", "density_g_cm3", "density (g/cm3)", "density (g/cm^3)", "rho"),
     "thickness_mm": ("thickness_mm", "thickness", "thickness (mm)", "d_mm", "d (mm)"),
 }
-HEADER = ["sample", "composition", "density_g_cm3", "thickness_mm", "note"]
 _CACHE: dict = {}
 
 
@@ -131,35 +130,6 @@ def match(sample: str, patterns) -> str | None:
     low = sample.lower()
     hits = [p for p in patterns if p and p.strip().lower() in low]   # any case: "fau" finds FAU_C1
     return max(hits, key=len) if hits else None
-
-
-def write_template(p: Path, samples: list[str], skip: list[str]) -> int:
-    """A table with one row per sample of the data folder (the Blank and standards marked in the
-    note), to fill in with Excel. Never overwrites an existing file."""
-    if p.exists():
-        raise FileExistsError(f"{p.name} already exists: open it, or choose another name")
-    p.parent.mkdir(parents=True, exist_ok=True)
-    rows = []
-    for s in sorted(set(samples)):
-        why = next((k for k in skip if k and k.lower() in s.lower()), "")
-        rows.append([s, "", "", "", f"{why}: never scaled" if why else ""])
-    if p.suffix.lower() in (".xlsx", ".xlsm"):
-        import openpyxl                                                   # noqa: PLC0415
-        wb = openpyxl.Workbook()
-        ws = wb.active
-        ws.title = "samples"
-        ws.append(HEADER)
-        for r in rows:
-            ws.append(r)
-        for c, w in zip("ABCDE", (22, 26, 15, 14, 30)):
-            ws.column_dimensions[c].width = w
-        wb.save(p)
-    else:
-        with p.open("w", newline="", encoding="utf-8") as fh:
-            w = csv.writer(fh)
-            w.writerow(HEADER)
-            w.writerows(rows)
-    return len(rows)
 
 
 def overview(s, samples: list[str]) -> dict:

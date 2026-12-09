@@ -106,8 +106,8 @@ const SP_FIELDS = [   // [control id, settings path, kind or {get,set}]
   ['g_bc', 'integration.centre', map({mom: 'beam_image', file: 'file', man: 'manual'})], ['c4-beam-centre-0', 'integration.centre_box_mm', 'n'],
   ['c4-beam-centre-1', 'integration.manual_centre_rc.1', 'n'], ['c4-beam-centre-2', 'integration.manual_centre_rc.0', 'n'],
   ['n_t', 'integration.divide_time', 'b'], ['n_i0', 'integration.divide_i0', 'b'], ['sp-i0abs', 'integration.i0_absorber', 'b'], ['n_T', 'integration.divide_transmission', 'b'], ['n_sa', 'integration.solid_angle', 'b'],
-  ['c5-normalise-by-0', 'thickness_mm', 'nn'], ['c5-normalise-by-7', 'composition'],
-  ['sp-units', 'normalise_to'], ['sp-density', 'density_g_cm3', 'nn'], ['sp-stable', 'sample_table'],
+  ['c5-normalise-by-0', 'thickness_mm', 'nn'],
+  ['sp-units', 'normalise_to'], ['sp-stable', 'sample_table'],
   ['n_tc', 't_check', 'b'], ['c5-transmission-check-1', 't_images_tol', pct], ['c5-transmission-check-2', 'i0_drift_tol', pct],
   ['c5-transmission-check-3', 't_between_tol', pct], ['n_tcf', 't_fail'], ['sp-tblank', 't_blank'], ['c5-transmission-check-0', 't_spread_tol', pct],
   ['n_de', 'integration.detector_efficiency', 'b'], ['n_sa2', 'integration.self_absorption', 'b'], ['c5-self-absorption-0', 'integration.self_absorption_min_deg', 'n'],
@@ -213,10 +213,7 @@ function spFill(s) {
   const pol = s.integration.polarization_factor; $sp('n_pol').value = pol == null ? 'off' : (pol === 0 ? 'unpol' : 'p'); $sp('c5-polarisation-0').value = pol == null ? 0 : pol;
   $sp('i_qr').checked = !!s.integration.q_range; ['c6-q-range-0', 'c6-q-range-1'].forEach((id, i) => $sp(id).value = s.integration.q_range ? s.integration.q_range[i] : '');
   $sp('i_chr').checked = !!s.integration.azimuth_range; ['c6-azimuthal-range-0', 'c6-azimuthal-range-1'].forEach((id, i) => $sp(id).value = s.integration.azimuth_range ? s.integration.azimuth_range[i] : '');
-  spPairs(['c5-normalise-by-1', 'c5-normalise-by-2', 'c5-normalise-by-3', 'c5-normalise-by-4', 'c5-normalise-by-5', 'c5-normalise-by-6'], s.thickness_by_name || {});
-  spPairs(['c5-normalise-by-8', 'c5-normalise-by-9', 'c5-normalise-by-10', 'c5-normalise-by-11'], s.composition_by_name || {});
-  spPairs(SP_DENS, s.density_by_name || {});
-  $sp('n_dsrc').value = s.thickness_source === 'file' ? 'prot' : (Object.keys(s.thickness_by_name || {}).length ? 'pat' : 'all');
+  $sp('n_dsrc').value = s.thickness_source === 'file' ? 'prot' : 'all';
   if (s.sample_name === 'prot') $sp('s1name').value = 'prot';
   if (s.frames.each_frame) $sp('f_mode').value = 'none';
   $sp('g_qt').value = s.integration.gisaxs ? 'gi' : 'std'; $sp('i_gi').checked = !!s.integration.gisaxs;
@@ -237,15 +234,9 @@ function spFill(s) {
   spMaskFiles((s.masks || {}).files || {});
   $sp('m_src').value = s.masks.source === 'draw' ? 'draw' : (s.masks.source === 'file' ? 'file' : 'auto');
 
-  $sp('n_msrc').value = Object.keys(s.composition_by_name || {}).length ? 'pat' : 'all';
   SP.loading = false; evalShow(); spSum();
   if (s.normalise_to && s.normalise_to !== 'relative') spTableCheck();
 }
-const SP_DENS = ['sp-dens-p0', 'sp-dens-v0', 'sp-dens-p1', 'sp-dens-v1', 'sp-dens-p2', 'sp-dens-v2'];
-function spPairs(ids, obj) { const ks = Object.keys(obj); for (let i = 0; i < ids.length; i += 2) {
-  $sp(ids[i]).value = ks[i / 2] || ''; $sp(ids[i + 1]).value = ks[i / 2] != null ? obj[ks[i / 2]] : ''; } }
-function spPairsGet(ids, num) { const o = {}; for (let i = 0; i < ids.length; i += 2) { const k = $sp(ids[i]).value.trim(), v = $sp(ids[i + 1]).value.trim();
-  if (k && v) o[k] = num ? parseFloat(v) : v; } return o; }
 function spCollect() {
   const s = JSON.parse(JSON.stringify(SP.settings || {}));
   SP_FIELDS.forEach(([id, path, kind]) => { const e = $sp(id); if (!e || e.disabled) return; let v;
@@ -259,16 +250,15 @@ function spCollect() {
   if (s.integration.centre !== 'manual') s.integration.manual_centre_rc = null;
   const a = document.querySelector('.sp-pills[data-name="spnorm"] .norm-pill.active'), nv = a ? a.dataset.v : 'rel';
   s.integration.mode = nv === 'none' ? 'counts' : 'relative';
-  s.density_by_name = spPairsGet(SP_DENS, true);
+  s.composition = ''; s.composition_by_name = {}; s.density_g_cm3 = null; s.density_by_name = {};   // per sample: the sample table only
   const pol = $sp('n_pol').value; s.integration.polarization_factor = pol === 'off' ? null : (pol === 'unpol' ? 0 : parseFloat($sp('c5-polarisation-0').value) || 0);
   s.integration.q_range = $sp('i_qr').checked ? [parseFloat($sp('c6-q-range-0').value), parseFloat($sp('c6-q-range-1').value)] : null;
   s.integration.azimuth_range = $sp('i_chr').checked ? [parseFloat($sp('c6-azimuthal-range-0').value), parseFloat($sp('c6-azimuthal-range-1').value)] : null;
-  s.thickness_by_name = $sp('n_dsrc').value === 'pat' ? spPairsGet(['c5-normalise-by-1', 'c5-normalise-by-2', 'c5-normalise-by-3', 'c5-normalise-by-4', 'c5-normalise-by-5', 'c5-normalise-by-6'], true) : {};
-  s.composition_by_name = $sp('n_msrc').value === 'pat' ? spPairsGet(['c5-normalise-by-8', 'c5-normalise-by-9', 'c5-normalise-by-10', 'c5-normalise-by-11'], false) : {};
+  s.thickness_by_name = {};   // per sample: the sample table's thickness_mm
   if (s.masks && s.masks.files) Object.keys(s.masks.files).forEach(k => { if (!s.masks.files[k]) delete s.masks.files[k]; });
   s.masks.source = $sp('m_src').value;
   s.sample_name = $sp('s1name').value;
-  s.thickness_source = ({prot: 'file', pat: 'pat', all: 'all'})[$sp('n_dsrc').value] || 'all';
+  s.thickness_source = $sp('n_dsrc').value === 'prot' ? 'file' : 'all';
   s.frames.each_frame = $sp('f_mode').value === 'none'; if (s.frames.each_frame) s.frames.mode = 'average';
   s.integration.gisaxs = $sp('i_gi').checked || $sp('g_qt').value === 'gi';
   const rb = $sp('i_rb2').value;
@@ -484,7 +474,7 @@ function spTableShow(r) {
   const el = $sp('sp-stable-res'); if (!el) return;
   if (!r.ok) { el.innerHTML = `<span class="warn">${r.error || 'failed'}</span>`; return; }
   const esc = t => String(t == null ? '' : t).replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'})[c]);
-  const head = r.file ? (r.exists ? `<b>${r.rows}</b> row(s) read from <span class="mono">${esc(r.file)}</span>` : `<span class="warn">${esc(r.file)} not found</span>`) : 'no sample table: only the rows typed below are used';
+  const head = r.file ? (r.exists ? `<b>${r.rows}</b> row(s) read from <span class="mono">${esc(r.file)}</span>` : `<span class="warn">${esc(r.file)} not found</span>`) : '<span class="warn">no sample table chosen: every sample stays relative</span>';
   const miss = r.missing.length ? `<br><span class="warn">⚠ ${r.missing.length} sample(s) without a composition stay relative: ${r.missing.map(esc).join(', ')}</span>` : '<br><span class="st-done">✓ every sample has a composition (or is the Blank / a standard)</span>';
   const errs = r.errors.length ? '<br><span class="warn">' + r.errors.map(esc).join('<br>') + '</span>' : '';
   const unused = r.unused.length ? `<br><span class="hint">rows matching no sample in the data folder: ${r.unused.map(esc).join(', ')}</span>` : '';
@@ -500,13 +490,6 @@ async function spTableCheck() {
   try { const r = await (await fetch('/api/saxspoint/sample_table?path=' + encodeURIComponent(path.trim()))).json();
     if (r.ok && r.sample_table != null) { $sp('sp-stable').value = r.sample_table; if (SP.settings) SP.settings.sample_table = r.sample_table; }
     spTableShow(r); } catch (e) { spTableShow({ok: false, error: String(e)}); }
-}
-async function spTableCreate() {
-  const path = $sp('sp-stable').value.trim() || 'samples.csv';
-  const r = await (await fetch('/api/saxspoint/sample_table', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({path})})).json();
-  if (r.ok) { $sp('sp-stable').value = r.created; if (SP.settings) SP.settings.sample_table = r.created;
-    alert(`${r.created} written in the project folder with ${r.rows} sample(s). Open it in Excel, fill in the composition (and density or thickness for volume units), save, then press Check.`); }
-  spTableShow(r);
 }
 document.addEventListener('change', ev => { if (ev.target && (ev.target.id === 'sp-stable' || ev.target.id === 'sp-units')) setTimeout(() => { if ($sp('sp-units').value !== 'relative') spTableCheck(); }, 1200); });
 

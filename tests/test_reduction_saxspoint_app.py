@@ -303,21 +303,6 @@ def test_inspect_tiles_check_preview_and_exclude(client):
                                                          "tiles": []}).get_json()["tile_exclusions"] == {}
 
 
-def test_sample_table_create_and_check(client):
-    c, ra, tmp = client
-    data = _data(tmp)
-    s = c.get("/api/saxspoint/settings").get_json()["settings"]
-    s["data_directory"] = str(data)
-    assert c.post("/api/saxspoint/settings", json=s).get_json()["ok"]
-    r = c.post("/api/saxspoint/sample_table", json={"path": "samples.csv"}).get_json()
-    assert r["ok"] and r["rows"] == 1 and (tmp / "proj" / "samples.csv").is_file() and r["missing"] == ["S"]
-    assert "already exists" in c.post("/api/saxspoint/sample_table", json={"path": "samples.csv"}).get_json()["error"]
-    (tmp / "proj" / "samples.csv").write_text("sample,composition\nS,SiO2\n")
-    r = c.get("/api/saxspoint/sample_table").get_json()
-    assert r["ok"] and r["missing"] == [] and r["samples"][0]["from"] == "row 2 (S)"
-    assert c.get("/api/saxspoint/settings").get_json()["settings"]["sample_table"] == "samples.csv"
-
-
 def test_sample_table_check_uses_and_keeps_the_path_in_the_box(client):
     c, ra, tmp = client
     data = _data(tmp)

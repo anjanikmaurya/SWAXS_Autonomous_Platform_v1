@@ -529,15 +529,27 @@ def background_step(soup) -> None:
     code = vol.find("code")
     if code is not None:
         code.string = "I = K · (I_sample − I_Blank) / t"
-    vol.select_one(".subopt").append(BeautifulSoup(
-        '<div class="ir"><span class="hint">no thickness: density</span><input type="number" id="sp-density" step="any" '
-        'style="width:90px" placeholder="g/cm³"><span class="hint">g/cm³, t = m / ρ with m from T and the composition below</span></div>'
-        '<table class="sp-tbl" id="sp-density-pat"><tr><th>Sample name contains</th><th>Density (g/cm³)</th></tr>'
-        + "".join(f'<tr><td><input id="sp-dens-p{i}" placeholder="add a pattern"></td><td><input id="sp-dens-v{i}" placeholder="g/cm³"></td></tr>' for i in range(3))
-        + '</table>', "html.parser"))
-    for h in mass.select(".hint"):
-        if h.get_text(strip=True) == "composition":
-            h.string = "or type the composition here (a few samples)"
+    # one place per sample: the sample table (December 2026). The page keeps only one thickness for all
+    # (a capillary) and the protocol's; per-sample thickness, density and composition are table columns.
+    sel = vol.find(id="n_dsrc")
+    if sel is not None:
+        for o in sel.find_all("option"):
+            if o.get("value") == "pat":
+                o.decompose()
+    pat = vol.find("div", attrs={"data-show": "n_dsrc:pat"})
+    if pat is not None:
+        pat.decompose()
+    for h in vol.select(".hint"):
+        if h.get_text(strip=True).startswith("without d a file stays relative"):
+            h.string = ("one thickness for all (a capillary), or the protocol's; per sample: the thickness_mm column of the "
+                        "sample table; without a thickness, t = m / density from the table; without either the sample stays relative")
+    blk = mass.find("select", id="n_msrc")
+    if blk is not None:
+        blk.find_parent("div", class_="ir").decompose()
+    for v in ("n_msrc:all", "n_msrc:pat"):
+        d = mass.find("div", attrs={"data-show": v})
+        if d is not None:
+            d.decompose()
     code = mass.find("code")
     if code is not None:
         code.string = "I = K · (I_sample − I_Blank) / m,  m = −ln(T / T_Blank) / (µ/ρ)"
@@ -557,14 +569,12 @@ def background_step(soup) -> None:
         '<div class="ir" style="flex-wrap:wrap"><span class="hint" style="white-space:nowrap">sample table</span><input type="text" id="sp-stable" style="width:240px;flex:0 1 240px" '
         'placeholder="e.g. samples.csv or samples.xlsx">'
         '<button class="btn btn-ghost btn-sm" type="button" onclick="openBrowser(\'sp-stable\',\'file\')">Browse…</button>'
-        '<button class="btn btn-ghost btn-sm" type="button" onclick="spTableCreate()">Create from the data folder</button>'
         '<button class="btn btn-ghost btn-sm" type="button" onclick="spTableCheck()">Check</button></div>'
         '<div id="sp-stable-res"></div>'
-        '<span class="hint">For many samples: one row per sample (or part of a name) with <b>sample</b>, <b>composition</b>, '
-        'and for volume units <b>density_g_cm3</b> or <b>thickness_mm</b>; blank = not given, other columns ignored. '
-        '<b>Create from the data folder</b> writes the table with every sample already listed: open it in Excel, fill in the '
-        'formulas, save (CSV or .xlsx), then Check. Read again whenever it changes, also during a run; rows typed below win '
-        'for the same name.</span><span class="new-tag">added December 2026</span></div></div>', "html.parser")
+        '<span class="hint">A CSV or Excel file, one row per sample (or part of a name, any case; the longest match wins): '
+        '<b>sample</b>, <b>composition</b> (chemical formula), and for volume units <b>density_g_cm3</b> or <b>thickness_mm</b>; '
+        'blank = not given, other columns ignored. Check shows what each sample will use. Read again whenever it changes, '
+        'also during a run.</span><span class="new-tag">added December 2026</span></div></div>', "html.parser")
     ucell.insert(1, table); ucell.insert(2, vol); ucell.insert(3, mass)
     fg.append(units)
     lab, cell = take(c5, "Absolute-scale check")
