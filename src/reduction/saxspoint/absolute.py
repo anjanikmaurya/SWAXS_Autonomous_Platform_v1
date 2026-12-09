@@ -30,10 +30,11 @@ def mu_rho(formula: str, energy_eV: float) -> float:
 
 
 def by_name(sample: str, one, table: dict | None):
-    """The value for a sample: the first pattern of ``table`` its name contains, else ``one``."""
-    for pat, v in (table or {}).items():
-        if pat and pat in sample and v not in (None, ""):
-            return v
+    """The value for a sample: the longest pattern of ``table`` its name contains (so "NiFAU" beats
+    "FAU" for NiFAU_D1), else ``one``."""
+    hits = [(len(pat), v) for pat, v in (table or {}).items() if pat and pat in sample and v not in (None, "")]
+    if hits:
+        return max(hits, key=lambda h: h[0])[1]
     return one if one not in (None, "") else None
 
 

@@ -107,3 +107,10 @@ def test_inspect_shows_the_units_per_configuration(tmp_path, monkeypatch):
     u = v["configs"][0]["summary"]["units"]
     assert u["areal_mass_g_cm2"] > 0 and u["units"].startswith("per g/cm^2")
     assert v["subtracted"] and v["subtracted"][0]["units"].startswith("per g/cm^2")
+
+
+def test_the_longest_matching_pattern_wins():
+    from src.reduction.saxspoint.absolute import by_name                     # noqa: PLC0415
+    tab = {"FAU": "Na2Al2Si4O12", "NiFAU": "NiNa2Al2Si4O12", "SiO2": "SiO2", "NiSiO2": "NiSi4O8"}
+    assert by_name("NiFAU_D1", "", tab) == "NiNa2Al2Si4O12" and by_name("FAU_C1", "", tab) == "Na2Al2Si4O12"
+    assert by_name("NiSiO2_D4", "", tab) == "NiSi4O8" and by_name("SiO2_D3", "", tab) == "SiO2"
