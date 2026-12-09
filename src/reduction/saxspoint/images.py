@@ -97,7 +97,8 @@ def _q_chi(m, g):
     return q, np.degrees(np.arctan2(y, x)), edge
 
 
-def cake_image(tiles, geoms, masks, comb, nq: int = 400, nchi: int = 180) -> dict:
+def cake_image(tiles, geoms, masks, comb, nq: int = 400, nchi: int = 180, nchi_ratio: int = 72,
+               counts_per_cell: float = 2500.0) -> dict:
     """I(q, chi) / <I>_chi(q): q (nm^-1) across, chi (deg; 0 = right, 90 = up, seen from the sample)
     up. Counts per pixel, one tile per cell where tiles overlap, then each q column divided by its
     mean over the directions measured; 1 = the ring average. No data: blank."""
@@ -122,25 +123,40 @@ def cake_image(tiles, geoms, masks, comb, nq: int = 400, nchi: int = 180) -> dic
             sc = np.where(n_ > 0, e_ / n_, -1.0)
         t = sc > best
         S[t], N[t], best[t] = s_[t], n_[t], sc[t]
-    # merge neighbouring q columns where the counts are low, so a cell's Poisson noise (1/sqrt(counts))
-    # stays near 5 % and a real change with direction is not lost in noise (up to 8 columns)
-    med = float(np.nanmedian(S[N > 0])) if (N > 0).any() else 0.0
-    k = int(np.clip(np.ceil(400.0 / med), 1, 8)) if med > 0 else 1
-    if k > 1:
-        n = (nq // k) * k
-        S = S[:, :n].reshape(nchi, -1, k).sum(axis=2)
-        N = N[:, :n].reshape(nchi, -1, k).sum(axis=2)
-        eq = eq[: n + 1: k]
     with np.errstate(invalid="ignore", divide="ignore"):
-        img = np.where(N > 0, S / N, np.nan)
-        ring = np.nanmean(img, axis=0)
-        rel = img / np.where(ring > 0, ring, np.nan)[None, :]
-        noise = np.where(S > 0, 1 / np.sqrt(S), np.inf)           # relative Poisson error of each cell
-    return {"image": rel, "extent": [float(eq[0]), float(eq[-1]), -180.0, 180.0], "origin": "lower", "kind": "ratio",
+        img = np.where(N > 0, S / N, np.nan)                          # intensity: the fine grid, as measured
+    # the ratio: each pixel's counts against the ring mean AT ITS OWN q (from the fine grid), summed in
+    # coarser cells, rel = sum(counts) / sum(expected): a wide cell then has no bias from the slope of I(q),
+    # also where it is only partly covered (gaps, tile edges). Cells: chi in 360 / nchi_ratio degree steps,
+    # q columns merged until a cell holds about counts_per_cell counts (2 % noise at 2500); cells still
+    # noisier than 5 % are left blank.
+    qc = 0.5 * (eq[1:] + eq[:-1])
+    with np.errstate(invalid="ignore"):
+        ring_f = np.nanmean(img, axis=0)
+    okr = np.isfinite(ring_f) & (ring_f > 0)
+    nc = nchi_ratio
+    ecc = np.linspace(-180, 180, nc + 1)
+    tot = np.zeros((nc, nq)); exp = np.zeros((nc, nq))
+    for q, chi, v, e in per:
+        expv = np.interp(q, qc[okr], ring_f[okr]) if okr.any() else np.zeros_like(q)
+        t_, _, _ = np.histogram2d(chi, q, bins=[ecc, eq], weights=v)
+        x_, _, _ = np.histogram2d(chi, q, bins=[ecc, eq], weights=expv)
+        tot += t_; exp += x_
+    med = float(np.nanmedian(tot[exp > 0])) if (exp > 0).any() else 0.0
+    k = int(np.clip(np.ceil(counts_per_cell / med), 1, 16)) if med > 0 else 1
+    n = (nq // k) * k
+    Sc = tot[:, :n].reshape(nc, -1, k).sum(axis=2); Ec = exp[:, :n].reshape(nc, -1, k).sum(axis=2)
+    eqc = eq[: n + 1: k]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        rel = np.where(Ec > 0, Sc / Ec, np.nan)
+        ring = np.nanmean(np.where(Ec > 0, Sc / np.maximum(Ec, 1e-300), np.nan), axis=0)
+        rel = rel / np.where(ring > 0, ring, np.nan)[None, :]       # each q column averages 1 round the ring
+        noise = np.where(Sc > 0, 1 / np.sqrt(Sc), np.inf)           # relative Poisson error of each cell
+    return {"image": rel, "extent": [float(eqc[0]), float(eqc[-1]), -180.0, 180.0], "origin": "lower", "kind": "ratio",
             "xlabel": "q (nm$^{-1}$)", "ylabel": "χ (°)  0 = right, 90 = up",
-            "q": 0.5 * (eq[1:] + eq[:-1]), "chi": 0.5 * (ec[1:] + ec[:-1]), "ring_mean": ring, "noise": noise,
-            "intensity": img,
-            "q_merged": k}
+            "q": 0.5 * (eqc[1:] + eqc[:-1]), "chi": np.linspace(-180, 180, rel.shape[0] + 1)[:-1] + 180 / rel.shape[0],
+            "ring_mean": ring_f, "noise": noise, "q_merged": k, "chi_step": 360 / rel.shape[0],
+            "intensity": img, "intensity_extent": [float(eq[0]), float(eq[-1]), -180.0, 180.0]}
 
 
 def _render_ratio(ax, img, extent, noise=None):
@@ -166,6 +182,8 @@ def _render_ratio(ax, img, extent, noise=None):
     cm = copy.copy(plt.get_cmap("RdBu_r"))
     cm.set_bad((1, 1, 1, 0))
     show = np.where(np.isfinite(img) & (img <= 0), 1e-9, img)          # zero counts: the darkest blue
+    if noise is not None:
+        show = np.where(noise > 0.05, np.nan, show)                    # too few counts to tell: blank
     art = ax.imshow(show, origin="lower", extent=extent, cmap=cm, norm=LogNorm(1 / f, f),
                     interpolation="nearest", aspect="auto")
     return art, {"label": "I / mean round the ring", "factor": f}
@@ -196,7 +214,7 @@ def write(im: dict, base: Path, *, title: str, formats=("png",), data=(), dpi: i
                 lo, hi = (np.percentile(pos, [1, 99.5]) if pos.size else (1, 10))
                 lo = max(lo, hi / 1e5)
                 cmi = copy.copy(plt.get_cmap("magma")); cmi.set_bad((1, 1, 1, 0)); cmi.set_under("black")
-                ai = axi.imshow(np.where(inten == 0, lo * 0.1, inten), origin="lower", extent=im["extent"], cmap=cmi,
+                ai = axi.imshow(np.where(inten == 0, lo * 0.1, inten), origin="lower", extent=im.get("intensity_extent", im["extent"]), cmap=cmi,
                                 norm=LogNorm(lo, hi), interpolation="nearest", aspect="auto")
                 axi.set_yticks(range(-180, 181, 45)); axi.set_ylabel(im["ylabel"])
                 fig.colorbar(ai, ax=axi, fraction=0.046, pad=0.03, extend="both", label="counts per pixel (all frames)")
@@ -209,8 +227,9 @@ def write(im: dict, base: Path, *, title: str, formats=("png",), data=(), dpi: i
                 tk = [1 / f, 1 / np.sqrt(f), 1.0, np.sqrt(f), f]
                 cb.set_ticks(tk); cb.minorticks_off()
                 cb.set_ticklabels([("ring mean" if abs(t - 1) < 1e-9 else f"x {t:.3g}  ({100 * (t - 1):+.0f} %)") for t in tk])
-                cb.set_label("I / mean round the ring" + (f"  (q bins merged {im['q_merged']}x)" if im.get("q_merged", 1) > 1 else ""))
-                ax.text(1.0, -0.13, "white: no data", transform=ax.transAxes, ha="right", fontsize=8, color="0.4")
+                cb.set_label("I / mean round the ring")
+                ax.text(1.0, -0.2, f"cells: χ {im.get('chi_step', 2):g}°, q bins merged {im.get('q_merged', 1)}x, about 2 % counting noise; "
+                        "white: no data or noise above 5 %", transform=ax.transAxes, ha="right", fontsize=8, color="0.4")
                 ax.set_xlabel(im["xlabel"]); ax.set_ylabel(im["ylabel"])
             else:
                 fig, ax = plt.subplots(figsize=(7.2, 6.4))

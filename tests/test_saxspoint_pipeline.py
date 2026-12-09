@@ -462,6 +462,6 @@ def test_cake_image_is_intensity_over_the_ring_mean(tmp_path, monkeypatch):
     assert (d / "FAU_C1_SAXS_Cu_0001_cake.png").is_file() and not (d / "FAU_C1_SAXS_Cu_0001_qmap.png").exists()
     z = np.load(d / "FAU_C1_SAXS_Cu_0001_cake_data.npz")
     r = z["intensity_over_ring_mean"]
-    assert r.shape[0] == 180 and 50 <= r.shape[1] <= 400 and z["chi"].min() < -170 and z["chi"].max() > 170
+    assert r.shape[0] == 72 and 25 <= r.shape[1] <= 400 and z["chi"].min() < -170 and z["chi"].max() > 170
     col = np.nanmean(r, axis=0)
     assert np.allclose(col[np.isfinite(col)], 1.0, atol=1e-5)           # every q column averages 1 round the ring
