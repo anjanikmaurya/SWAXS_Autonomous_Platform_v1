@@ -7,6 +7,13 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint: I₀ no longer × the absorber factor
+
+- "× the beam absorber" removed: I₀ is the file's flux_entering_sample as stored. With the factor, fumed SiO₂
+  came out 57× below absolute cm²/g on two independent checks (Porod law with its 395 m²/g; independent-atom
+  scattering at q = 40-60 nm⁻¹); without it both agree within about 10 %. `i0_absorber` in old settings files is
+  ignored. Cu and Mo now differ by 57/55 in level when merged (scale match takes it out).
+
 ### SAXSpoint Setup: text review
 
 - 81 notes and hints rewritten shorter and general (no reference-data numbers; step numbers after the new step 8

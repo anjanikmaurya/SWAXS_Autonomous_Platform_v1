@@ -176,16 +176,16 @@ def test_a_sharp_ring_is_not_taken_for_a_holder_shadow():
     assert sh2[0][covered].mean() > 0.9 and sh2[0][(t_deg > 11) & (R > 140)].mean() < 0.01
 
 
-def test_i0_includes_the_absorber_so_cu_and_mo_share_one_flux_scale(tmp_path):
+def test_i0_is_used_as_stored_not_times_the_absorber(tmp_path):
     from src.reduction.saxspoint.correct import FrameOptions  # noqa: PLC0415
     from src.reduction.saxspoint.integrate import _prepare  # noqa: PLC0415
     m = read_measurement(write_h5z(tmp_path / FN, beam_rc=(60.0, 50.0), dist_m=0.10))
     cal = Calibration(100, m.source, distance_m=0.10)
-    on = _prepare([m], cal, FrameOptions(), NO_STOP, IntegrationOptions())[-1][0]
-    off = _prepare([m], cal, FrameOptions(), NO_STOP, IntegrationOptions(i0_absorber=False))[-1][0]
-    assert on / off == pytest.approx(m.absorber_attenuation) and m.absorber_attenuation == 57.0
+    a = _prepare([m], cal, FrameOptions(), NO_STOP, IntegrationOptions())[-1][0]
+    b = _prepare([m], cal, FrameOptions(), NO_STOP, IntegrationOptions(i0_absorber=True))[-1][0]   # old files: ignored
+    assert a == pytest.approx(b) and m.absorber_attenuation == 57.0
     c = reduce_measurement([m], cal, masks=NO_STOP)
-    assert "I0 x absorber 57" in c.meta["corrections"]
+    assert "I0" in c.meta["corrections"] and not any("absorber" in x for x in c.meta["corrections"])
 
 
 def test_brightest_directions_only_removes_a_graded_shadow():

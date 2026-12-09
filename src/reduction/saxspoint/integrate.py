@@ -34,10 +34,11 @@ class IntegrationOptions:
     # normalisation terms (each can be switched off for tests; mockup step 5)
     divide_time: bool = True
     divide_i0: bool = True
-    # I0 (flux_entering_sample) is the direct-beam image, taken through the low absorber: x57 for Cu,
-    # x55 for Mo (low_absorber_attenuation). Multiplying it back puts Cu and Mo on one flux scale;
-    # within one source it is a constant (December 2026; before, Mo vs Cu was 3.6 % off when merged).
-    i0_absorber: bool = True
+    # I0 = flux_entering_sample as stored, NOT x low_absorber_attenuation (57 Cu, 55 Mo): with the factor the
+    # intensities came out 57x below absolute cm^2/g, on two independent checks of fumed SiO2 (Porod law with
+    # its 395 m^2/g, and the independent-atom scattering at q = 40-60 nm^-1); without it both agree within
+    # about 10 % (December 2026). Kept only so older settings files still load; ignored.
+    i0_absorber: bool = False
     divide_transmission: bool = True
     solid_angle: bool = True
     detector_efficiency: bool = True
@@ -158,7 +159,7 @@ def _prepare(tiles, cal, frames, masks, opts):
             sa = self_absorption_flat(tth, m.transmittance)
             f = f * np.where(np.degrees(tth) >= opts.self_absorption_min_deg, sa, 1.0)
         flats.append(f)
-        i0 = m.i0 * (m.absorber_attenuation if opts.i0_absorber and m.absorber_attenuation > 0 else 1.0)
+        i0 = m.i0                                                   # as stored (see i0_absorber)
         norms.append((c.count_time if opts.divide_time else 1.0) * (i0 if opts.divide_i0 else 1.0)
                      * (m.transmittance if opts.divide_transmission else 1.0))
     return geoms, ginfo, mlist, minfo, comb, data, var, flats, norms
@@ -357,7 +358,7 @@ def reduce_measurement(tiles: list[Measurement], cal: Calibration, *,
         "rebin": opts.rebin, "statistic": opts.statistic, "error_model": "azimuthal" if azim_err else frames.error,
         "corrections": [] if counts else
         ([n for n, on in (("t", opts.divide_time),
-                          (f"I0 x absorber {m0.absorber_attenuation:g}" if opts.i0_absorber else "I0", opts.divide_i0),
+                          ("I0", opts.divide_i0),
                           ("T", opts.divide_transmission),
                           ("solid angle (absolute)", opts.solid_angle)) if on])
         + (["detector efficiency"] if opts.detector_efficiency else [])

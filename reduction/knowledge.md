@@ -279,7 +279,7 @@ used: the SAXS + WAXS module, Born Again export, and the line-focus profiles in 
 Tiles compares each tile with the centre tile, previews the curve without some tiles and leaves them out
 of one measurement (with a reason). The centre tile is always used; the tile beside the beam is step 2's.
 **Inspect** (third tab, SAXSpoint only) shows one reduced sample, every distance and source: what was used
-per configuration (distance and calibration, beam centre, I₀ × absorber, T as in the file, the Blank's T and T
+per configuration (distance and calibration, beam centre, I₀, T as in the file, the Blank's T and T
 used, masks and holder-shadow cut, frames, corrections, flags, seam and SAXSanalysis comparison), the 1D
 curves (each configuration, merged, after background, the Blank; log / linear, q range, error bars) with which
 configuration was used where, the 2D images the pipeline wrote, and on request the beam images of each
@@ -303,9 +303,12 @@ a pass every N seconds).
 - **Calibration**: one entry per stored distance and source (Cu / Mo), in
   `poni/saxspoint_calibration.json`: a distance, or an offset added to the stored distance (the
   SAXSanalysis calibrations give +11.76 mm at 478 mm and +11.81 mm at 59 mm). Missing = refused.
-- **Normalisation**: I = counts / (t · I₀ · A · T · ΔΩ) with ΔΩ absolute, so distances agree; I₀ is the
-  direct-beam image through the low absorber and A its attenuation from the file (57 Cu, 55 Mo), so Cu and
-  Mo share one flux scale; detector
+- **Normalisation**: I = counts / (t · I₀ · T · ΔΩ) with ΔΩ absolute, so distances agree; I₀ is the file's
+  flux_entering_sample as stored, **not** × low_absorber_attenuation (57 Cu, 55 Mo). With that factor
+  (December 2026, removed the same month) the fumed-silica sample SiO2_D3 came out 57× below absolute: its
+  Porod level (395 m²/g) and its independent-atom scattering at q = 40-60 nm⁻¹ both agree within about
+  10 % without it. So the scale is SAXSanalysis' partial absolute (§6.2.9, §8.1.1: no standard needed) and,
+  per mass in step 8, cm²/g with K = 1 (a beam image counted for 1 s assumed). Detector
   efficiency (matters for Mo), flat-sample self-absorption, polarisation p = 0. Relative units only;
   units per mass or volume are step 8, after the Blank is subtracted.
 - **Masks**: the beamstop moves with the detector (one shadow, disc + arm, on the same pixels in every
