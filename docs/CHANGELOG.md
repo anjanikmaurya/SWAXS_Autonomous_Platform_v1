@@ -9,12 +9,14 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ### SAXSpoint merge: no step at the joins
 
-- Scale match is now local: each configuration is scaled to the one before it at the q where it takes over
-  (median ratio within ±10 % in q, on the smooth part of both curves, Bragg peaks left out), the factors
-  chained from the longest distance. One median over the whole overlap left steps of 10-15 % (WAXS Cu to
+- Scale match is now local: each configuration is scaled to the one before it at the q where it takes over,
+  by the ratio of their integrated intensities within ±15 % in q (an integral is not changed by the broader
+  peaks of a coarser resolution), the factors chained from the longest distance. One median over the whole overlap left steps of 10-15 % (WAXS Cu to
   Extreme WAXS Mo at 15 nm⁻¹), because the ratio of two configurations changes with q.
-- `merge.end_trim` (default 0.08): the outer 8 % in q of a configuration is left to a later one that covers
-  it; the panorama corners there have few pixels and read high (WAXS above about 14 nm⁻¹).
+- `merge.end_trim` (default 0.03): the outer 3 % in q of a configuration is left to a later one that covers
+  it; the panorama corners there have few pixels and read high (WAXS above about 14.7 nm⁻¹).
+- `merge.use_to_end` (default WAXS): WAXS is used to the end of its range before Extreme WAXS takes over,
+  whatever the errors: Extreme WAXS has broader peaks and the largest level difference.
 
 ### All apps: no all-caps text
 

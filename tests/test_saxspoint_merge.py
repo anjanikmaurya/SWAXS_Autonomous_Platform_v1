@@ -162,9 +162,21 @@ def test_the_outer_end_of_a_configuration_is_left_to_the_next_one():
     from src.reduction.saxspoint.merge import MergeOptions, Part, merge_sample   # noqa: PLC0415
     from src.reduction.saxspoint.integrate import Curve                          # noqa: PLC0415
     qa = np.linspace(0.2, 15, 1500); qb = np.linspace(2, 90, 1500)
-    Ia = 1 / (1 + qa); Ia[qa > 14] *= 1.3                                        # corner pixels reading high
+    Ia = 1 / (1 + qa); Ia[qa > 14.6] *= 1.3                                       # corner pixels reading high
     a = Part("WAXS", "Cu", Curve(qa, Ia, 0.001 * Ia), {"sdd_stored_mm": 478})
     b = Part("ExtremeWAXS", "Cu", Curve(qb, 1 / (1 + qb), 0.01 / (1 + qb)), {"sdd_stored_mm": 59})
     c, info = merge_sample([a, b], MergeOptions(mode="single"))["SWAXS"]
-    assert info["used"][0]["q_to"] <= 15 * 0.92 + 1e-6
-    assert np.allclose(c.I[(c.q > 14) & (c.q < 15)], 1 / (1 + c.q[(c.q > 14) & (c.q < 15)]), rtol=1e-6)
+    assert info["used"][0]["q_to"] <= 15 * 0.97 + 1e-6
+    assert np.allclose(c.I[(c.q > 14.6) & (c.q < 15)], 1 / (1 + c.q[(c.q > 14.6) & (c.q < 15)]), rtol=1e-6)
+
+
+def test_waxs_is_used_to_its_end_before_extreme_waxs():
+    from src.reduction.saxspoint.merge import MergeOptions, Part, merge_sample   # noqa: PLC0415
+    from src.reduction.saxspoint.integrate import Curve                          # noqa: PLC0415
+    qa = np.linspace(0.2, 15, 1500); qb = np.linspace(2, 90, 1500)
+    a = Part("WAXS", "Cu", Curve(qa, 1 / (1 + qa), 0.05 / (1 + qa)), {"sdd_stored_mm": 478})   # noisier
+    b = Part("ExtremeWAXS", "Cu", Curve(qb, 1 / (1 + qb), 0.001 / (1 + qb)), {"sdd_stored_mm": 59})
+    used = merge_sample([a, b], MergeOptions(mode="single"))["SWAXS"][1]["used"]
+    assert used[0]["part"] == "WAXS Cu" and used[0]["q_to"] >= 15 * 0.97 - 0.02
+    used = merge_sample([a, b], MergeOptions(mode="single", use_to_end=()))["SWAXS"][1]["used"]
+    assert used[0]["q_to"] < 10                                       # by error alone the quieter one takes over early

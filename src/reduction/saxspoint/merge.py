@@ -51,8 +51,11 @@ class MergeOptions:
     weighted_smooth_only: bool = True   # weighted: average only where the curve is smooth; crossover on peaks
     fill_holes: bool = True        # inside a configuration's gaps, use the next one (else leave the gap)
     scale: str = "none"            # none (report the overlap ratios) / match (scale each to the finer ones)
-    end_trim: float = 0.08         # leave out the outer 8 % in q of a configuration where a later one covers it:
-                                   #   the panorama corners there have few pixels and read high (December 2026)
+    use_to_end: tuple = ("WAXS",)  # configurations used to the end of their (trimmed) q range before the next one
+                                   #   takes over, whatever the errors: WAXS before Extreme WAXS, whose peaks are
+                                   #   broader and whose level differs most (December 2026)
+    end_trim: float = 0.03         # leave out the outer 3 % in q of a configuration where a later one covers it:
+                                   #   the panorama corners there have few pixels and read high (WAXS above about 14.7 nm^-1, December 2026)
     when: str = "after"            # after (default since December 2026: each configuration minus its own Blank,
                                    # then merged; also the usual Reduction files) / before (the Background app
                                    # subtracts the merged curve). Without a Blank nothing is subtracted.
@@ -193,7 +196,8 @@ def _order_key(p: Part):
     return (-(float(sdd)) if sdd else 0.0, _SRC_RANK.get(p.source, 2), p.step)
 
 
-def _segments(g: np.ndarray, V: np.ndarray, R: np.ndarray, prefer_finer: float, fill_holes: bool) -> np.ndarray:
+def _segments(g: np.ndarray, V: np.ndarray, R: np.ndarray, prefer_finer: float, fill_holes: bool,
+              to_end=None) -> np.ndarray:
     """Configuration chosen at each candidate q: part k (in order) is used from where part k-1 ends
     to its own crossover with part k+1, never again after it (December 2026: before, the lowest
     error point by point switched back and forth at Bragg peaks, mixing resolutions on one peak).
@@ -222,6 +226,8 @@ def _segments(g: np.ndarray, V: np.ndarray, R: np.ndarray, prefer_finer: float, 
         # split after index i: part k up to i, part k+1 from i+1
         cost = np.concatenate([[0.0], np.cumsum(ca)]) + np.concatenate([[cb.sum()], cb.sum() - np.cumsum(cb)])
         i = int(np.argmin(cost))
+        if to_end is not None and to_end[k]:                           # this one is used to the end of its range
+            i = int(np.flatnonzero(np.isfinite(ra))[-1]) + 1 if np.isfinite(ra).any() else i
         gs = g[sel]
         edge = lo if i == 0 else (gs[i - 1] if i < gs.size else hi)
         edges.append(max(edge, start))
@@ -245,33 +251,26 @@ def _segments(g: np.ndarray, V: np.ndarray, R: np.ndarray, prefer_finer: float, 
     return chosen
 
 
-def _local_ratio(a: Curve, b: Curve, q_join: float, span: float = 1.1, min_pts: int = 8) -> float | None:
-    """a / b where a hands over to b at q_join: the median ratio in [q_join / span, q_join * span] on
-    the smooth part of both curves (points on a Bragg peak or sharp feature of either left out, since
-    two resolutions differ there), with b interpolated in log I onto a's points. Widened up to 3 times
-    when too few points; None without overlap."""
+def _local_ratio(a: Curve, b: Curve, q_join: float, span: float = 1.15, min_pts: int = 8) -> float | None:
+    """a / b where a hands over to b at q_join: the ratio of their INTEGRATED intensities over the q
+    range both cover within [q_join / span, q_join * span]. An integral does not change when a peak is
+    smeared by a coarser resolution (its area is kept), so Bragg peaks near the join, sharp in one curve
+    and broad in the other, do not bias the factor as a point-by-point median does. Widened up to 3
+    times when too few points; None without overlap."""
     for k in range(4):
         sp = span ** (k + 1)
         lo, hi = max(q_join / sp, a.q.min(), b.q.min()), min(q_join * sp, a.q.max(), b.q.max())
         if hi <= lo:
             continue
-        sa = (a.q >= lo) & (a.q <= hi) & (a.I > 0)
-        sb = (b.q >= lo) & (b.q <= hi) & (b.I > 0)
+        sa = (a.q >= lo) & (a.q <= hi) & np.isfinite(a.I)
+        sb = (b.q >= lo) & (b.q <= hi) & np.isfinite(b.I)
         if sa.sum() < min_pts or sb.sum() < min_pts:
             continue
-        with np.errstate(divide="ignore", invalid="ignore"):
-            fa = _features(a.q, a.I, a.sigma / np.abs(a.I))
-            fb = _features(b.q, b.I, b.sigma / np.abs(b.I))
-        qa = a.q[sa & ~fa]
-        if qa.size < min_pts:
-            qa = a.q[sa]
-        Ia = np.interp(qa, a.q, a.I)
-        okb = sb & ~fb if (sb & ~fb).sum() >= min_pts else sb
-        Ib = np.exp(np.interp(qa, b.q[okb], np.log(b.I[okb])))
-        r = Ia / Ib
-        r = r[np.isfinite(r) & (r > 0)]
-        if r.size >= min_pts:
-            return float(np.median(r))
+        grid = np.linspace(lo, hi, 400)
+        ia = np.trapz(np.interp(grid, a.q[sa], a.I[sa]), grid)
+        ib = np.trapz(np.interp(grid, b.q[sb], b.I[sb]), grid)
+        if ia > 0 and ib > 0:
+            return float(ia / ib)
     return None
 
 
@@ -300,7 +299,7 @@ def _join_factors(parts: list[Part], chosen: np.ndarray, g: np.ndarray) -> dict[
 def combine(parts: list[Part], q_lo: float = -np.inf, q_hi: float = np.inf, weights: str = "F",
             overlap: str = "crossover", prefer_finer: float = 1.5, trim: float = 2.0,
             smooth_only: bool = True, min_run: int = 12, fill_holes: bool = True,
-            scale: str = "none", end_trim: float = 0.0) -> tuple[Curve, dict]:
+            scale: str = "none", end_trim: float = 0.0, use_to_end=()) -> tuple[Curve, dict]:
     """Combine curves over [q_lo, q_hi), point by point (see the module notes). Every output point
     is a point of the configuration chosen there (no point is invented); with ``weighted`` the
     other configurations covering it are interpolated onto it and averaged."""
@@ -363,7 +362,8 @@ def combine(parts: list[Part], q_lo: float = -np.inf, q_hi: float = np.inf, weig
     if overlap == "finest":
         chosen = np.argmax(V, axis=0)                                  # the first (finest) valid part
     else:                                   # crossover: one contiguous q range per configuration, in order
-        chosen = _segments(g, V, R, prefer_finer, fill_holes)
+        chosen = _segments(g, V, R, prefer_finer, fill_holes,
+                           to_end=[p.config in (use_to_end or ()) for p in parts])
     has = V.any(axis=0)
     if overlap == "weighted":
         chosen = _steady(chosen, V, has, min_run, g)
@@ -433,7 +433,7 @@ def merge_sample(parts: list[Part], opt: MergeOptions = MergeOptions()) -> dict[
     def combine(ps, **k):                     # every combine here with the options of this merge
         return _combine(ps, weights=opt.weights, overlap=opt.overlap, prefer_finer=opt.prefer_finer, trim=opt.trim,
                         smooth_only=opt.weighted_smooth_only, fill_holes=opt.fill_holes, scale=opt.scale,
-                        end_trim=opt.end_trim, **k)
+                        end_trim=opt.end_trim, use_to_end=opt.use_to_end, **k)
 
     def own_files():                          # one file per other source
         for src in sorted({p.source for p in mo}):
