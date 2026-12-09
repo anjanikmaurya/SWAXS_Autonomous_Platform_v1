@@ -7,6 +7,16 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint 700: distances, sources and panoramas as each user measures them
+
+- Tiles per panorama: automatic by default (was a fixed 9): per configuration, source and distance, the most
+  tiles any measurement of that kind has; a measurement whose newest tile is under 5 min old waits. A number
+  per configuration can be set (`tiles_expected_by_config`).
+- Setup builds its per-configuration controls from what is in the data folder: the Tiles used maps (each with
+  its own rows and columns of Pano<row><col>, and its full-panorama tile count) and the holder-shadow choice
+  per configuration (was fixed to SAXS / WAXS / Extreme WAXS); "others" covers anything new.
+- Inspect orders configurations by distance, then source (was by the names SAXS / WAXS / Extreme WAXS).
+
 ### SAXSpoint 700: audit for other samples and setups
 
 - Names: any source (an element symbol: Cu, Mo, Ag, Cr, Ga, In ...), configuration names with digits or '-'

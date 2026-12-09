@@ -55,7 +55,7 @@ function evalShow() {
 function spVal(id) { const e = $sp(id); if (!e) return ''; if (e.type === 'checkbox') return e.checked; return e.options ? (e.options[e.selectedIndex] || {}).text || '' : e.value; }
 const SUMS = {
   c1: () => 'data: ' + ($sp('c1-data-directory-2d-0').value.split('/').filter(Boolean).slice(-2).join('/') || '(not set)') + ' · names: ' + spVal('s1name').toLowerCase().replace('from the ', '') +' · file complete after ' + $sp('c1-file-complete-0').value + ' s',
-  c2: () => 'mask: ' + spVal('m_src').split(' (')[0].toLowerCase() + ' · beamstop ' + (spVal('m_bs') ? 'on' : 'off') + ' · threshold ' + (spVal('m_thr') ? 'on' : 'off') + ' · shadow SAXS ' + $sp('sp-shadow-SAXS').value + ', WAXS ' + $sp('sp-shadow-WAXS').value + ', Extreme ' + $sp('sp-shadow-ExtremeWAXS').value,
+  c2: () => 'mask: ' + spVal('m_src').split(' (')[0].toLowerCase() + ' · beamstop ' + (spVal('m_bs') ? 'on' : 'off') + ' · threshold ' + (spVal('m_thr') ? 'on' : 'off') + ' · shadow ' + [...document.querySelectorAll('#sp-shadowcfg select')].map(e => e.dataset.cfg + ' ' + e.value).join(', '),
   c3: () => spVal('f_mode') + ' · outliers ' + (spVal('f_out') ? 'rejected' : 'kept') + ' · error: ' + spVal('f_err').toLowerCase(),
   c4: () => spVal('g_src') + ' · beam centre: ' + spVal('g_bc').toLowerCase(),
   c5: () => { const a = document.querySelector('.sp-pills[data-name="spnorm"] .active'); return (a ? a.textContent : '') + ' · T check ' + (spVal('n_tc') ? 'on' : 'off') + ' · self-absorption ' + (spVal('n_sa2') ? 'on' : 'off'); },
@@ -95,8 +95,7 @@ const SP_FIELDS = [   // [control id, settings path, kind or {get,set}]
   ['m_bsshape', 'masks.arm', {get: v => v === 'none' ? 'circle' : 'pie', set: v => v === 'circle' ? 'none' : 'auto'}],
   ['m_thr', 'masks.threshold_on', 'b'], ['c2-threshold-0', 'masks.threshold.0', 'n'], ['c2-threshold-1', 'masks.threshold.1', 'n'],
   ['m_db', 'masks.direct_beam'], ['c2-direct-beam-in-a-panoram-0', 'masks.direct_beam_radius_mm', 'n'],
-  ['sp-shadow', 'masks.shadow'], ['sp-shadow-SAXS', 'masks.shadow_by_config.SAXS'], ['sp-shadow-WAXS', 'masks.shadow_by_config.WAXS'],
-  ['sp-shadow-ExtremeWAXS', 'masks.shadow_by_config.ExtremeWAXS'], ['sp-brf', 'masks.bright_from_deg', 'n'], ['sp-brr', 'masks.bright_ratio', 'n'], ['sp-shr', 'masks.shadow_ratio', 'n'], ['sp-shc', 'masks.shadow_cut_fraction', 'n'],
+  ['sp-shadow', 'masks.shadow'], ['sp-brf', 'masks.bright_from_deg', 'n'], ['sp-brr', 'masks.bright_ratio', 'n'], ['sp-shr', 'masks.shadow_ratio', 'n'], ['sp-shc', 'masks.shadow_cut_fraction', 'n'],
   ['f_mode', 'frames.mode', map({mean: 'average', median: 'median', sel: 'frames'})], ['c3-combine-frames-1', 'frames.frames_text'],
   ['f_out', 'frames.reject_outliers', 'b'], ['c3-reject-outlier-frames-0', 'frames.mad_limit', 'n'], ['f_err', 'frames.error'],
   ['g_src', 'geometry_source', {get: v => ({table: 'poni', offset: 'off', stored: 'raw'})[v] || 'poni', set: v => ({poni: 'table', xml: 'table', off: 'offset', raw: 'stored'})[v] || 'table'}],
@@ -158,14 +157,34 @@ const SP_IM = [['sp-im-det', 'detector', 'images_2d'], ['sp-im-q', 'qmap', 'imag
   ['sp-imf-png', 'png', 'images_2d_formats'], ['sp-imf-jpg', 'jpg', 'images_2d_formats'], ['sp-imf-tif', 'tif', 'images_2d_formats'],
   ['sp-imf-pdf', 'pdf', 'images_2d_formats'], ['sp-imf-svg', 'svg', 'images_2d_formats'],
   ['sp-imd-npz', 'npz', 'images_2d_data'], ['sp-imd-tif', 'tif', 'images_2d_data'], ['sp-imd-edf', 'edf', 'images_2d_data']];
-// step 7, Tiles used: a 3 x 3 map per configuration (top row 2x, centre 11)
+// step 2, Holder shadow: one choice per configuration found in the data folder (names vary between users)
+function spShadowCfg(by) {
+  const box = $sp('sp-shadowcfg'); if (!box) return;
+  const names = [...new Set([...Object.keys(SP.layouts || {}).map(k => k.replace(/_[A-Z][a-z]?$/, '')), ...Object.keys(by || {})])];
+  box.innerHTML = names.map(n => `<span class="hint">${n}</span><select data-cfg="${n}" style="width:250px">` +
+    [['auto', 'find it'], ['bright', 'find it + brightest directions only'], ['off', 'off']].map(([v, l]) =>
+      `<option value="${v}"${((by || {})[n] || $sp('sp-shadow').value) === v ? ' selected' : ''}>${l}</option>`).join('') + '</select>').join('');
+}
+// step 7, Tiles used: one map per configuration and source found in the data folder (its own rows and
+// columns of Pano<row><col>), with the tiles of a full panorama (blank = automatic)
 const SP_TCFG = [['SAXS_Cu', 'SAXS Cu'], ['WAXS_Cu', 'WAXS Cu'], ['ExtremeWAXS_Cu', 'Extreme WAXS Cu'], ['ExtremeWAXS_Mo', 'Extreme WAXS Mo']];
-function spTileRule(ex) {
+function spTileRule(ex, by) {
   const box = $sp('sp-tilerule'); if (!box) return;
-  box.innerHTML = SP_TCFG.map(([k, lab]) => '<div><div class="hint" style="margin-bottom:3px">' + lab + '</div><table class="sp-tbl" style="width:auto">' +
-    [2, 1, 0].map(r => '<tr>' + [0, 1, 2].map(c => { const t = '' + r + c, off = (ex[k] || []).indexOf(t) >= 0, ctr = t === '11';
+  const L = SP.layouts && Object.keys(SP.layouts).length ? SP.layouts
+          : Object.fromEntries(SP_TCFG.map(([k, lab]) => [k, {label: lab, tiles: ['00', '01', '02', '10', '11', '12', '20', '21', '22'], most: 9}]));
+  box.innerHTML = Object.entries(L).map(([k, v]) => {
+    const ids = v.tiles || [];
+    const head = `<div class="hint" style="margin-bottom:3px">${v.label || k}</div>`;
+    const nExp = `<div class="ir" style="margin-top:4px"><span class="hint">full panorama</span><input type="number" min="1" data-texp="${k}" style="width:56px" value="${(by || {})[k] || ''}" placeholder="${v.most || 'auto'}"><span class="hint">tiles</span></div>`;
+    if (!ids.length) return `<div>${head}<span class="hint">single image (no panorama)</span></div>`;
+    const R = Math.max(...ids.map(t => +t[0])), C = Math.max(...ids.map(t => +t[1]));
+    const rows = []; for (let r = R; r >= 0; r--) rows.push(r);
+    const cols = []; for (let c = 0; c <= C; c++) cols.push(c);
+    return `<div>${head}<table class="sp-tbl" style="width:auto">` + rows.map(r => '<tr>' + cols.map(c => { const t = '' + r + c;
+      if (ids.indexOf(t) < 0) return '<td style="padding:2px 6px;text-align:center"><span class="hint">-</span></td>';
+      const off = ((ex || {})[k] || []).indexOf(t) >= 0, ctr = t === '11';
       return `<td style="padding:2px 6px;text-align:center"><label class="inline" style="gap:3px"><input type="checkbox" data-cfg="${k}" data-tile="${t}"${off ? '' : ' checked'}${ctr ? ' disabled' : ''}><span class="mono">${t}</span></label></td>`; }).join('') + '</tr>').join('') +
-    '</table></div>').join('');
+      '</table>' + nExp + '</div>'; }).join('');
 }
 function spGet(o, path) { return path.split('.').reduce((a, k) => (a == null ? a : a[k]), o); }
 function spPut(o, path, v) { const ks = path.split('.'); let a = o;
@@ -199,7 +218,8 @@ function spFill(s) {
   const im = s.images_2d || [], imf = s.images_2d_formats || [], imd = s.images_2d_data || [];
   SP_IM.forEach(([id, k, key]) => { if ($sp(id)) $sp(id).checked = (({images_2d: im, images_2d_formats: imf, images_2d_data: imd})[key]).indexOf(k) >= 0; });
   if ($sp('sp-im-folder')) $sp('sp-im-folder').value = s.images_2d_folder || '';
-  spTileRule(s.tiles_excluded || {});
+  spTileRule(s.tiles_excluded || {}, s.tiles_expected_by_config || {});
+  spShadowCfg((s.masks || {}).shadow_by_config || {});
   $sp('m_src').value = s.masks.source === 'draw' ? 'draw' : (s.masks.source === 'file' ? 'file' : 'auto');
 
   $sp('n_msrc').value = Object.keys(s.composition_by_name || {}).length ? 'pat' : 'all';
@@ -244,6 +264,10 @@ function spCollect() {
   if ($sp('sp-im-folder')) s.images_2d_folder = $sp('sp-im-folder').value.trim() || 'SAXS/Reduction/2D';
   s.tiles_excluded = {};
   document.querySelectorAll('#sp-tilerule input[data-cfg]').forEach(e => { if (!e.checked) (s.tiles_excluded[e.dataset.cfg] = s.tiles_excluded[e.dataset.cfg] || []).push(e.dataset.tile); });
+  s.masks.shadow_by_config = Object.assign({}, s.masks.shadow_by_config || {});
+  document.querySelectorAll('#sp-shadowcfg select').forEach(e => { s.masks.shadow_by_config[e.dataset.cfg] = e.value; });
+  s.tiles_expected_by_config = {};
+  document.querySelectorAll('#sp-tilerule input[data-texp]').forEach(e => { const n = parseInt(e.value, 10); if (n > 0) s.tiles_expected_by_config[e.dataset.texp] = n; });
   if (!s.exports.parts.length) s.exports.parts = ['file'];
   SP.fitMode = $sp('g_src').value === 'fit';
 
@@ -269,6 +293,8 @@ async function spScan() {
   const d = await (await fetch('/api/saxspoint/scan')).json();
   if (!d.ok) { box.innerHTML = '<span class="st-rev">✗ Data directory: ' + d.error + ' → step 1</span>'; return; }
   SP.ms = d.measurements; const miss = d.missing_calibrations;
+  if (d.layouts) { const first = !SP.layouts; SP.layouts = d.layouts;
+    if (SP.settings) { spTileRule(SP.settings.tiles_excluded || {}, SP.settings.tiles_expected_by_config || {}); spShadowCfg((SP.settings.masks || {}).shadow_by_config || {}); } }
   box.innerHTML = !SP.ms.length ? '<span class="st-rev">✗ No measurement found in the data directory → step 1</span>'
     : miss.length ? '<span class="st-rev">✗ Calibration missing: ' + miss.map(x => x.sdd_mm + ' mm ' + x.source).join(', ') + ' → step 4 (these are refused)</span>' : '';
   ['lfSel', 'rfSel'].forEach(id => { const sel = $sp(id); if (!sel) return; const cur = sel.value; sel.innerHTML = '';

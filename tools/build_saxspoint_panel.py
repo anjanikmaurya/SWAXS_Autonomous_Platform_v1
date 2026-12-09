@@ -68,12 +68,9 @@ INSERT = [
 # Rows the real-data check added (December 2026); not in the mockup
 ADDED = {
     "c2": ("Holder shadow", '<div class="ir">'
-           + "".join(f'<span class="hint">{lab}</span><select id="sp-shadow-{k}" style="width:{w}px"><option value="auto">find it</option>'
-                     + ('<option value="bright">find it + brightest directions only</option>' if k == "ExtremeWAXS" else "")
-                     + f'<option value="off">off</option></select>'
-                     for k, lab, w in (("SAXS", "SAXS", 110), ("WAXS", "WAXS", 110), ("ExtremeWAXS", "Extreme WAXS", 250)))
-           + '<span class="hint">others</span><select id="sp-shadow" style="width:110px"><option value="auto">find it</option>'
-           '<option value="off">off</option></select></div>'
+           + '<span id="sp-shadowcfg" style="display:contents"></span>'
+           + '<span class="hint">others</span><select id="sp-shadow" style="width:250px"><option value="auto">find it</option>'
+           '<option value="bright">find it + brightest directions only</option><option value="off">off</option></select></div>'
            '<div class="ir"><span class="hint">brightest directions only: above 2θ =</span><input type="number" id="sp-brf" step="1" style="width:60px">'
            '<span class="hint">°, keep within</span><input type="number" id="sp-brr" step="0.01" style="width:60px"><span class="hint">× the brightest direction of the ring</span></div>'
            '<div class="ir"><span class="hint">mask below</span>'
@@ -87,7 +84,10 @@ ADDED = {
            "within 5 % of its brightest 10° wedge: +3 to +11 % at 2θ 24-44° on the reference samples, error bars ×1.1-1.7."),
     "c6": ("Curve ends", '<div class="ir"><span class="hint">drop bins with fewer than</span><input type="number" id="sp-minfrac" step="0.01" style="width:70px">'
            '<span class="hint">× the median pixels per bin</span></div>', "A bin fed by a few corner pixels is not a measurement."),
-    "c7": ("Tiles per panorama", '<div class="ir"><input type="number" id="sp-tiles" style="width:70px"><span class="hint">tiles (3 × 3 = 9)</span></div>', ""),
+    "c7": ("Tiles per panorama", '<div class="ir"><input type="number" id="sp-tiles" min="0" style="width:70px"><span class="hint">tiles; 0 = automatic (default)</span></div>',
+           "Automatic: per configuration, source and distance, the most tiles any measurement of that kind has in the data folder "
+           "(users measure 1, 2 x 2, 3 x 3 ... panoramas, and different ones per distance); while the newest tile is less than "
+           "5 min old a measurement waits, since more may come. A number per configuration can be set under Tiles used."),
     "c8": ("Overlaps", '<div class="ir"><select id="sp-ov" style="width:340px">'
            '<option value="crossover">lowest error wins, switch at the crossover (default)</option>'
            '<option value="finest">the finest configuration wins</option>'

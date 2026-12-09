@@ -17,7 +17,15 @@ from pathlib import Path
 
 import numpy as np
 
-CONFIG_ORDER = {"SAXS": 0, "WAXS": 1, "ExtremeWAXS": 2}
+CONFIG_ORDER = {"SAXS": 0, "WAXS": 1, "ExtremeWAXS": 2}    # only for a part without a stored distance
+_SRC = {"Cu": 0, "Mo": 1}
+
+
+def _order(rec: dict):
+    """Longest distance first, then Cu before other sources (configuration names vary between users)."""
+    sdd = (rec.get("meta") or {}).get("sdd_stored_mm")
+    return (0 if sdd else 1, -(float(sdd or 0)), CONFIG_ORDER.get(rec.get("config"), 9), _SRC.get(rec.get("source"), 2),
+            rec.get("config", ""))
 
 
 def _state(s) -> dict:
@@ -59,7 +67,7 @@ def index(s) -> list[dict]:
     rows = []
     for sk, recs in st.get("parts", {}).items():
         sample, idx = json.loads(sk)
-        cfgs = sorted(recs, key=lambda k: (CONFIG_ORDER.get(recs[k]["config"], 9), recs[k]["source"]))
+        cfgs = sorted(recs, key=lambda k: _order(recs[k]))
         rows.append({"sample": sample, "idx": idx, "configs": [f'{recs[k]["config"]} {recs[k]["source"]}' for k in cfgs],
                      "blank": pipe.is_blank(sample)})
     rows.sort(key=lambda r: (r["blank"], r["sample"].lower(), r["idx"]))
@@ -117,7 +125,7 @@ def sample_view(s, sample: str, idx: int, points: int = 900) -> dict:
     img_dir = Path(s.images_2d_folder)
     img_dir = img_dir if img_dir.is_absolute() else out_root / img_dir
     configs = []
-    for key in sorted(recs, key=lambda k: (CONFIG_ORDER.get(recs[k]["config"], 9), recs[k]["source"])):
+    for key in sorted(recs, key=lambda k: _order(recs[k])):
         rec = recs[key]
         p = out_root / rec["path"]
         d = _read(p) if p.is_file() else None

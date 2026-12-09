@@ -1571,7 +1571,13 @@ def sp_scan():
                         "done": pipe.state["done"].get(k, {}).get("signature") == pipe.file_signature(m),
                         "key": list(m.key)})
         missing = t.missing({(m.sdd_mm, m.source) for m in ms})
-        return jsonify({"ok": True, "measurements": out, "skipped": skipped,
+        layouts = {}                                  # tiles seen per configuration and source (step 7 maps)
+        for m in ms:
+            L = layouts.setdefault(f"{m.config}_{m.source}", {"tiles": set(), "most": 0, "label": f"{m.config} {m.source}"})
+            L["tiles"] |= {f.tile for f in m.files if f.tile}
+            L["most"] = max(L["most"], len(m.files))
+        layouts = {k: {**v, "tiles": sorted(v["tiles"])} for k, v in sorted(layouts.items())}
+        return jsonify({"ok": True, "measurements": out, "skipped": skipped, "layouts": layouts,
                         "missing_calibrations": [{"sdd_mm": d, "source": src} for d, src in missing],
                         "samples": sorted({m.sample for m in ms})})
     except Exception as e:                                   # noqa: BLE001

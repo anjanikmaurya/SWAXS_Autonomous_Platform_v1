@@ -135,9 +135,9 @@ def test_partial_panorama_waits_then_is_reduced_and_flagged(tmp_path):
     for t in ("11", "12"):
         _old(write_h5z(d / _fn(100, t), dist_m=0.10), age=100)
     proj = _project(tmp_path)
-    s = SaxspointPipeline(_settings(data, proj, wait_tiles_s=1800)).run_once()
+    s = SaxspointPipeline(_settings(data, proj, wait_tiles_s=1800, tiles_expected=9)).run_once()
     assert s["reduced"] == [] and "waiting for tiles (2 of 9)" in s["waiting"][0]
-    later = SaxspointPipeline(_settings(data, proj, wait_tiles_s=1800), now=lambda: time.time() + 3600)
+    later = SaxspointPipeline(_settings(data, proj, wait_tiles_s=1800, tiles_expected=9), now=lambda: time.time() + 3600)
     s2 = later.run_once()
     assert len(s2["reduced"]) == 1
     hdr = (proj / "1D" / "SAXS" / "Reduction" / "extra" / "S_SAXS_Cu_0001_SAXS.dat").read_text()
@@ -403,3 +403,24 @@ def test_tiles_left_out_by_rule_or_for_one_measurement(tmp_path, monkeypatch):
     assert tiles_out(s2, "S", 1, "SAXS", "Cu") == {"10": "rule for SAXS Cu"}
     assert len(SaxspointPipeline(s2).run_once()["reduced"]) == 1
     assert "Tiles left out: 10 (rule for SAXS Cu)" in hdr.read_text()
+
+
+def test_tiles_per_panorama_are_found_from_the_data(tmp_path, monkeypatch):
+    """No fixed 3 x 3: a 2-tile panorama is complete when every measurement of its kind has 2 tiles,
+    and one that is still arriving (newest tile younger than tile_gap_s) waits."""
+    monkeypatch.setenv("SWAXS_SLACK_WEBHOOK_URL", "")
+    data = tmp_path / "frames"
+    for smp in ("A", "B"):
+        for t in ("11", "12"):
+            _old(write_h5z(data / smp / f"{smp}_000_SAXS_CuSource" / _fn(100, t), dist_m=0.10), age=1000)
+    proj = _project(tmp_path)
+    p = SaxspointPipeline(_settings(data, proj))
+    ms, _ = p.measurements()
+    assert {p.expected_tiles(m) for m in ms} == {2}
+    assert len(p.run_once()["reduced"]) == 2 and not any("of 2 tiles" in str(x) for x in p.state["done"].values())
+    _old(write_h5z(data / "C" / "C_000_SAXS_CuSource" / _fn(100, "11"), dist_m=0.10), age=30)   # still arriving
+    s = SaxspointPipeline(_settings(data, proj)).run_once()
+    assert s["reduced"] == [] and "more may come" in s["waiting"][0]
+    by = SaxspointPipeline(_settings(data, proj, tiles_expected_by_config={"SAXS_Cu": 4}))
+    ms, _ = by.measurements()
+    assert {by.expected_tiles(m) for m in ms} == {4}

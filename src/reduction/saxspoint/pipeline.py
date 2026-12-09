@@ -89,7 +89,13 @@ class PipelineSettings:
     standards: tuple = DEFAULT_STANDARDS
     file_settle_s: float = 5.0
     wait_tiles_s: float = 1800.0                 # counted from the last tile that arrived
-    tiles_expected: int = 9                      # a 3 x 3 panorama
+    # tiles per panorama: 0 = automatic, per configuration, source and distance (December 2026: a 3 x 3 panorama
+    # was assumed for all): the most tiles any measurement of that kind has in the data folder; while the newest
+    # tile is younger than tile_gap_s a measurement waits, since more may still come. A number here, or per
+    # configuration in tiles_expected_by_config ({"SAXS_Cu": 9}), fixes it.
+    tiles_expected: int = 0
+    tiles_expected_by_config: dict = field(default_factory=dict)
+    tile_gap_s: float = 300.0
     frames: FrameOptions = field(default_factory=FrameOptions)
     masks: MaskOptions = field(default_factory=MaskOptions)
     integration: IntegrationOptions = field(default_factory=IntegrationOptions)
@@ -309,7 +315,21 @@ class SaxspointPipeline:
             if self.s.sample_name == "prot":
                 info = self._protocol_name(info)
             groups.setdefault(info.measurement_key, []).append(info)
-        return [Measurement_(k, sorted(v, key=lambda f: f.tile)) for k, v in groups.items()], skipped
+        ms = [Measurement_(k, sorted(v, key=lambda f: f.tile)) for k, v in groups.items()]
+        self._seen_tiles = {}
+        for m in ms:                              # the panorama of each kind, as measured (for automatic tiles)
+            key = (m.config, m.source, m.sdd_mm)
+            self._seen_tiles[key] = max(self._seen_tiles.get(key, 0), len(m.files))
+        return ms, skipped
+
+    def expected_tiles(self, m) -> int:
+        """Tiles a full measurement of this kind has (see tiles_expected)."""
+        by = (self.s.tiles_expected_by_config or {}).get(f"{m.config}_{m.source}")
+        if by:
+            return int(by)
+        if self.s.tiles_expected:
+            return int(self.s.tiles_expected)
+        return max(getattr(self, "_seen_tiles", {}).get((m.config, m.source, m.sdd_mm), 0), len(m.files), 1)
 
     def protocol(self):
         if getattr(self, "_proto", None) is None:
@@ -347,11 +367,15 @@ class SaxspointPipeline:
         mt = [f.path.stat().st_mtime for f in m.files]
         if now - max(mt) < self.s.file_settle_s:
             return False, "a file is still being written"
-        if not m.is_panorama or len(m.files) >= self.s.tiles_expected:
+        n_exp = self.expected_tiles(m)
+        auto = not ((self.s.tiles_expected_by_config or {}).get(f"{m.config}_{m.source}") or self.s.tiles_expected)
+        if m.is_panorama and auto and now - max(mt) < self.s.tile_gap_s:
+            return False, f"waiting: the last tile is {now - max(mt):.0f} s old, more may come ({len(m.files)} so far)"
+        if not m.is_panorama or len(m.files) >= n_exp:
             return True, ""
         if now - max(mt) >= self.s.wait_tiles_s:
-            return True, f"partial panorama: {len(m.files)} of {self.s.tiles_expected} tiles"
-        return False, f"waiting for tiles ({len(m.files)} of {self.s.tiles_expected})"
+            return True, f"partial panorama: {len(m.files)} of {n_exp} tiles"
+        return False, f"waiting for tiles ({len(m.files)} of {n_exp})"
 
     # ── one pass ─────────────────────────────────────────────────────────────
     def fingerprint(self) -> str:
@@ -706,7 +730,7 @@ class SaxspointPipeline:
         if not (0 < T <= 1.0 + tol):
             f.append(f"T = {T:.4f} above 1 (beyond its uncertainty)" if T > 1 else f"T = {T:.4f}")
         if not self.s.t_check:
-            return f + ([f"{len(tiles) + getattr(self, '_n_left_out', 0)} of {self.s.tiles_expected} tiles"] if len(tiles) + getattr(self, '_n_left_out', 0) < self.s.tiles_expected
+            return f + ([f"{len(tiles) + getattr(self, '_n_left_out', 0)} of {self.expected_tiles(m)} tiles"] if len(tiles) + getattr(self, '_n_left_out', 0) < self.expected_tiles(m)
                         and m.is_panorama else [])
         if t0.direct_beam is not None and t0.transmitted_beam is not None:
             a = np.nansum(t0.direct_beam); b = np.nansum(t0.transmitted_beam)
@@ -723,8 +747,8 @@ class SaxspointPipeline:
         if last and abs(t0.i0 / last - 1) > self.s.i0_drift_tol:
             f.append(f"I0 changed {100 * (t0.i0 / last - 1):+.1f} % from the last {m.source} file")
         self.state["last_i0"][m.source] = float(t0.i0)
-        if len(tiles) + getattr(self, '_n_left_out', 0) < self.s.tiles_expected and m.is_panorama:
-            f.append(f"{len(tiles) + getattr(self, '_n_left_out', 0)} of {self.s.tiles_expected} tiles")
+        if len(tiles) + getattr(self, '_n_left_out', 0) < self.expected_tiles(m) and m.is_panorama:
+            f.append(f"{len(tiles) + getattr(self, '_n_left_out', 0)} of {self.expected_tiles(m)} tiles")
         return f
 
     def _write_extra(self, part_path: Path, curve: Curve) -> None:
