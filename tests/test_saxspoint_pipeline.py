@@ -452,7 +452,7 @@ def test_one_bad_measurement_does_not_stop_the_pass_and_is_retried_three_times(t
     assert s.get("memory_mb") is None or s["memory_mb"] > 0
 
 
-def test_cake_image_is_intensity_over_the_ring_mean(tmp_path, monkeypatch):
+def test_cake_image_is_counts_against_q_and_chi(tmp_path, monkeypatch):
     monkeypatch.setenv("SWAXS_SLACK_WEBHOOK_URL", "")
     data = tmp_path / "frames"
     _old(write_h5z(data / "FAU_C1" / "FAU_C1_000_SAXS_CuSource" / _fn(100), dist_m=0.10))
@@ -461,7 +461,5 @@ def test_cake_image_is_intensity_over_the_ring_mean(tmp_path, monkeypatch):
     d = proj / "1D" / "SAXS" / "Reduction" / "2D"
     assert (d / "FAU_C1_SAXS_Cu_0001_cake.png").is_file() and not (d / "FAU_C1_SAXS_Cu_0001_qmap.png").exists()
     z = np.load(d / "FAU_C1_SAXS_Cu_0001_cake_data.npz")
-    r = z["intensity_over_ring_mean"]
-    assert r.shape[0] == 72 and 25 <= r.shape[1] <= 400 and z["chi"].min() < -170 and z["chi"].max() > 170
-    col = np.nanmean(r, axis=0)
-    assert np.allclose(col[np.isfinite(col)], 1.0, atol=1e-5)           # every q column averages 1 round the ring
+    c = z["counts_per_pixel"]
+    assert c.shape == (180, 400) and z["chi"].min() < -170 and z["chi"].max() > 170 and np.nanmax(c) > 0

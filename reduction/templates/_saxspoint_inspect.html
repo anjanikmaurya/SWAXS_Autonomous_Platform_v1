@@ -199,7 +199,7 @@ function spiMerge(v) {
 function spi2D(v) {
   const figs = [];
   v.configs.forEach(c => ['detector', 'qmap', 'cake'].forEach(k => { const rel = (c.images || {})[k];
-    figs.push(rel ? `<figure><img loading="lazy" src="/api/saxspoint/inspect/file?rel=${encodeURIComponent(rel)}"><figcaption>${c.config} ${c.source}: ${({qmap: 'q-map (q_x, q_y)', cake: 'cake: q vs χ, ÷ ring mean', detector: 'detector, tiles stitched (mm)'})[k]}</figcaption></figure>`
+    figs.push(rel ? `<figure><img loading="lazy" src="/api/saxspoint/inspect/file?rel=${encodeURIComponent(rel)}"><figcaption>${c.config} ${c.source}: ${({qmap: 'q-map (q_x, q_y)', cake: 'cake: q vs χ', detector: 'detector, tiles stitched (mm)'})[k]}</figcaption></figure>`
               : `<figure><div class="hint" style="padding:30px;border:1px dashed var(--border);border-radius:6px">${c.config} ${c.source}: no ${k} image (step 9, 2D images; then Reprocess)</div></figure>`); }));
   $sp('spi-2d').innerHTML = figs.join('');
 }

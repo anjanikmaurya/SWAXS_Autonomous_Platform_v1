@@ -246,7 +246,7 @@ ADDED_AFTER = [
     ("c8", "Also export", ("2D images", '<div class="sp-chk">'
         '<label class="inline" style="gap:6px"><input type="checkbox" id="sp-im-det"><span>detector image (tiles stitched, mm)</span></label>'
         '<label class="inline" style="gap:6px"><input type="checkbox" id="sp-im-q"><span>q-map (q<sub>x</sub>, q<sub>y</sub>, transmission)</span></label>'
-        '<label class="inline" style="gap:6px"><input type="checkbox" id="sp-im-cake"><span>cake (q vs azimuthal angle χ, ÷ ring mean)</span></label></div>'
+        '<label class="inline" style="gap:6px"><input type="checkbox" id="sp-im-cake"><span>cake (q vs azimuthal angle χ)</span></label></div>'
         '<div class="ir"><span class="hint">figures</span>'
         + "".join(f'<label class="inline" style="gap:4px"><input type="checkbox" id="sp-imf-{f}"><span>{f.upper()}</span></label>'
                   for f in ("png", "jpg", "tif", "pdf", "svg"))
@@ -768,7 +768,7 @@ TEXT_EDITS = [   # December 2026 text review: shorter, precise, general (old nor
      "SAXSanalysis export name options (ASCII / PDH / ATSAS); the platform .dat keeps the beamline name"),
     ("Cake: each q column divided by its mean round the ring, so a change with direction (orientation, texture, holder shadow) shows as colour; 0° = right, 90° = up. "
         "Counts per pixel summed over the frames used; every measured pixel shown (the holder shadow is left in, as a check of the 2θ cut); overlaps from one tile; colour scale from the data. Names: <sample>_<config>_<source>_0001_detector.png, _qmap.png.",
-     "Counts per pixel over the frames used; every measured pixel shown (holder shadow included, to check the 2θ cut); colour scale from the data. Cake: each q column ÷ its mean round the ring, so any change with direction (orientation, texture, holder shadow) shows as colour; χ = 0° right, 90° up. Names: &lt;sample&gt;_&lt;config&gt;_&lt;source&gt;_0001_detector.png, _qmap.png, _cake.png."),
+     "Counts per pixel over the frames used; every measured pixel shown (holder shadow included, to check the 2θ cut); colour scale from the data. Cake: the same counts against q and the azimuthal angle χ (2° bins; 0° right, 90° up). Names: &lt;sample&gt;_&lt;config&gt;_&lt;source&gt;_0001_detector.png, _qmap.png, _cake.png."),
     ("Every step and value in processing order, the checks, and the comparison (ISO 17867).",
      "Every step and value in order, the checks and the comparison (ISO 17867)."),
     ("The beamline pattern (keyword, index, detector): Average and Quality read them unchanged.",

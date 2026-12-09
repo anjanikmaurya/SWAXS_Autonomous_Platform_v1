@@ -362,8 +362,7 @@ a pass every N seconds).
   `1D/SAXS/Reduction/2D/<sample>_<config>_<source>_0001_detector.png` / `_qmap.png`. Figures as PNG, JPG,
   TIFF, PDF or SVG; the arrays optionally as NPZ (with axes), 32-bit TIFF or EDF. Every measured pixel is
   shown (the holder shadow is left in, as a check of the 2θ cut); colour scale from the data.
-  **Cake** (tick it): q against χ (0° right, 90° up, 2° bins), each q column ÷ its ring mean, so any change
-  with direction (orientation, texture, the holder shadow) shows as colour around 1.
+  **Cake** (tick it): counts per pixel against q (400 bins) and χ (180 bins of 2°; 0° right, 90° up).
 - **Stitched 2D**: step 7 no longer has its own stitched-image block (it repeated step 8's 2D images and
   step 6's q-map and cake); overlaps come from one tile (farthest from its edge), not an average.
 - **T relative to the Blank** (step 5, auto): at 59 mm the sample sits next to the detector and the Blank

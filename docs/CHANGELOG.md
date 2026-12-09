@@ -16,10 +16,10 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ### SAXSpoint: cake image
 
-- 2D images (step 9) and Inspect: a third image, the cake, q against the azimuthal angle χ (2° bins), each q
-  column divided by its mean round the ring, on a diverging scale centred at 1: orientation, texture and the
-  holder shadow show as colour. `images_2d: [..., cake]`; `_cake.png` and, with arrays, `_cake_data.npz`
-  (intensity_over_ring_mean, q, chi, ring_mean).
+- 2D images (step 9) and Inspect: a third image, the cake: counts per pixel (log colour) against q
+  (400 linear bins) and the azimuthal angle χ (180 bins of 2°), the frames and tiles used, one tile per cell
+  where tiles overlap. `images_2d: [..., cake]`; `_cake.png` and, with arrays, `_cake_data.npz`
+  (counts_per_pixel, q, chi, pixels per cell).
 
 ### SAXSpoint: I₀ no longer × the absorber factor
 
