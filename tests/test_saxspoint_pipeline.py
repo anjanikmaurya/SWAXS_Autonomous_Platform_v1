@@ -401,8 +401,10 @@ def test_tiles_left_out_by_rule_or_for_one_measurement(tmp_path, monkeypatch):
     # a rule for the configuration, and the centre tile can never be left out
     s2 = _settings(data, proj, tiles_excluded={"SAXS_Cu": ["10", "11"]}, **kw)
     assert tiles_out(s2, "S", 1, "SAXS", "Cu") == {"10": "rule for SAXS Cu"}
+    s3 = _settings(data, proj, tiles_excluded={"SAXS_Cu_100mm": ["12"], "SAXS_Cu_478mm": ["10"]}, **kw)
+    assert tiles_out(s3, "S", 1, "SAXS", "Cu", 100) == {"12": "rule for SAXS Cu 100 mm"}   # per distance
     assert len(SaxspointPipeline(s2).run_once()["reduced"]) == 1
-    assert "Tiles left out: 10 (rule for SAXS Cu)" in hdr.read_text()
+    assert "Tiles left out: 10 (rule for SAXS Cu 100 mm)" in hdr.read_text()
 
 
 def test_tiles_per_panorama_are_found_from_the_data(tmp_path, monkeypatch):

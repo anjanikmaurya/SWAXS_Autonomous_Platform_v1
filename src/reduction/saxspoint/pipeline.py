@@ -92,7 +92,7 @@ class PipelineSettings:
     # tiles per panorama: 0 = automatic, per configuration, source and distance (December 2026: a 3 x 3 panorama
     # was assumed for all): the most tiles any measurement of that kind has in the data folder; while the newest
     # tile is younger than tile_gap_s a measurement waits, since more may still come. A number here, or per
-    # configuration in tiles_expected_by_config ({"SAXS_Cu": 9}), fixes it.
+    # kind in tiles_expected_by_config ({"SAXS_Cu_1598mm": 9}; without the distance: every distance), fixes it.
     tiles_expected: int = 0
     tiles_expected_by_config: dict = field(default_factory=dict)
     tile_gap_s: float = 300.0
@@ -324,7 +324,8 @@ class SaxspointPipeline:
 
     def expected_tiles(self, m) -> int:
         """Tiles a full measurement of this kind has (see tiles_expected)."""
-        by = (self.s.tiles_expected_by_config or {}).get(f"{m.config}_{m.source}")
+        from .tiles import per_kind                                     # noqa: PLC0415
+        by = per_kind(self.s.tiles_expected_by_config, m.config, m.source, m.sdd_mm)
         if by:
             return int(by)
         if self.s.tiles_expected:
@@ -368,7 +369,8 @@ class SaxspointPipeline:
         if now - max(mt) < self.s.file_settle_s:
             return False, "a file is still being written"
         n_exp = self.expected_tiles(m)
-        auto = not ((self.s.tiles_expected_by_config or {}).get(f"{m.config}_{m.source}") or self.s.tiles_expected)
+        from .tiles import per_kind                                     # noqa: PLC0415
+        auto = not (per_kind(self.s.tiles_expected_by_config, m.config, m.source, m.sdd_mm) or self.s.tiles_expected)
         if m.is_panorama and auto and now - max(mt) < self.s.tile_gap_s:
             return False, f"waiting: the last tile is {now - max(mt):.0f} s old, more may come ({len(m.files)} so far)"
         if not m.is_panorama or len(m.files) >= n_exp:
@@ -421,7 +423,7 @@ class SaxspointPipeline:
             done = self.state["done"].get(k, {})
             tb = self._t_blank_for(m, blank_T)
             from .tiles import tiles_out                                 # noqa: PLC0415
-            tx = tiles_out(self.s, m.sample, self._index(m), m.config, m.source)
+            tx = tiles_out(self.s, m.sample, self._index(m), m.config, m.source, m.sdd_mm)
             if not reprocess and done.get("signature") == sig and done.get("t_blank") != (tb[0] if tb else None) \
                     and "refused" not in done:
                 self.log(f"↻ {m.sample} {m.config} {m.source}: the Blank's T changed, reduced again", "info")

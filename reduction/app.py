@@ -1573,10 +1573,12 @@ def sp_scan():
         missing = t.missing({(m.sdd_mm, m.source) for m in ms})
         layouts = {}                                  # tiles seen per configuration and source (step 7 maps)
         for m in ms:
-            L = layouts.setdefault(f"{m.config}_{m.source}", {"tiles": set(), "most": 0, "label": f"{m.config} {m.source}"})
+            L = layouts.setdefault(f"{m.config}_{m.source}_{m.sdd_mm}mm",
+                                   {"tiles": set(), "most": 0, "label": f"{m.config} {m.source} · {m.sdd_mm} mm", "sdd": m.sdd_mm})
             L["tiles"] |= {f.tile for f in m.files if f.tile}
             L["most"] = max(L["most"], len(m.files))
-        layouts = {k: {**v, "tiles": sorted(v["tiles"])} for k, v in sorted(layouts.items())}
+        layouts = {k: {**v, "tiles": sorted(v["tiles"])}           # longest distance first
+                   for k, v in sorted(layouts.items(), key=lambda kv: (-kv[1]["sdd"], kv[0]))}
         return jsonify({"ok": True, "measurements": out, "skipped": skipped, "layouts": layouts,
                         "missing_calibrations": [{"sdd_mm": d, "source": src} for d, src in missing],
                         "samples": sorted({m.sample for m in ms})})

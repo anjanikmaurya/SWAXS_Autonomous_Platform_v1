@@ -2,8 +2,9 @@
 
 Two levels, both in SAXSpoint700_config.yml:
 
-* ``tiles_excluded``: a rule per configuration, ``{"ExtremeWAXS_Cu": ["10"]}`` (Setup, step 7), for a
-  tile that is bad at that distance and source in every measurement;
+* ``tiles_excluded``: a rule per configuration, source and distance, ``{"ExtremeWAXS_Cu_59mm": ["10"]}``
+  (Setup, step 7), for a tile that is bad there in every measurement (a key without the distance,
+  ``"ExtremeWAXS_Cu"``, applies at every distance of that configuration and source);
 * ``tile_exclusions``: exceptions for one measurement, ``{"FAU_C1 0001 ExtremeWAXS Cu": {"tiles":
   ["20"], "reason": "..."}}`` (Inspect tab), for a one-off problem.
 
@@ -22,11 +23,25 @@ def measurement_key(sample: str, idx: int, config: str, source: str) -> str:
     return f"{sample} {int(idx):04d} {config} {source}"
 
 
-def tiles_out(s, sample: str, idx: int, config: str, source: str) -> dict:
+def layout_key(config: str, source: str, sdd_mm=None) -> str:
+    """The key of one kind of measurement: configuration, source and stored distance (users differ)."""
+    return f"{config}_{source}" + (f"_{int(sdd_mm)}mm" if sdd_mm else "")
+
+
+def per_kind(table: dict, config: str, source: str, sdd_mm=None):
+    """A value from a per-kind table: the key with the distance first, then without it."""
+    table = table or {}
+    for k in (layout_key(config, source, sdd_mm), layout_key(config, source)):
+        if k in table:
+            return table[k]
+    return None
+
+
+def tiles_out(s, sample: str, idx: int, config: str, source: str, sdd_mm=None) -> dict:
     """Tile name -> why it is left out, for one measurement (rule + exception), never the centre."""
     out = {}
-    for t in (s.tiles_excluded or {}).get(f"{config}_{source}", []) or []:
-        out[str(t)] = f"rule for {config} {source}"
+    for t in per_kind(s.tiles_excluded, config, source, sdd_mm) or []:
+        out[str(t)] = f"rule for {config} {source}" + (f" {int(sdd_mm)} mm" if sdd_mm else "")
     ex = (s.tile_exclusions or {}).get(measurement_key(sample, idx, config, source)) or {}
     for t in ex.get("tiles", []) or []:
         out[str(t)] = "this measurement" + (f": {ex['reason']}" if ex.get("reason") else "")
@@ -52,7 +67,7 @@ def tile_check(s, sample: str, idx: int, config: str, source: str, exclude=(), p
     m = next((x for x in cand if pipe._index(x) == int(idx)), cand[0])
     cal = pipe._calibration(CalibrationTable.load(s.poni_dir / CAL_FILE), m)
     masks = pipe._masks_for(m)
-    now_out = tiles_out(s, sample, idx, config, source)
+    now_out = tiles_out(s, sample, idx, config, source, m.sdd_mm)
     files = [f for f in m.files if (f.tile or "") not in now_out]
     tiles = [read_measurement(f.path) for f in files]
     names = [f.tile or "" for f in files]

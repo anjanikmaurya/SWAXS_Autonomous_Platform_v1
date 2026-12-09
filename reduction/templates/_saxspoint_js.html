@@ -160,7 +160,7 @@ const SP_IM = [['sp-im-det', 'detector', 'images_2d'], ['sp-im-q', 'qmap', 'imag
 // step 2, Holder shadow: one choice per configuration found in the data folder (names vary between users)
 function spShadowCfg(by) {
   const box = $sp('sp-shadowcfg'); if (!box) return;
-  const names = [...new Set([...Object.keys(SP.layouts || {}).map(k => k.replace(/_[A-Z][a-z]?$/, '')), ...Object.keys(by || {})])];
+  const names = [...new Set([...Object.keys(SP.layouts || {}).map(k => k.replace(/_[A-Z][a-z]?(_\d+mm)?$/, '')), ...Object.keys(by || {})])];
   box.innerHTML = names.map(n => `<span class="hint">${n}</span><select data-cfg="${n}" style="width:250px">` +
     [['auto', 'find it'], ['bright', 'find it + brightest directions only'], ['off', 'off']].map(([v, l]) =>
       `<option value="${v}"${((by || {})[n] || $sp('sp-shadow').value) === v ? ' selected' : ''}>${l}</option>`).join('') + '</select>').join('');
@@ -175,14 +175,14 @@ function spTileRule(ex, by) {
   box.innerHTML = Object.entries(L).map(([k, v]) => {
     const ids = v.tiles || [];
     const head = `<div class="hint" style="margin-bottom:3px">${v.label || k}</div>`;
-    const nExp = `<div class="ir" style="margin-top:4px"><span class="hint">full panorama</span><input type="number" min="1" data-texp="${k}" style="width:56px" value="${(by || {})[k] || ''}" placeholder="${v.most || 'auto'}"><span class="hint">tiles</span></div>`;
+    const nExp = `<div class="ir" style="margin-top:4px"><span class="hint">full panorama</span><input type="number" min="1" data-texp="${k}" style="width:56px" value="${(by || {})[k] || (by || {})[k.replace(/_\d+mm$/, '')] || ''}" placeholder="${v.most || 'auto'}"><span class="hint">tiles</span></div>`;
     if (!ids.length) return `<div>${head}<span class="hint">single image (no panorama)</span></div>`;
     const R = Math.max(...ids.map(t => +t[0])), C = Math.max(...ids.map(t => +t[1]));
     const rows = []; for (let r = R; r >= 0; r--) rows.push(r);
     const cols = []; for (let c = 0; c <= C; c++) cols.push(c);
     return `<div>${head}<table class="sp-tbl" style="width:auto">` + rows.map(r => '<tr>' + cols.map(c => { const t = '' + r + c;
       if (ids.indexOf(t) < 0) return '<td style="padding:2px 6px;text-align:center"><span class="hint">-</span></td>';
-      const off = ((ex || {})[k] || []).indexOf(t) >= 0, ctr = t === '11';
+      const k0 = k.replace(/_\d+mm$/, ''), off = (((ex || {})[k] || (ex || {})[k0]) || []).indexOf(t) >= 0, ctr = t === '11';
       return `<td style="padding:2px 6px;text-align:center"><label class="inline" style="gap:3px"><input type="checkbox" data-cfg="${k}" data-tile="${t}"${off ? '' : ' checked'}${ctr ? ' disabled' : ''}><span class="mono">${t}</span></label></td>`; }).join('') + '</tr>').join('') +
       '</table>' + nExp + '</div>'; }).join('');
 }
