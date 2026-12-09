@@ -7,6 +7,18 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint merge: longest distance first, each to its reliable end
+
+- Order: longest distance first; at one distance Cu before Mo (distances compared to 1 mm: Cu and Mo stored
+  a few µm apart had put Mo first). Each configuration is used to the end of its RELIABLE range, then the
+  next takes over (`use_to_end: ['*']`, was WAXS only): SAXS → WAXS → Extreme WAXS Cu → Extreme WAXS Mo.
+- Reliable end = the lowest of: the outer 3 % trimmed; where the running relative error passes
+  max(15 %, 3 × its median) (`reliable_rel`); where its level departs by more than 30 % from the next
+  configuration's at its top end (Extreme WAXS Cu falls by half beyond q ≈ 35 nm⁻¹ at the holder edge).
+  The last configuration loses its noisy tail too (Mo above ≈ 80 nm⁻¹); Reduction/extra keeps every curve whole.
+- A hand-over is moved off a Bragg peak onto smooth data (within 15 % below the end); the scale factor at each
+  join (integrated intensities, ±15 %) chains from SAXS, so there is no step at any join.
+
 ### SAXSpoint: final audit (correctness, robustness, performance)
 
 - Blank: the same Blank (last by name, then repeat index) now gives both T_Blank and the subtracted curve

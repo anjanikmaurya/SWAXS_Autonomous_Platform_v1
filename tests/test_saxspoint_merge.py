@@ -180,3 +180,35 @@ def test_waxs_is_used_to_its_end_before_extreme_waxs():
     assert used[0]["part"] == "WAXS Cu" and used[0]["q_to"] >= 15 * 0.97 - 0.02
     used = merge_sample([a, b], MergeOptions(mode="single", use_to_end=()))["SWAXS"][1]["used"]
     assert used[0]["q_to"] < 10                                       # by error alone the quieter one takes over early
+
+
+def _p(cfg, src, q0, q1, sdd, f=lambda q: 1 / (1 + q), rel=0.01, n=1500):
+    from src.reduction.saxspoint.merge import Part                      # noqa: PLC0415
+    from src.reduction.saxspoint.integrate import Curve                 # noqa: PLC0415
+    q = np.linspace(q0, q1, n)
+    return Part(cfg, src, Curve(q, f(q), rel * f(q)), {"sdd_stored_mm": sdd})
+
+
+def test_long_to_short_distance_cu_before_mo_each_to_its_reliable_end_no_steps():
+    from src.reduction.saxspoint.merge import MergeOptions, merge_sample  # noqa: PLC0415
+    cut = lambda q: 1 / (1 + q) * np.where(q > 35, 0.4, 1.0)          # noqa: E731  (Cu falls at its holder edge)
+    parts = [_p("SAXS", "Cu", 0.06, 4.8, 1597.87), _p("WAXS", "Cu", 0.2, 15.1, 478.34),
+             _p("ExtremeWAXS", "Cu", 1.2, 44.5, 58.83999, f=cut), _p("ExtremeWAXS", "Mo", 2.6, 96.3, 58.84001)]
+    c, info = merge_sample(parts, MergeOptions(mode="single", mo="merge", scale="match"))["SWAXS"]
+    names = [u["part"] for u in info["used"]]
+    assert names == ["SAXS Cu", "WAXS Cu", "ExtremeWAXS Cu", "ExtremeWAXS Mo"], names
+    ew = info["used"][2]
+    assert ew["q_from"] > 14 and 30 < ew["q_to"] <= 35.5            # Cu to its reliable end, before its fall
+    for u in info["used"][1:]:
+        j = u["q_from"]
+        a, b = c.I[c.q < j][-3:].mean() * (1 + c.q[c.q < j][-3:].mean()), c.I[c.q >= j][:3].mean() * (1 + c.q[c.q >= j][:3].mean())
+        assert abs(b / a - 1) < 0.02, (u, a, b)
+
+
+def test_the_noisy_tail_of_the_last_configuration_is_left_out():
+    from src.reduction.saxspoint.merge import MergeOptions, merge_sample  # noqa: PLC0415
+    a = _p("WAXS", "Cu", 0.2, 15.1, 478)
+    b = _p("ExtremeWAXS", "Mo", 2.6, 96.3, 59)
+    b.curve.sigma[b.curve.q > 82] = 2 * b.curve.I[b.curve.q > 82]        # 200 % errors at the top
+    c, _ = merge_sample([a, b], MergeOptions(mode="single", mo="merge"))["SWAXS"]
+    assert 80 < c.q.max() <= 83
