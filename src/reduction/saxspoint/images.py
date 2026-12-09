@@ -139,6 +139,7 @@ def cake_image(tiles, geoms, masks, comb, nq: int = 400, nchi: int = 180) -> dic
     return {"image": rel, "extent": [float(eq[0]), float(eq[-1]), -180.0, 180.0], "origin": "lower", "kind": "ratio",
             "xlabel": "q (nm$^{-1}$)", "ylabel": "χ (°)  0 = right, 90 = up",
             "q": 0.5 * (eq[1:] + eq[:-1]), "chi": 0.5 * (ec[1:] + ec[:-1]), "ring_mean": ring, "noise": noise,
+            "intensity": img,
             "q_merged": k}
 
 
@@ -186,9 +187,22 @@ def write(im: dict, base: Path, *, title: str, formats=("png",), data=(), dpi: i
     fmts = [f.lower().lstrip(".") for f in formats if f and f.lower().lstrip(".") in FIGURE_FORMATS]
     if fmts:
         with lock:
-            fig, ax = plt.subplots(figsize=(7.2, 6.4))
-            if im.get("kind") == "ratio":
+            if im.get("kind") == "ratio":                               # cake: intensity on top, I / ring mean below
+                fig, (axi, ax) = plt.subplots(2, 1, figsize=(7.2, 10.0), sharex=True)
+                from matplotlib.colors import LogNorm                   # noqa: PLC0415
+                import copy                                             # noqa: PLC0415
+                inten = im.get("intensity", im["image"])
+                pos = inten[np.isfinite(inten) & (inten > 0)]
+                lo, hi = (np.percentile(pos, [1, 99.5]) if pos.size else (1, 10))
+                lo = max(lo, hi / 1e5)
+                cmi = copy.copy(plt.get_cmap("magma")); cmi.set_bad((1, 1, 1, 0)); cmi.set_under("black")
+                ai = axi.imshow(np.where(inten == 0, lo * 0.1, inten), origin="lower", extent=im["extent"], cmap=cmi,
+                                norm=LogNorm(lo, hi), interpolation="nearest", aspect="auto")
+                axi.set_yticks(range(-180, 181, 45)); axi.set_ylabel(im["ylabel"])
+                fig.colorbar(ai, ax=axi, fraction=0.046, pad=0.03, extend="both", label="counts per pixel (all frames)")
+                axi.set_title(title + "\nintensity", fontsize=10)
                 art, info = _render_ratio(ax, im["image"], im["extent"], im.get("noise"))
+                ax.set_title("the same divided by its mean round each ring (1 = no change with direction)", fontsize=9.5)
                 ax.set_yticks(range(-180, 181, 45))
                 f = info["factor"]
                 cb = fig.colorbar(art, ax=ax, fraction=0.046, pad=0.03, extend="both")
@@ -196,13 +210,16 @@ def write(im: dict, base: Path, *, title: str, formats=("png",), data=(), dpi: i
                 cb.set_ticks(tk); cb.minorticks_off()
                 cb.set_ticklabels([("ring mean" if abs(t - 1) < 1e-9 else f"x {t:.3g}  ({100 * (t - 1):+.0f} %)") for t in tk])
                 cb.set_label("I / mean round the ring" + (f"  (q bins merged {im['q_merged']}x)" if im.get("q_merged", 1) > 1 else ""))
-                ax.text(1.0, -0.11, "white: no data", transform=ax.transAxes, ha="right", fontsize=8, color="0.4")
+                ax.text(1.0, -0.13, "white: no data", transform=ax.transAxes, ha="right", fontsize=8, color="0.4")
+                ax.set_xlabel(im["xlabel"]); ax.set_ylabel(im["ylabel"])
             else:
+                fig, ax = plt.subplots(figsize=(7.2, 6.4))
                 art, info = render(ax, im["image"], im["extent"], origin=im["origin"], label="counts per pixel (all frames)")
                 ax.set_aspect("equal")
                 fig.colorbar(art, ax=ax, fraction=0.046, extend="both", label=info["label"])
-            ax.set_xlabel(im["xlabel"]); ax.set_ylabel(im["ylabel"])
-            ax.set_title(title, fontsize=10)
+            if im.get("kind") != "ratio":
+                ax.set_xlabel(im["xlabel"]); ax.set_ylabel(im["ylabel"])
+                ax.set_title(title, fontsize=10)
             for f in fmts:
                 p = base.with_name(base.name + "." + f)
                 kw = {"pil_kwargs": {"compression": "tiff_lzw"}} if f == "tif" else {}
