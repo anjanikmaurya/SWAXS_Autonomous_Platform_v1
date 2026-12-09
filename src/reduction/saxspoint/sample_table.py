@@ -128,7 +128,8 @@ def tables(project_root, path: str) -> tuple[dict, dict, dict, dict]:
 
 def match(sample: str, patterns) -> str | None:
     """The longest pattern the sample name contains (as absolute.by_name)."""
-    hits = [p for p in patterns if p and p in sample]
+    low = sample.lower()
+    hits = [p for p in patterns if p and p.strip().lower() in low]   # any case: "fau" finds FAU_C1
     return max(hits, key=len) if hits else None
 
 

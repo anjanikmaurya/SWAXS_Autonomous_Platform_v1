@@ -168,3 +168,9 @@ def test_pipeline_uses_the_table_page_rows_win_and_a_change_redoes_the_merge(tmp
     assert "row 3 (MFI)" in sub("MFI_A3")
     SaxspointPipeline(st(composition_by_name={"FAU": "Al2O3"})).run_once()   # the page wins for the same name
     assert "Al2O3" in sub("FAU_C1") and "samples.csv" not in sub("FAU_C1")
+
+
+def test_names_match_in_any_case():
+    from src.reduction.saxspoint.absolute import by_name                     # noqa: PLC0415
+    from src.reduction.saxspoint.sample_table import match                   # noqa: PLC0415
+    assert by_name("FAU_C1", "", {"fau ": "SiO2"}) == "SiO2" and match("NiFAU_D1", ["fau", "nifau"]) == "nifau"
