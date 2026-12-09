@@ -71,6 +71,13 @@ details.sp-more{margin-top:6px}details.sp-more summary{cursor:pointer;font-weigh
 .nb-tag{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:10px;font-size:11px;font-weight:600;
   background:rgba(var(--sf),.08);color:var(--muted);border:1px dashed var(--border);white-space:nowrap}
 #tab-sp-setup [disabled]{opacity:.55;cursor:not-allowed}
+/* one size for the text of a setting (as the boxes, .9375rem in every app); a tick box never stretches */
+#tab-sp-setup label.inline,#tab-sp-setup .sp-chk label{font-size:.9375rem;font-weight:500;color:var(--txt)}
+#tab-sp-setup .cell>label.inline{flex-wrap:nowrap;align-items:flex-start}
+#tab-sp-setup .ir>label.inline{flex:0 0 auto;flex-wrap:nowrap}
+#tab-sp-setup .ir{flex-wrap:wrap}
+#tab-sp-setup .cell>label.inline>input{margin-top:3px}
+#tab-sp-setup label.inline>input[type=checkbox],#tab-sp-setup label.inline>input[type=radio]{flex:0 0 auto}
 </style>
 
 

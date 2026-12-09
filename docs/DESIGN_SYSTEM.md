@@ -132,6 +132,13 @@ Single-workspace apps (quality, assistant) have the top bar only. All of it is
 styled in the shared stylesheet. Side panels that hold
 CONTENT (the assistant's knowledge base) are fine. Guarded by `tests/test_ui_icon_policy.py`.
 
+**Instructions and form sizes** (December 2026). Every app's notes under or beside a
+setting (`.fnote`, `.hint`, `.muted`, `.sub`, `.hd-note` and the like; not status pills, the
+top bar or the sidebar) are grey, `--note`, at 14px / 1.45, from one rule in
+`swaxs-tokens.css`. Setting labels are `.9375rem` weight 600 in `--muted`, box text
+`.9375rem`, panels padded 16/18px, in every app; a more specific app rule (a toolbar's
+small select, the docked log) still wins.
+
 **Forms: label beside its box** (October 2026). Every setting is one line, label
 on the left and box on the right, in every app. One shared rule in
 `assets/icons/swaxs-tokens.css` covers the three patterns the apps use: `.fg`
@@ -267,6 +274,7 @@ values.
 | `--txt-strong` / `--text-strong` | `#030712` | 20.1:1 | Emphasized headings |
 | `--muted` | `#111827` | 17.7:1 | Secondary text (since Nov 2026 the same near black as the text: no grey text) |
 | `--faint` | `#1f2937` | 14.7:1 | Tertiary text (near black) |
+| `--note` | `#636b78` | 5.4:1 (4.8 on `--surface2`) | Instructions: the notes under or beside a setting (Dec 2026), grey so the boxes stand out |
 | `--disabled` | `#9ca3af` | 2.5:1 | **Disabled/decorative only, never essential text** |
 | `--border` | `#e5e7eb` | n/a | Subtle dividers (decorative) |
 | `--border-strong` | `#c3c9d1` | **1.7:1** | Control outlines. **Fails 3:1**, see section 6 |
@@ -330,6 +338,7 @@ The same in the hub and all ten apps. Ratios vs `--surface` `#1f2126`.
 | `--txt-strong` / `--text-strong` | `#f5f7fa` | 15.0:1 | Emphasized headings |
 | `--muted` | `#e7e9ee` | 13.3:1 | Secondary text (since Nov 2026 the same near white as the text) |
 | `--faint` | `#d7dbe2` | 11.6:1 | Tertiary text (near white) |
+| `--note` | `#8f98a5` | 5.5:1 (4.9 on `--surface2`) | Instructions (Dec 2026) |
 | `--disabled` | `#5a606b` | n/a | Disabled/decorative only |
 | `--accent` | `#cc4450` | 3.5:1 | Brand fill (white labels on it: 4.66:1) |
 | `--accent-text` | `#ff7b8a` | 6.5:1 | Text in the brand colour, links |

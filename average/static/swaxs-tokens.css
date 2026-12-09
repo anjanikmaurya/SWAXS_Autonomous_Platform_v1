@@ -157,7 +157,7 @@ html:root:not([data-theme="dark"]) {
   color-scheme: light;
   --bg:#f5f7fa; --surface:#ffffff; --surface2:#f0f2f5;
   --border:#e5e7eb; --border-strong:#c3c9d1;
-  --txt:#111827; --txt-strong:#030712; --muted:#111827; --faint:#1f2937; --disabled:#9ca3af;
+  --txt:#111827; --txt-strong:#030712; --muted:#111827; --faint:#1f2937; --note:#636b78; --disabled:#9ca3af;
   --text:var(--txt); --text-strong:var(--txt-strong);
   --accent:#B1040E; --accent-d:#8C1515; --accent-lt:#fee2e2; --accent-l:#fbe9ea; --accent-text:#B1040E;
   --teal:#B83A4B; --teal-lt:#fee2e2;
@@ -178,7 +178,7 @@ html:root[data-theme="dark"] {
   color-scheme: dark;
   --bg:#15161a; --surface:#1f2126; --surface2:#272a31;
   --border:#343842; --border-strong:#4c515c;
-  --txt:#e7e9ee; --txt-strong:#f5f7fa; --muted:#e7e9ee; --faint:#d7dbe2; --disabled:#5a606b;
+  --txt:#e7e9ee; --txt-strong:#f5f7fa; --muted:#e7e9ee; --faint:#d7dbe2; --note:#8f98a5; --disabled:#5a606b;
   --text:var(--txt); --text-strong:var(--txt-strong);
   /* --accent is a FILL (white text on it 4.66:1); text in the accent colour uses
      --accent-text, which a dark surface needs lighter (6.5:1). */
@@ -385,6 +385,21 @@ html body .grid3 > div:has(> label + input, > label + select) { grid-template-co
 html body :is(.grid2, .grid3) > div:has(> label + input:not([type=checkbox]):not([type=radio]):not([type=range])) > label,
 html body :is(.grid2, .grid3) > div:has(> label + select) > label { text-align:right; margin:0; line-height:1.3; }
 html body :is(.grid2, .grid3) > div:has(> label + input, > label + select) > :not(label):not(input):not(select) { grid-column:2; }
+/* ── One form and panel size in every app (December 2026) ─────────────────────
+ * The apps had drifted: setting labels at 13.5 to 16.9 px and weight 500 or 600,
+ * boxes at 14.6 to 16.9 px, panels padded 12/14 to 20/22 px. One size each now,
+ * the one average, background and reactor already used (--fs-form, .9375rem):
+ * label 600 in --muted, box text the same size, panels 16/18 px. A more specific
+ * app rule (a toolbar's small select, the docked log) still wins on purpose. */
+html body .card { padding:16px 18px; }
+html body .fg > label,
+html body .field:has(> label + input:not([type=checkbox]):not([type=radio]):not([type=range])) > label,
+html body .field:has(> label + select) > label,
+html body .field:has(> .browse-row) > label,
+html body :is(.grid2, .grid3) > div:has(> label + input, > label + select) > label {
+  font-size:.9375rem; font-weight:600; color:var(--muted); }
+html body :is(input[type=text], input[type=number], input[type=password], input[type=search], input:not([type]), select, textarea) {
+  font-size:.9375rem; }
 @media (max-width: 1100px) {
   html body .fg, html body .field, html body :is(.grid2, .grid3) > div { grid-template-columns:1fr !important; }
   html body .fg > label, html body .field > label, html body :is(.grid2, .grid3) > div > label { text-align:left !important; }
@@ -441,7 +456,15 @@ html body .swx-pick .btn-ghost:hover { background:var(--surface2); }
 html body .swx-pick .btn-ghost:disabled { opacity:.45; cursor:default; }
 html body .swx-pick .btn-primary { background:var(--accent); border:1px solid var(--accent); color:#fff; }
 html body .path-row .btn { white-space:nowrap; flex:none; }
-/* No grey text anywhere (Nov 2026): secondary text uses the main text colour
- * (--muted / --faint above), and nothing is faded with opacity. Disabled
- * controls keep --disabled so they still read as disabled. */
+/* No grey text (Nov 2026) except instructions (Dec 2026): secondary text uses the
+ * main text colour (--muted / --faint above), and nothing is faded with opacity.
+ * Disabled controls keep --disabled so they still read as disabled.
+ * Instructions, the notes under or beside a setting that say what it does, are
+ * grey (--note, AA on both surfaces) and one size in every app, so the boxes and
+ * their labels stand out from the explanation. The classes are those the apps use
+ * for such notes; status pills, the top bar and the sidebar are left alone. */
+html body :is(.fnote, .hint, .eq-desc, .muted, .sub, .step-sub, .note, .mode-note, .steps-hint,
+              .hd-note, .section-hint, .card-desc, .input-hint, .kb-note, .cat-desc, .quiet-note,
+              .i0-reject-note):not(.pill):not(.topbar *):not(#sidebar *) {
+  color:var(--note); font-size:14px; line-height:1.45; }
 html body #sidebar .nav-btn.soon { opacity:1; }

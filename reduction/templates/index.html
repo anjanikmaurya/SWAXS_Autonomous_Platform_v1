@@ -194,8 +194,9 @@ html, body {
   display: flex; gap: 6px; align-items: center;
 }
 .ir input { flex: 1; }
+.ir input[type="checkbox"], .ir input[type="radio"] { flex: 0 0 auto; }
 .fnote {
-  font-size:14px; color: var(--faint); padding-left: 2px;   /* instructions: lighter than the controls */
+  font-size:14px; color: var(--note); padding-left: 2px;   /* instructions: grey (shared rule in swaxs-tokens.css) */
 }
 .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
 
@@ -309,7 +310,7 @@ select option { background: var(--surface); }
 .vdiv    { width: 1px; height: 24px; background: var(--border); flex-shrink: 0; }
 
 /* ── Misc ─────────────────────────────────────────────────────────── */
-.hint  { font-size:14px; color: var(--faint); }
+.hint  { font-size:14px; color: var(--note); }
 .inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
 /* Scrollbar */

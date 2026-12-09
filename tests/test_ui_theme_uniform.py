@@ -47,6 +47,7 @@ def test_both_themes_define_the_same_tokens():
 
 TEXT_PAIRS = [("txt", "bg"), ("txt", "surface"), ("txt", "surface2"),
               ("muted", "surface"), ("muted", "surface2"), ("faint", "surface"),
+              ("note", "surface"), ("note", "surface2"), ("note", "bg"),
               ("accent-text", "surface"), ("accent-text", "surface2"),
               ("ok-text", "ok-lt"), ("warn-text", "warn-lt"), ("err-text", "err-lt"),
               ("info-text", "info-lt"), ("violet-text", "violet-lt"),

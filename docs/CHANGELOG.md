@@ -7,6 +7,14 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### All apps: grey instructions, one form size
+
+- Instructions (the notes under or beside a setting) are grey in every app (`--note`, AA in both themes), so
+  boxes and labels stand out; setting labels, box text and panel padding are one size everywhere
+  (`.9375rem`, weight 600; 16/18 px panels). One rule in `assets/icons/swaxs-tokens.css`, copied to each
+  app's `static/`. Reduction: tick boxes no longer stretch or wrap under their text (2D images formats,
+  Compare with SAXSanalysis); the sidebar note about the output folders is gone.
+
 ### SAXSpoint 700: step 8, background and absolute scale (Beer-Lambert from the composition)
 
 - New step 8 between the panorama and the merge (merge and output is now step 9): the Blank subtraction per
