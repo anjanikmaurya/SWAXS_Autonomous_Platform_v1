@@ -496,7 +496,10 @@ function spTableShow(r) {
 }
 async function spTableCheck() {
   const el = $sp('sp-stable-res'); if (el) el.textContent = 'reading…';
-  try { spTableShow(await (await fetch('/api/saxspoint/sample_table')).json()); } catch (e) { spTableShow({ok: false, error: String(e)}); }
+  const path = ($sp('sp-stable') || {}).value || '';   // what the box says now, saved or not yet
+  try { const r = await (await fetch('/api/saxspoint/sample_table?path=' + encodeURIComponent(path.trim()))).json();
+    if (r.ok && r.sample_table != null) { $sp('sp-stable').value = r.sample_table; if (SP.settings) SP.settings.sample_table = r.sample_table; }
+    spTableShow(r); } catch (e) { spTableShow({ok: false, error: String(e)}); }
 }
 async function spTableCreate() {
   const path = $sp('sp-stable').value.trim() || 'samples.csv';

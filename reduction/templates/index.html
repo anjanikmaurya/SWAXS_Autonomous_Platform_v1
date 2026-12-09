@@ -1366,7 +1366,7 @@ async function loadBrowDir(path) {
     d.files.forEach(name => {
       const full = d.path.replace(/[\\/]$/, '') + '/' + name;
       body.appendChild(mkBrowItem(icoSvg('document'), name, () => {
-        document.getElementById(S.browTarget).value = full;
+        browSet(full);
         closeBrow();
       }));
     });
@@ -1383,8 +1383,12 @@ function mkBrowItem(icon, label, cb) {
   return div;
 }
 
+function browSet(v) {   // the picked path, announced as a change so the settings are saved (and its checks run)
+  const e = document.getElementById(S.browTarget); if (!e) return;
+  e.value = v; e.dispatchEvent(new Event('input', {bubbles: true})); e.dispatchEvent(new Event('change', {bubbles: true}));
+}
 function selectDir() {
-  if (S.browTarget) document.getElementById(S.browTarget).value = S.browPath;
+  if (S.browTarget) browSet(S.browPath);
   closeBrow();
 }
 function closeBrow() { document.getElementById('modal-overlay').style.display = 'none'; }

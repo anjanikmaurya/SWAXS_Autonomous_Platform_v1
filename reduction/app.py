@@ -1741,7 +1741,15 @@ def sp_sample_table():
             s.sample_table = path
             save_settings(s)
             return jsonify({"ok": True, "created": path, "rows": n, **st.overview(s, samples)})
-        return jsonify({"ok": True, **st.overview(s, samples)})
+        path = (request.args.get("path") or "").strip()
+        if "path" in request.args and path != (s.sample_table or ""):    # the box on the page: use and keep it
+            try:                                                          # inside the project: saved relative
+                path = str(Path(path).expanduser().resolve().relative_to(Path(root).resolve()))
+            except (ValueError, OSError):
+                pass
+            s.sample_table = path
+            save_settings(s)
+        return jsonify({"ok": True, "sample_table": s.sample_table, **st.overview(s, samples)})
     except Exception as e:                                   # noqa: BLE001
         return _sp_err(e)
 

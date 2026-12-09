@@ -316,3 +316,15 @@ def test_sample_table_create_and_check(client):
     r = c.get("/api/saxspoint/sample_table").get_json()
     assert r["ok"] and r["missing"] == [] and r["samples"][0]["from"] == "row 2 (S)"
     assert c.get("/api/saxspoint/settings").get_json()["settings"]["sample_table"] == "samples.csv"
+
+
+def test_sample_table_check_uses_and_keeps_the_path_in_the_box(client):
+    c, ra, tmp = client
+    data = _data(tmp)
+    s = c.get("/api/saxspoint/settings").get_json()["settings"]
+    s["data_directory"] = str(data)
+    assert c.post("/api/saxspoint/settings", json=s).get_json()["ok"]
+    (tmp / "proj" / "t.csv").write_text("sample,composition\nS,SiO2\n")
+    r = c.get("/api/saxspoint/sample_table", query_string={"path": str(tmp / "proj" / "t.csv")}).get_json()
+    assert r["ok"] and r["missing"] == [] and r["sample_table"] == "t.csv"      # absolute inside the project: relative
+    assert c.get("/api/saxspoint/settings").get_json()["settings"]["sample_table"] == "t.csv"
