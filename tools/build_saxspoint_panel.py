@@ -486,6 +486,18 @@ GUIDE_BACKGROUND = (
     'Pauw 2013, J. Phys.: Condens. Matter 25, 383201 · µ/ρ: xraydb (Elam, Ravel, Sieber 2002).</p></div>')
 
 
+GUIDE_NEW = {   # December 2026 text review: the Guide of steps 1-7 and 9, short; References kept from v23
+    "c1": "<div class=\"gsec\"><h4>What it does</h4><p>Where the .h5z files are read from and where the 1D files go. Set once; Watch for new files then reduces each measurement as it is written.</p></div><div class=\"gsec\"><h4>Do</h4><ul><li>Data: the SAXSdrive experiment folder, or the project's 2D folder when the reactor copies the files.</li><li>Leave Output and PONI blank to use the project's 1D/ and poni/.</li><li>Open <b>What is read from a file</b> once: distance, wavelength, exposure, I₀ and T should look right.</li></ul></div><div class=\"gsec\"><h4>Watch out</h4><ul><li>Never point at a SAXSanalysis Processed folder: its files are already averaged.</li><li>Take sample names from the measurement folder: the file's sample_name is often the experiment name.</li><li>Slow network drive: raise File complete (5 s) to 15 s.</li></ul></div><div class=\"gsec\"><h4>Check</h4><p>The live log lists each new file.</p></div>",
+    "c2": "<div class=\"gsec\"><h4>What it does</h4><p>Masks pixels without valid signal: module gaps, bad pixels, the beamstop and its arm, the tile beside the beam, the holder shadow.</p></div><div class=\"gsec\"><h4>Do</h4><ul><li>Keep <b>Create automatically</b>. Add a mask file or draw one only for an extra shadow (holder, window), one per distance.</li><li>Beamstop radius: blank = half the stop in the file + 0.3 mm.</li><li>Keep the tile beside the beam <b>left out</b>: there the beam is not behind the stop.</li><li>Holder shadow: per configuration (default off for SAXS, auto for WAXS, brightest directions for Extreme WAXS).</li></ul></div><div class=\"gsec\"><h4>Watch out</h4><ul><li>Beamstop mask too small: a spike at the lowest q; too large: q_min lost.</li><li><b>Anisotropic samples</b> (fibres, films, oriented or flow-aligned material, textured powders): set the holder shadow off for every configuration.</li><li>A drawn mask fits one distance only.</li></ul></div><div class=\"gsec\"><h4>Check</h4><p>Inspect tab after a run: grey covers the stop, arm and gaps; no spike at the lowest q; no gaps in the curve from the shadow cut.</p></div>",
+    "c3": "<div class=\"gsec\"><h4>What it does</h4><p>Combines the frames of a measurement and gives every point an error bar, from the raw counts.</p></div><div class=\"gsec\"><h4>Do</h4><ul><li>Keep <b>Average all</b> with <b>Reject outlier frames</b> (5 × MAD on total counts; needs 3 or more frames).</li><li>Spikes in single frames: Average + median. Sample changed: selected frames. Time series: every frame.</li></ul></div><div class=\"gsec\"><h4>Watch out</h4><ul><li>Frame spread as error needs 5 or more frames; with fewer, the counting error is used.</li><li>Do not reject frames of a sample that changes on purpose.</li></ul></div><div class=\"gsec\"><h4>Check</h4><p>The report lists the frames kept and rejected per file.</p></div>",
+    "c4": "<div class=\"gsec\"><h4>What it does</h4><p>Turns pixels into q. A wrong distance shifts every size you report.</p></div><div class=\"gsec\"><h4>Do</h4><ul><li>Calibrate every distance and source: AgBeh (first ring 1.076 nm⁻¹) at long distances, LaB₆ or Si at short ones.</li><li>Give each distance and source its calibration (Fit now, a .poni, or the Calibration app). From a SAXSanalysis .xml only the distance is taken.</li><li>Keep the beam centre from the direct-beam image (box ±3 mm) and the q check on (0.5 %).</li></ul></div><div class=\"gsec\"><h4>Watch out</h4><ul><li>The stored distance is only a start: it can be about 12 mm short, which shifts q by up to 20 % at short distances.</li><li>LaB₆ has no ring below 15 nm⁻¹: it cannot calibrate long distances.</li></ul></div><div class=\"gsec\"><h4>Check</h4><p>Inspect tab after a run (or the test image): the standard's rings sit on the overlay; the q check is within its limit.</p></div>",
+    "c5": "<div class=\"gsec\"><h4>What it does</h4><p>Puts every file on one relative scale, I = counts / (t · I₀ · A · T · ΔΩ), so sample and Blank subtract directly. Absolute units: step 8.</p></div><div class=\"gsec\"><h4>Do</h4><ul><li>Keep <b>relative</b> and all four divisions on.</li><li>Keep detector efficiency on (it matters for Mo) and the transmission check on.</li><li>Keep T relative to the Blank on auto: it corrects a Blank T above 1 at short distances.</li></ul></div><div class=\"gsec\"><h4>Watch out</h4><ul><li>A flagged T means a partly blocked beam or an uneven sample: Needs review.</li><li>Best T ≈ 0.37 (1/e); T near 1 makes the subtraction sensitive; below 0.1 the sample is too thick.</li><li>Polarisation and self-absorption matter only at large angles (Extreme WAXS).</li></ul></div><div class=\"gsec\"><h4>Check</h4><p>Inspect tab after a run: T in the file, the Blank's T and the T used, per configuration.</p></div>",
+    "c6": "<div class=\"gsec\"><h4>What it does</h4><p>Turns the image into curves. Radial I(q) feeds the pipeline; every other type goes to extra/.</p></div><div class=\"gsec\"><h4>Do</h4><ul><li>Keep Radial. Oriented samples: Sectors or Azimuthal. Whole pattern: Cake. Grazing incidence: Line cuts or GISAXS.</li><li>Keep the automatic number of points (radial pixels ÷ 2) and the log copy for fitting.</li></ul></div><div class=\"gsec\"><h4>Watch out</h4><ul><li>More points than radial pixels add only noise; resampled points are for display, never for fitting.</li><li>Do not sigma-clip spotty Bragg rings: it removes real intensity.</li></ul></div><div class=\"gsec\"><h4>Number of points</h4><ul><li>Upper limit: one point per radial pixel (beam to farthest corner).</li><li>The beam is about 8 to 17 px wide; 2 to 3 points per beam width is enough, so k = 2 keeps a margin for sharp peaks.</li><li>Averaging n bins lowers σ by about √n and costs resolution: do it on the copy for fitting, not on the pipeline curve.</li></ul></div><div class=\"gsec\"><h4>Check</h4><p>Inspect tab after a run: a smooth 1D curve; extra views in extra/.</p></div>",
+    "c7": "<div class=\"gsec\"><h4>What it does</h4><p>Combines the images of several detector positions (panorama tiles, gapless shots) into one measurement.</p></div><div class=\"gsec\"><h4>Do</h4><ul><li>Keep Panorama to 1D: one I(q) from all tiles, each with its own geometry.</li><li>Leave tiles out only for a reason seen in Inspect → Tiles; the tile count is automatic.</li><li>For pictures of the pattern use step 9, 2D images.</li></ul></div><div class=\"gsec\"><h4>Watch out</h4><ul><li>Overlaps must agree within the seam limit (3 σ); a mismatch is flagged.</li><li>The wait counts from the last tile (30 min), then what is there is reduced and flagged.</li></ul></div><div class=\"gsec\"><h4>Check</h4><p>The log gives the tiles used per measurement; Inspect → Tiles compares each tile with the centre one.</p></div>",
+    "c8": "<div class=\"gsec\"><h4>What it does</h4><p>Merges the configurations of each sample and writes the files the platform reads.</p></div><div class=\"gsec\"><h4>Do</h4><ul><li>Keep <b>split at q = 7 nm⁻¹</b>: below → 1D/SAXS, above → 1D/WAXS, named &lt;sample&gt;_0001_SAXS.dat as on the beamline.</li><li>Keep <b>lowest error wins</b> for overlaps, Mo in its own file and each configuration kept.</li></ul></div><div class=\"gsec\"><h4>Watch out</h4><ul><li>An overlap mismatch above 10 % is flagged, never rescaled; rescaling (scale match) hides a thickness, T or calibration error.</li><li>Configurations measured later rewrite the merged file (the old one kept as _v1); downstream apps redo that sample.</li></ul></div><div class=\"gsec\"><h4>Check</h4><p>The file header lists the q range used from each configuration and the overlap ratios.</p></div>",
+}
+
+
 def background_step(soup) -> None:
     """Step 8, Background and absolute scale (December 2026): the Blank subtraction (When to merge),
     the units (from step 5's volume / mass pills) and the absolute-scale check move here, before the merge,
@@ -587,6 +599,191 @@ def background_step(soup) -> None:
     c8.insert_before(card)
 
 
+TEXT_EDITS = [   # December 2026 text review: shorter, precise, general (old normalised text -> new HTML)
+    ("scattering image (log; grey = masked; + beam centre)",
+     "log image; grey = masked; + = beam centre"),
+    ("1D: stored distance (grey) vs calibrated (green); red = the standard's rings",
+     "1D: stored distance (grey), calibrated (green); red = the standard's rings"),
+    ("Checks the settings on one file before the watch starts (shown here: your two LaB6 files). Draw masks or set the beam centre by click on this image.",
+     "Checks the settings on one file. Draw masks or click the beam centre on this image."),
+    ("SAXSdrive .h5z files, searched in subfolders. Unpacked to a temporary copy (the .h5z is a zip); the original is never changed.",
+     "SAXSdrive .h5z files, subfolders included. Read from a temporary copy; the original is never changed."),
+    ("Files or folders matching these (e.g. frames/Lab6/) are not reduced as samples; they are listed in step 4 (geometry) to calibrate with.",
+     "Matching files or folders (e.g. frames/LaB6/) are not reduced as samples; step 4 lists them for calibration."),
+    ("frames/FAU_C1/FAU_C1_000_SAXS_CuSource/ → FAU_C1; the configuration part (_000_SAXS_CuSource) is dropped",
+     "e.g. frames/FAU_C1/FAU_C1_000_SAXS_CuSource/ → FAU_C1 (the configuration part is dropped)"),
+    ("In the reference data every file says NizeolitesSWAXS (the experiment name): samples would be mixed.",
+     "Often the experiment name, the same for every file: samples would be mixed."),
+    ("Index _0001 follows the protocol sequence, else the order of measurement; the SAXSdrive file suffix (_0008, _0011) is not used.",
+     "Index _0001: protocol order, else measurement order (not the SAXSdrive file number)."),
+    ("So a file SAXSdrive is still writing is never read half-written.",
+     "So a file still being written is never read."),
+    ("Set up before the measurement starts; Run & monitor → Watch for new files then reduces each measurement as SAXSdrive writes it, like the beamline. Waiting for all tiles: step 7; for all configurations: step 8.",
+     "Set up before measuring; Run & monitor → Watch for new files then reduces each measurement as it is written. Waiting for tiles: step 7; for configurations: step 9."),
+    ("reads *.Protocol.xml, *.Experiment.xml, Samples.xml next to the data: sample names, sequence, T per measurement",
+     "reads *.Protocol.xml, *.Experiment.xml and Samples.xml next to the data: names, sequence, T per measurement"),
+    ("Read from each file. A file that says a correction was not applied is flagged.",
+     "Read from each file; a file reporting a correction not applied is flagged."),
+    ("Text fields are UTF-16 and are decoded; the beam images are stored upside down and are flipped.",
+     "UTF-16 text is decoded; the beam images (stored upside down) are flipped."),
+    (".edf, .npy or a SAXSanalysis mask; added to the detector mask of the file",
+     ".edf, .npy or SAXSanalysis mask, added to the file's detector mask"),
+    ("every pixel inside a shape is masked; saved in the PONI directory per distance",
+     "every pixel inside a shape is masked; saved per distance in the PONI folder"),
+    ("Whichever is chosen, the detector mask of the file is always applied.",
+     "The file's detector mask is always applied."),
+    ("mm: half the stop in the file (3 mm Ni → 1.5) + 0.3 mm margin for the shadow edge",
+     "mm: half the stop size in the file (3 mm → 1.5) + 0.3 mm for the shadow edge"),
+    ("0 ≤ I keeps zero-count pixels (valid at high q); the −1 pixels are masked by the detector mask; template 0 to 1e100",
+     "0 ≤ I keeps zero-count pixels (valid at high q); −1 pixels are already in the detector mask"),
+    ("Some tiles see the direct beam beside the beamstop.",
+     "The tile beside the beamstop sees the direct beam."),
+    ("Per configuration. Searched above 2θ = 10° (isotropic samples; off for oriented ones), on the image divided by its mean round each ring, so a sharp Bragg ring is not taken for a shadow. Reference zeolites: Extreme WAXS shadowed (57-59 % of the pixels, cut at 2θ = 44-46°), WAXS not (0.01 %). At 59 mm the sample sits in the holder's countersunk hole: from 2θ ≈ 20-25° (short distances, sample next to the detector) each ring also loses 10-30 % smoothly with direction (left and top most, the same on the Blank), too mild to be found as a shadow; brightest directions only (Extreme WAXS default) keeps the part of each ring within 5 % of its brightest 10° wedge: +3 to +11 % at 2θ 24-44° on the reference samples, error bars ×1.1-1.7. Anisotropic samples (fibres, films, oriented gels, textured powders, flow-aligned particles): set every configuration to off. Both the search and the brightest directions assume the same intensity round a ring, and would mask the real anisotropy as shadow.",
+     "Per configuration, above 2θ = 10°. Searched on the image divided by its ring mean, so Bragg rings are not taken for shadow. <b>Brightest directions only</b> (Extreme WAXS default): above the 2θ set, keeps the part of each ring within 5 % of its brightest 10° wedge, for short distances where the holder dims each ring by 10-30 % with direction. <b>Anisotropic samples</b> (fibres, films, oriented or flow-aligned material, textured powders): set every configuration to off; both methods assume a ring of equal intensity."),
+    ("Computed first, before any normalisation, and carried through every step. The detector has already applied count rate and flat field.",
+     "Computed first, from the raw counts, and carried through every step."),
+    ("Catches bubbles, beam drops, a sample that changed. Needs 3 or more frames: with 2 it cannot tell which one is wrong.",
+     "Catches bubbles, beam drops or a changing sample. Needs 3 or more frames."),
+    ("frame spread needs 5 or more frames (Reference Guide §8.4: at least 5 frames for the error bar); with fewer, Poisson is used and the report says so",
+     "frame spread needs 5 or more frames (Reference Guide §8.4); with fewer, Poisson is used and reported"),
+    ("One calibration per distance and source : Cu and Mo differ in wavelength and beam centre (509.2, 56.1 vs 509.6, 54.6 px).",
+     "One calibration per distance and source: Cu and Mo differ in wavelength and beam centre."),
+    ("Beamline Parameter Fit Applier files: 478.34 → 490.10 mm, 58.84 → 70.65 mm in the reference data.",
+     "Beamline Parameter Fit Applier files (corrected distance per stored distance)."),
+    ("(refines distance, beam centre and tilt on ring points, pyFAI; needs wide angles, e.g. LaB₆ at the WAXS position)",
+     "(fits distance, beam centre and tilt to the rings with pyFAI; needs wide angles, e.g. LaB₆ at a WAXS distance)"),
+    ("Fit at the distance used for samples, or at two distances and interpolate. Also in the Calibration app.",
+     "Fit at each distance used, or at two and interpolate. Also in the Calibration app."),
+    ("mm to the stored distance (seen at 59 and 478 mm)",
+     "mm added to the stored distance"),
+    ("The stored distance was 11.8 mm short in the reference data: q is off by about 17 % at 59 mm and 2.4 % at 478 mm. For tests only.",
+     "The stored distance can be about 12 mm short: q off by about 17 % at 59 mm and 2.4 % at 478 mm. For tests only."),
+    ("The beam image is taken at the centre position; the centre of every panorama tile follows from its detector translation. The beam is 4 mm from the detector edge, so the template box of ±9 mm would be cut off.",
+     "The beam image is taken at the centre position; each tile's centre follows from its detector translation."),
+    ("click the beam on the test image (Open the test image below); applied to every file",
+     "click the beam on the test image (Open the test image below); used for every file"),
+    ("from the calibration: 0 unless a geometry fit with \"detector tilt\" or a .poni gave one",
+     "from the calibration (0 unless a fit or .poni gives one)"),
+    ("The file's meridional_angle (0.65 mrad in the reference data) is shown in step 1 but not applied: it moves q by less than 0.1 %. A fitted tilt is kept only when it lowers the ring rms by 10 % or more.",
+     "The file's meridional angle is shown in step 1, not applied (under 0.1 % in q). A fitted tilt is kept only if it lowers the ring rms by 10 % or more."),
+    ("SAXSanalysis 6.2.1. Not needed for point collimation.",
+     "SAXSanalysis 6.2.1; not needed for point collimation."),
+    ("Set automatically when GISAXS is ticked in step 6.",
+     "Set automatically by GISAXS in step 6."),
+    ("raw counts, as in the SAXSanalysis exports; for comparison only; Background cannot subtract these correctly",
+     "raw counts, as in SAXSanalysis exports; for comparison only (cannot be background-subtracted)"),
+    ("sample and Blank on one scale (SAXSanalysis 8.1.1). ΔΩ is absolute: pixel area · cos³2θ / L², so distances agree. I₀ in the file is counts of the attenuated beam measurement (×57), used as a relative flux; its absolute meaning is checked against a SAXSanalysis absolute export.",
+     "sample and Blank on one scale (SAXSanalysis 8.1.1). ΔΩ = pixel area · cos³2θ / L², so distances agree. I₀ is a relative flux (counts of the attenuated beam image)."),
+    ("% (0 = off; strongly scattering samples spread it: LaB₆ about 120 %, FAU 10 %)",
+     "% (0 = off; strong scatterers spread it, e.g. LaB₆ about 120 %)"),
+    ("Extreme WAXS is not compared: its T differs in the reference data (FAU 0.46 vs 0.37) and I₀ is 2.4 % lower there. A T above 1 (the Blank at 59 mm: 1.026) is always flagged.",
+     "Extreme WAXS is not compared (another spot, another T). A T above 1 is always flagged."),
+    ("At 59 mm the holder and windows sit next to the detector and add counts round the beam in the transmitted-beam image: the Blank reads T = 1.026 (Cu), 1.019 (Mo); 1.000 at 478 and 1598 mm. T is divided by the Blank's T (the Blank sample from step 8). A beam-core T was tried and is not robust: the beam moves up to 1.2 px with the sample in and its core holds only 15-30 % of the beam.",
+     "At short distances the holder and windows add counts round the beam in the transmitted image, so the Blank reads T above 1 (e.g. 1.026). T is then divided by the Blank's T of the same configuration (Blank name: step 8)."),
+    ("absorbed fraction 1 − exp(−µ·d/cos 2θ): Cu ≈ 1.00 at all angles; Mo 0.50 at 0°, 0.75 at 60°, 0.87 at 70°. Needed for Mo, and before Mo is merged with Cu.",
+     "absorbed fraction 1 − exp(−µ·d/cos 2θ): about 1 for Cu; for Mo 0.50 at 0°, 0.87 at 70°. Needed for Mo, and before merging Mo with Cu."),
+    ("longer path through the sample at large angles; matters for Extreme WAXS",
+     "longer path through the sample at large angles; matters for Extreme WAXS"),
+    ("I(q) over the full azimuth: the curve for the pipeline (1D/SAXS or 1D/WAXS/Reduction)",
+     "I(q) over the full azimuth: the pipeline curve (1D/SAXS or 1D/WAXS/Reduction)"),
+    ("I(q) in wedges: parallel / perpendicular to flow, stretch or shear",
+     "I(q) in wedges, e.g. parallel and perpendicular to flow"),
+    ("Everything except Radial goes to …/Reduction/extra/, so Average, Background and Quality never mix it in. Ticking GISAXS sets the GISAXS q transformation in step 4.",
+     "All but Radial go to …/Reduction/extra/, so other apps never mix them in. GISAXS also sets the GISAXS q transformation (step 4)."),
+    ("worked out per configuration from its geometry; shown here for the reference data, estimated from the q range of the SAXSanalysis exports",
+     "per configuration, from its geometry"),
+    ("the same width for every configuration; best for panoramas",
+     "the same bin width everywhere; best for panoramas"),
+    ("points over the q range (1000 in the reference template)",
+     "points over the q range"),
+    ("points, equally spaced in log q; integrated directly, each pixel counted once",
+     "points, log-spaced in q; each pixel counted once"),
+    ("More points than pixels along the radius add no information. See the Guide for the reasoning.",
+     "More points than pixels along the radius add no information (see the Guide)."),
+    ("Merges n × n pixels for the cake, q-map and stitched image only, to make faint 2D features visible. Never applied to the 1D curve (SAXSanalysis Binning 2D, sequential).",
+     "Merges n × n pixels for the cake, q-map and stitched image only; never for the 1D curve."),
+    ("bins → one, weighted by pixel counts; errors propagated (SAXSanalysis 6.1.10)",
+     "bins → one, weighted by pixel counts; errors propagated"),
+    ("interpolates: points are correlated and can outnumber the data. For display and grid matching only, never for fitting (SAXSanalysis 6.1.11).",
+     "Interpolated points are correlated: for display and grid matching only, never for fitting."),
+    ("written as extra/<name>_log.dat, so no app mistakes it for a sample; the full-resolution .dat stays the pipeline file",
+     "written as extra/<name>_log.dat; the full-resolution .dat stays the pipeline file"),
+    ("min after the last tile arrived; then reduce what is there and flag it",
+     "min after the last tile; then reduce what is there and flag it"),
+    ("A 9-tile panorama took 18 to 22 min in the reference data.",
+     "e.g. a 3 × 3 panorama takes about 20 min."),
+    ("2D pictures of the panorama and their arrays: step 8, 2D images (detector image and q-map). Corrected q-map and cake data: step 6, Integration types.",
+     "Panorama pictures and arrays: step 9, 2D images. Corrected q-map and cake data: step 6."),
+    ("Untick a tile to leave it out of the 1D curve of that configuration in every measurement (the panorama as seen from the sample: top row 20-22, centre 11). The centre tile is always used; the tile beside the direct beam is left out by step 2. For one measurement only, use Inspect → Tiles. A change makes the next pass reduce those measurements again. Full panorama: blank = automatic (the grey number: the most tiles any measurement of that kind has in the data folder; while the newest tile is under 5 min old a measurement waits, since more may come); a number fixes it for that configuration, source and distance.",
+     "Untick a tile to leave it out of every measurement of that configuration (seen from the sample: top row 20-22; centre 11, always used). The tile beside the beam is left out by step 2; for one measurement use Inspect → Tiles. <b>Full panorama</b>: blank = automatic (the grey number: the most tiles found; a measurement waits while its newest tile is under 5 min old); a number fixes it. Changes apply on the next pass."),
+    ("Each configuration minus the Blank's same configuration and source, at scale 1 (both are already divided by t, I₀, T and ΔΩ), then merged with the rules below: 1D/SAXS/Subtracted/<sample>_0001_SAXS_sub.dat and _WAXS_sub.dat. The merged Reduction files are still written. A configuration without its Blank is left out (logged); samples are redone when a new Blank arrives. Do not run the Background app on these samples as well.",
+     "Each configuration minus the Blank's same configuration and source, at scale 1, then merged (step 9) into 1D/&lt;det&gt;/Subtracted/&lt;sample&gt;_0001_&lt;det&gt;_sub.dat. The unsubtracted merged files are still written. A configuration without its Blank is left out (logged); samples are redone when a Blank arrives. Do not also run the Background app on these samples."),
+    ("A CSV or Excel file, one row per sample (or part of a name, any case; the longest match wins): sample , composition (chemical formula), and for volume units density_g_cm3 or thickness_mm ; blank = not given, other columns ignored. Check shows what each sample will use. Read again whenever it changes, also during a run.",
+     "CSV or Excel, one row per sample (or part of a name; any case; the longest match wins). Columns: <b>sample</b>, <b>composition</b> (chemical formula), and for volume units <b>density_g_cm3</b> or <b>thickness_mm</b>. Blank cell = not given. Read again when it changes, also during a run."),
+    ("the protocol sample thickness (0 in the reference data) or the recipe in autonomous runs",
+     "the protocol's sample thickness, or the recipe's in autonomous runs"),
+    ("one thickness for all (a capillary), or the protocol's; per sample: the thickness_mm column of the sample table; without a thickness, t = m / density from the table; without either the sample stays relative",
+     "One thickness for all (e.g. a capillary) or the protocol's. Per sample: thickness_mm in the sample table, else t = m / density. Without either: relative."),
+    ("µ/ρ from xraydb at the energy of each file; m from each configuration's own T (its own spot), error from the T error. Refused (relative) when T / T_Blank ≥ 0.99. Samples without a composition stay relative.",
+     "µ/ρ from xraydb at each file's energy; m from each configuration's own T, with its error. Relative when T / T_Blank ≥ 0.99 or without a composition."),
+    ("On top of step 5's normalisation (t, I₀, T, ΔΩ). Optional, per sample: only samples with a composition (or a thickness) are scaled; the Blank and the standards never are. Only with Background = After background.",
+     "On top of step 5's normalisation. Only samples with a composition (or thickness) are scaled, never the Blank or standards. Needs Background = After background."),
+    ("All configurations are merged once over the whole q range (overlaps decided there), then that one curve is cut. One value gives the usual <sample>_0001_SAXS.dat (below) and _WAXS.dat (above); several give <sample>_q0_0001_SAXS.dat, _q1_… (below 7 nm⁻¹ in 1D/SAXS, above in 1D/WAXS). With the point-by-point merge used here the numbers equal those of \"split at q\"; this choice fixes the order (merge, then cut), allows several cuts, and keeps the merged curve.",
+     "All configurations are merged over the whole q range, then cut. One value gives &lt;sample&gt;_0001_SAXS.dat (below) and _WAXS.dat (above); several give _q0_, _q1_ … files (below 7 nm⁻¹ in 1D/SAXS). Same numbers as split at q, and the merged curve can be kept."),
+    ("one file per range; ranges below 7 nm⁻¹ in 1D/SAXS, the others in 1D/WAXS",
+     "one file per range; below 7 nm⁻¹ in 1D/SAXS, the others in 1D/WAXS"),
+    ("one file per distance: …_1598mm (1D/SAXS), …_478mm and …_59mm (1D/WAXS)",
+     "one file per distance, e.g. …_1598mm (1D/SAXS), …_59mm (1D/WAXS)"),
+    ("SAXSanalysis SAXS WAXS merge: all data in one distance range are merged into one file",
+     "SAXSanalysis SAXS WAXS merge: one file per distance range"),
+    ("the old file is kept as …_v1, the new one replaces it, and Average, Background and Quality are told to redo that sample",
+     "the old file is kept as …_v1; Average, Background and Quality redo that sample"),
+    ("needs the protocol; without one, falls back to rewrite",
+     "needs the protocol; without one, rewrites"),
+    ("Configurations may come hours apart: in the reference data all samples were measured at SAXS and WAXS on 29 Oct, Extreme WAXS Cu and Mo the next day (27 h in all).",
+     "Configurations can arrive hours apart (e.g. Extreme WAXS the next day)."),
+    ("∝ normalisation factor (= I/σ² for counting errors), as SAXSanalysis 8.4",
+     "∝ normalisation factor (= I/σ² for counting errors), SAXSanalysis 8.4"),
+    ("% → Needs review, never rescaled silently",
+     "% → Needs review; never rescaled silently"),
+    ("Errors are compared per unit q (σ/I × √bin width, over ±3 % in q), so a coarse configuration does not win just by having wider bins. Each point comes from one measurement, so Bragg peaks keep their resolution; the q ranges used are written in the file header. Scaling corrects a real difference (Extreme WAXS sees another spot: T 0.46 vs 0.37 for FAU, about 10 % lower in the reference zeolites): use it knowingly.",
+     "Errors compared per unit q (σ/I × √bin width, over ±3 % in q), so wide bins do not win by size. Each point comes from one configuration, so peaks keep their resolution; the q ranges used are in the file header. Scale match corrects a real offset (e.g. another spot at Extreme WAXS): use it knowingly."),
+    ("needed for \"after background\", so it stays on",
+     "needed for After background, so always on"),
+    ("the name options of SAXSanalysis Export ASCII / PDH / ATSAS; the platform .dat keeps the beamline name",
+     "SAXSanalysis export name options (ASCII / PDH / ATSAS); the platform .dat keeps the beamline name"),
+    ("Counts per pixel summed over the frames used; every measured pixel shown (the holder shadow is left in, as a check of the 2θ cut); overlaps from one tile; colour scale from the data. Names: <sample>_<config>_<source>_0001_detector.png, _qmap.png.",
+     "Counts per pixel over the frames used; every measured pixel shown (holder shadow included, to check the 2θ cut); colour scale from the data. Names: &lt;sample&gt;_&lt;config&gt;_&lt;source&gt;_0001_detector.png, _qmap.png."),
+    ("Every step and value in processing order, the checks, and the comparison (ISO 17867).",
+     "Every step and value in order, the checks and the comparison (ISO 17867)."),
+    ("The beamline pattern (keyword, index, detector): Average and Quality read them unchanged.",
+     "Beamline naming (keyword, index, detector): Average and Quality read them unchanged."),
+    ("Raw beamline values only, as numbers (the parser keeps numbers only), like the 1-5 footer. T, ΔΩ, normalisation, thickness and the calibration used go to the manifest.",
+     "Raw beamline values only, as numbers, like the 1-5 footer. T, ΔΩ, normalisation, thickness and calibration go to the manifest."),
+    ("With When to merge = Here (before background), next in the Background app on 1D: one Blank for all samples or one per sample, at fixed scale 1.0: choose Fixed scale = 1.0 in the Background app (it defaults to auto, which would rescale these already-normalised data). Mo is paired with the Mo Blank. Dispersions above about 1 vol %: solvent scaled by its volume share.",
+     "With Background = Here (before background): subtract in the Background app at Fixed scale = 1.0 (its default, auto, would rescale these normalised data); Mo with the Mo Blank. Dispersions above about 1 vol %: scale the solvent by its volume share."),
+]
+
+
+def apply_text_edits(page: str) -> str:
+    """Replace the text of notes, hints and options whose (whitespace-normalised) text matches."""
+    soup = BeautifulSoup(page, "html.parser")
+    todo = dict(TEXT_EDITS)
+    done = set()
+    for e in soup.select("#tab-sp-setup .fnote, #tab-sp-setup .hint, #tab-sp-setup .st-rev, #tab-sp-setup .fromfile, "
+                         "#tab-sp-setup .eq-desc, #tab-sp-setup .subopt > span, #tab-sp-setup option, "
+                         "#testCard .hint, #testCard .fnote, #testCard span"):
+        t = " ".join(e.get_text(" ", strip=True).split())
+        if t in todo:
+            e.clear()
+            e.append(BeautifulSoup(todo[t], "html.parser"))
+            done.add(t)
+    missing = [a for a in todo if a not in done]
+    if missing:
+        raise SystemExit("text edits that matched nothing:\n" + "\n".join(missing))
+    return str(soup)
+
+
 def build() -> str:
     mod = _load_mock()
     soup = BeautifulSoup(mod.SP_SETUP, "html.parser")
@@ -626,6 +823,9 @@ def build() -> str:
     gd = dict(mod.GUIDE)
     for a, b in GUIDE_GENERAL:
         gd = {k: v.replace(a, b) for k, v in gd.items()}
+    for k, v in GUIDE_NEW.items():                       # keep only the References section of v23
+        ref = re.search(r'<div class="gsec gref">.*?</div>', gd.get(k, ""), re.S)
+        gd[k] = v + (ref.group(0) if ref else "")
     gd["c8a"] = GUIDE_BACKGROUND
     gd["c8"] = gd["c8"].replace("<li>Blank very different between distances: merge after background.</li>",
                                 "<li>Blank subtraction and units: step 8, before this merge.</li>")
@@ -655,6 +855,7 @@ def build() -> str:
     # links relative to docs/mockups/ -> the app's read-only /repo/ route (manuals/, docs/)
     for a, b in (("../../manuals/", "/repo/manuals/"), ("../ERROR_PROPAGATION.md", "/repo/docs/ERROR_PROPAGATION.md")):
         guide, page = guide.replace(a, b), page.replace(a, b)
+    page = apply_text_edits(page)
     return ("{# GENERATED by tools/build_saxspoint_panel.py from docs/mockups/build_reduction_mockup_v23.py. "
             "Do not edit by hand. #}\n{% raw %}\n" + css + "\n" + page +
             f"\n<script>window.__GUIDE={guide};</script>\n{{% endraw %}}\n")

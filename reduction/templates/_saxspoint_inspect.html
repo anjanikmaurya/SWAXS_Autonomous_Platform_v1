@@ -198,7 +198,7 @@ function spi2D(v) {
   const figs = [];
   v.configs.forEach(c => ['detector', 'qmap'].forEach(k => { const rel = (c.images || {})[k];
     figs.push(rel ? `<figure><img loading="lazy" src="/api/saxspoint/inspect/file?rel=${encodeURIComponent(rel)}"><figcaption>${c.config} ${c.source}: ${k === 'qmap' ? 'q-map (q_x, q_y)' : 'detector, tiles stitched (mm)'}</figcaption></figure>`
-              : `<figure><div class="hint" style="padding:30px;border:1px dashed var(--border);border-radius:6px">${c.config} ${c.source}: no ${k} image (step 8, 2D images; then Reprocess)</div></figure>`); }));
+              : `<figure><div class="hint" style="padding:30px;border:1px dashed var(--border);border-radius:6px">${c.config} ${c.source}: no ${k} image (step 9, 2D images; then Reprocess)</div></figure>`); }));
   $sp('spi-2d').innerHTML = figs.join('');
 }
 function spiBeams(v) {

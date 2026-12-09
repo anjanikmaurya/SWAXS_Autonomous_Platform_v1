@@ -7,6 +7,13 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint Setup: text review
+
+- 81 notes and hints rewritten shorter and general (no reference-data numbers; step numbers after the new step 8
+  corrected), in `TEXT_EDITS` of `tools/build_saxspoint_panel.py` (the build stops if one no longer matches).
+  The Guide of every step rewritten short (What it does / Do / Watch out / Check; References kept); the long
+  "Every input" tables, which had stale defaults, removed.
+
 ### SAXSpoint step 8: the sample table
 
 - Composition, density and thickness for many samples from a CSV or Excel file in the project (`sample_table`),
