@@ -38,6 +38,7 @@ from .naming import (DEFAULT_EXCLUDE, DEFAULT_INCLUDE, DEFAULT_STANDARDS, FileIn
                      is_excluded, is_standard, parse_path)
 from .reader import ReadError, read_measurement
 from .rebin import rebin_log
+from .absolute import check_sources, scale_for
 from .export import ExportOptions, compare_with_export, export_curve, find_saxsanalysis_export
 
 
@@ -126,12 +127,15 @@ class PipelineSettings:
     geometry_offset_m: float = 0.0118
     interpolate: bool = False                    # between calibrated distances of the same source
     no_calibration: str = "refuse"               # refuse / offset (file geometry + geometry_offset_m)
-    # step 5
-    normalise_to: str = "relative"               # relative / volume / mass: volume and mass are carried to the
-    thickness_mm: float | None = None            #   manifest and applied after the Blank is subtracted
+    # step 8: background and absolute scale (optional, per sample; src/reduction/saxspoint/absolute.py)
+    normalise_to: str = "relative"               # relative / mass (I/m, cm^2/g) / volume (I/t, cm^-1): applied per
+    thickness_mm: float | None = None            #   configuration after its Blank is subtracted, before the merge
     thickness_by_name: dict = field(default_factory=dict)
-    composition: str = ""
+    composition: str = ""                        # chemical formula for mu/rho (xraydb); "" = relative
     composition_by_name: dict = field(default_factory=dict)
+    density_g_cm3: float | None = None           # volume units from T: t = m / density
+    density_by_name: dict = field(default_factory=dict)
+    units_skip: tuple = ("LaB6", "AgBeh", "Water", "GC", "Glassy")   # standards: never scaled
     # step 7
     gapless: bool = True                         # integrate gapless (shifted) shots with the others
     stitch: bool = False                         # also a stitched 2D image (for looking, not for the 1D)
@@ -950,14 +954,51 @@ class SaxspointPipeline:
             bp, name = b
             q, I, sg = _subtract(p.curve.q, p.curve.I, p.curve.sigma, bp.curve.q, bp.curve.I, bp.curve.sigma, 1.0)
             ok = np.isfinite(I) & np.isfinite(sg)
-            out.append(Part(p.config, p.source, Curve(q[ok], I[ok], sg[ok], p.curve.meta), {**p.meta, "blank": name}))
+            q, I, sg = q[ok], I[ok], sg[ok]
+            meta = {**p.meta, "blank": name}
+            sc = self._scale(sample, p, bp)
+            meta["units"] = sc
+            if sc.get("divide"):
+                I, sg = I / sc["divide"], sg / sc["divide"]
+            elif sc.get("note"):
+                notes.append(f"{p.config} {p.source}: {sc['note']}")
+            out.append(Part(p.config, p.source, Curve(q, I, sg, p.curve.meta), meta))
+        if self.s.normalise_to in ("mass", "volume"):
+            units = {p.meta["units"].get("units") for p in out}
+            if len(units) > 1:                                         # never merge scaled with relative
+                keep = [p for p in out if p.meta["units"].get("divide")]
+                if keep:
+                    for p in out:
+                        if not p.meta["units"].get("divide"):
+                            notes.append(f"{p.config} {p.source}: relative while the others are scaled, left out")
+                    out = keep
+            sdd = {(p.config, p.source): p.meta.get("sdd_stored_mm") for p in out}
+            notes += check_sources({(p.config, p.source, sdd[(p.config, p.source)]): p.meta["units"] for p in out})
         return out, notes
+
+    @staticmethod
+    def _t_raw(meta: dict) -> float:
+        tb = meta.get("t_blank")
+        return float(tb["T_file"]) if tb else float(meta.get("transmittance") or np.nan)
+
+    def _scale(self, sample: str, p: Part, bp: Part) -> dict:
+        """Step 8 for one configuration: Beer-Lambert with T / T_Blank (same configuration and source)."""
+        if self.s.normalise_to not in ("mass", "volume"):
+            return {"mode": "relative", "units": "relative", "divide": None}
+        Ts, Tb = self._t_raw(p.meta), self._t_raw(bp.meta)
+        T_s = Ts / Tb if Tb and np.isfinite(Tb) else np.nan
+        var = float(p.meta.get("transmittance_var") or 0.0) / (Tb * Tb) if Tb else 0.0
+        ft = p.meta.get("sample_thickness_m")
+        return scale_for(self.s, sample, T_s, var, p.meta.get("wavelength_nm") or 0.0,
+                         file_thickness_mm=ft * 1e3 if ft else None)
 
     def _merge_and_write(self, sample: str, idx: int, after_background: bool = False) -> list[str]:
         parts = self._load_parts(sample, idx)
         if not parts:
             return []
         notes = []
+        if not after_background and self.s.normalise_to in ("mass", "volume"):
+            notes = ["merged before background: relative units (the mass / volume scale needs the Blank subtracted)"]
         if after_background:
             parts, notes = self._subtracted_parts(sample, parts)
             for n in notes:
@@ -1008,6 +1049,7 @@ class SaxspointPipeline:
                    (("Merged after background: each configuration minus the Blank's same configuration at scale 1 ("
                      + ", ".join(sorted({p.meta.get('blank', '') for p in parts})) + ")"
                      + (f"; {'; '.join(notes)}" if notes else "")) if after_background else ""),
+                   self._units_line(parts) if after_background else "",
                    f"Flags: {'; '.join(info.get('flags', []) + notes) or 'none'}"]
             foot = {"i0": meta.get("i0", np.nan), "bstop": meta.get("i_exit", np.nan),
                     "Seconds": meta.get("count_time_s", np.nan), "sdd": meta.get("sdd_stored_mm", np.nan),
@@ -1045,28 +1087,33 @@ class SaxspointPipeline:
             return f"T SAXS {a:.4f} vs WAXS {b:.4f}"
         return ""
 
-    def _sample_units(self, sample: str) -> dict:
-        """Thickness / composition for absolute units, carried to the manifest; applied after
-        the Blank is subtracted (SAXSanalysis 7.3.4), not here."""
+    @staticmethod
+    def _units_line(parts: list[Part]) -> str:
+        """Header line of step 8: the units and, per configuration, what they came from."""
+        us = [p.meta.get("units") or {} for p in parts]
+        if not any(u.get("divide") for u in us):
+            return "Units: relative (" + "; ".join(sorted({u["note"] for u in us if u.get("note")}) or ["not scaled"]) + ")"
+        def one(p):
+            u = p.meta["units"]
+            bits = [f"T/T_Blank {u['T_s']:.4f}" if u.get("T_s") else "",
+                    f"mu/rho {u['mu_rho_cm2_g']:.4g} cm^2/g" if u.get("mu_rho_cm2_g") else "",
+                    (f"m {u['areal_mass_g_cm2']:.4g}" + (f" +- {u['areal_mass_err']:.2g}" if u.get("areal_mass_err") else "")
+                     + " g/cm^2") if u.get("areal_mass_g_cm2") else "",
+                    f"t {u['thickness_cm'] * 10:.4g} mm ({u.get('from', '')})" if u.get("thickness_cm") else "",
+                    f"K {u['K']:g}" if u.get("K") else "no K"]
+            return f"{p.config} {p.source}: " + ", ".join(b for b in bits if b)
+        u0 = next(u for u in us if u.get("divide"))
+        return (f"Units: {u0['units']} ({u0.get('composition') or ''}); " + "; ".join(one(p) for p in parts))
+
+    def _sample_units(self, sample: str, parts: list[Part] | None = None) -> dict:
+        """What step 8 did, for the manifest: per configuration the units, T / T_Blank, mu/rho,
+        areal mass or thickness and K (empty for relative)."""
         if self.s.normalise_to == "relative":
             return {}
-        d = self.s.thickness_mm
-        for pat, v in (self.s.thickness_by_name or {}).items():
-            if pat and pat in sample:
-                d = v
-        if self.s.thickness_source == "file":                         # the file's sample_thickness (m), if set
-            ts = [rec.get("meta", {}).get("sample_thickness_m")
-                  for sk, recs in self.state["parts"].items() if json.loads(sk)[0] == sample for rec in recs.values()]
-            d = next((t * 1e3 for t in ts if t), d)
-        comp = self.s.composition
-        for pat, v in (self.s.composition_by_name or {}).items():
-            if pat and pat in sample:
-                comp = v
-        out = {"normalise_to": self.s.normalise_to, "thickness_mm": d, "composition": comp,
-               "applied": False, "note": "to be applied after background subtraction"}
-        if self.s.absolute_factor:
-            out["absolute_factor_K"] = self.s.absolute_factor
-        return out
+        per = {f"{p.config}_{p.source}": _jsonable(p.meta.get("units") or {}) for p in parts or []}
+        applied = any(v.get("divide") for v in per.values())
+        return {"normalise_to": self.s.normalise_to, "applied": applied, "per_configuration": per,
+                "units": next((v["units"] for v in per.values() if v.get("divide")), "relative")}
 
     def _manifest(self, path: Path, det: str, sample: str, idx: int, info: dict, parts: list[Part],
                   stage: str = "reduced") -> None:
@@ -1078,7 +1125,7 @@ class SaxspointPipeline:
             meta = {"instrument": "saxspoint700", "merged": info.get("parts", []),
                     "blanks": sorted({p.meta.get("blank") for p in parts if p.meta.get("blank")}),
                     "overlaps": info.get("overlaps", []), "flags": info.get("flags", []),
-                    "absolute_units": self._sample_units(sample),
+                    "absolute_units": self._sample_units(sample, parts),
                     "configurations": {f"{p.config}_{p.source}": {
                         "transmittance": p.meta.get("transmittance"), "geometry": p.meta.get("geometry"),
                         "mask": p.meta.get("mask"), "corrections": p.meta.get("corrections"),

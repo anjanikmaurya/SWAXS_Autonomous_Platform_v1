@@ -271,10 +271,10 @@ Choose **SAXSpoint 700** in the left column (Instrument); the tabs on top are Se
 Setup has the processing-order strip, a warning line when something stops the reduction (no data, missing
 calibration), **Test on one file**
 (reduces one measurement, writes nothing: image with mask and beam centre, beam images, T checks, the
-curve with the stored and the calibrated distance), and eight step cards, each with a **Guide** tab.
+curve with the stored and the calibrated distance), and nine step cards, each with a **Guide** tab.
 Settings are saved as soon as they change. Four options are still marked "not built yet" and cannot be
 used: the SAXS + WAXS module, Born Again export, and the line-focus profiles in PDH / ATSAS exports
-(no data or format to check them on); merging after background belongs to the Background app.
+(no data or format to check them on).
 **Tiles**: Setup step 7 "Tiles used" leaves a tile out of every measurement of one configuration; Inspect →
 Tiles compares each tile with the centre tile, previews the curve without some tiles and leaves them out
 of one measurement (with a reason). The centre tile is always used; the tile beside the beam is step 2's.
@@ -307,7 +307,7 @@ a pass every N seconds).
   direct-beam image through the low absorber and A its attenuation from the file (57 Cu, 55 Mo), so Cu and
   Mo share one flux scale; detector
   efficiency (matters for Mo), flat-sample self-absorption, polarisation p = 0. Relative units only;
-  absolute units come after the Blank is subtracted.
+  units per mass or volume are step 8, after the Blank is subtracted.
 - **Masks**: the beamstop moves with the detector (one shadow, disc + arm, on the same pixels in every
   tile); the tile the direct beam falls next to is left out by default (in it the beam is not behind the
   beamstop, and on the Blank it reads 1.3-3.4x the centre tile at every shared q; the other tiles cover that q); the sample-holder shadow at high angles
@@ -320,7 +320,23 @@ a pass every N seconds).
   gaps in the 1D curves).
 - **Output**: `1D/SAXS/Reduction/<sample>_0001_SAXS.dat` (q < 7 nm⁻¹), `1D/WAXS/Reduction/<sample>_0001_WAXS.dat`,
   `<sample>_Mo_0001_WAXS.dat`; each configuration in `Reduction/extra/`; reports in `1D/reports/`.
-- **Overlaps** (step 8, default *lowest error wins*): at each q the configuration with the lowest error per
+- **Background and absolute scale** (step 8, December 2026; merge and output became step 9): per
+  configuration and source the Blank's same configuration is subtracted (When to merge = After background),
+  then, optional and per sample, **Units**: *relative* (default), *per mass* I/m in cm²/g with the areal mass
+  m = −ln(T/T_Blank)/(µ/ρ) from each configuration's own T (µ/ρ from the composition, a chemical formula, via
+  xraydb at the file's energy; no thickness or density needed: powders, pellets), or *per volume* I/t in cm⁻¹
+  (t given, e.g. a capillary, or t = m/ρ with a density). × K from the absolute-scale check (water or glassy
+  carbon) when run; without K the units are per mass / per cm but relative. Composition, density and thickness
+  are per sample-name pattern: samples without one stay relative, and so do the Blank, the standards (LaB6,
+  AgBeh, Water, GC, Glassy in the name) and samples with T/T_Blank ≥ 0.99. The scaled curves are merged; a
+  configuration left relative while others are scaled is left out of the merge (logged). Check: the areal
+  mass from Cu and Mo at one distance must agree within 5 %, else flagged (wrong composition or another spot).
+  On the reference data with composition SiO2, MFI and MOR agree within 1 %; the Ni-loaded samples give Mo
+  about 2× Cu (Ni absorbs much more above its K edge, 8.3 keV): give their real composition. The header of
+  each `*_sub.dat` has a "Units:" line (per configuration T/T_Blank, µ/ρ, m ± error or t, K); the manifest
+  has `absolute_units.per_configuration`; Inspect shows "Units (step 8)". With When to merge = Here (before
+  background) everything stays relative. Code: `src/reduction/saxspoint/absolute.py`.
+- **Overlaps** (step 9, default *lowest error wins*): at each q the configuration with the lowest error per
   unit q (σ/I × √bin width, over ±3 % in q) is used, a finer one kept while within 1.5 × the best. Every
   point is a measured point of one configuration (peaks keep their resolution); the noisy end of a
   configuration is replaced by the next; a configuration's gaps (module gaps, holder shadow) are filled
@@ -328,7 +344,7 @@ a pass every N seconds).
   ("used:"). Also: *finest wins*, *weighted* (averages only where the curve is smooth). Overlap ratios
   are flagged; *scale: match* (off by default) scales each configuration to the finer ones (on the
   reference zeolites Extreme WAXS is about 10 % low: another illuminated spot).
-- **2D images** (step 8, on by default): per measurement a detector image (tiles stitched, mm from the beam)
+- **2D images** (step 9, on by default): per measurement a detector image (tiles stitched, mm from the beam)
   and a q-map (q_x, q_y, transmission), counts per pixel over the frames used, in
   `1D/SAXS/Reduction/2D/<sample>_<config>_<source>_0001_detector.png` / `_qmap.png`. Figures as PNG, JPG,
   TIFF, PDF or SVG; the arrays optionally as NPZ (with axes), 32-bit TIFF or EDF. Every measured pixel is
@@ -340,7 +356,7 @@ a pass every N seconds).
   by more than 0.5 %. Extreme WAXS and WAXS still differ by up to about 10 % on some powders after this and
   after each configuration's own Blank (different part of the sample in the beam): merge after background,
   and keep Extreme WAXS / Mo in their own files or use scale: match knowingly.
-- **Merge after background** (step 8, When to merge): each configuration minus the Blank's same
+- **Merge after background** (step 8, Background): each configuration minus the Blank's same
   configuration and source (scale 1; per configuration the latest Blank measurement that has it), then
   merged: `1D/<det>/Subtracted/<sample>_0001_<det>_sub.dat`. Samples are redone when a Blank arrives; a
   configuration without a Blank is left out. Don't also run the Background app on these samples.

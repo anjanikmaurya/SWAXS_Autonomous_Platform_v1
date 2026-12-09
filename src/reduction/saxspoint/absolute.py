@@ -1,0 +1,112 @@
+"""Step 8: absolute (or per-mass) scale of the subtracted curves, per configuration and source.
+
+Done after each configuration's own Blank is subtracted and before the merge (Pauw 2017; SAXSanalysis
+7.3.4): every configuration sees its own spot of the sample (its own T) and every source its own
+mass attenuation, so the areal mass is per configuration, not one for the merged curve.
+
+Beer-Lambert with the sample's own transmission T_s = T / T_Blank (same configuration and source):
+
+* mass:   m = rho * t = -ln T_s / (mu/rho)   [g/cm^2]  ->  I / m  in cm^2/g      (powders: no density)
+* volume: t = -ln T_s / ((mu/rho) * rho)     [cm], or a thickness given  ->  I / t  in cm^-1
+
+mu/rho from the composition (a chemical formula, xraydb) at the energy of each file. x K (water or
+glassy carbon, the absolute-scale check) when it was measured; without K the values are relative per
+mass or per thickness, comparable between samples of one run. Optional per sample: samples without a
+composition (or thickness / density) stay relative; so do the Blank and samples with T_s >= 0.99 (-ln T
+too small to trust). The areal mass error from the T error is reported, not added to the point errors
+(it scales the whole curve).
+"""
+from __future__ import annotations
+
+import numpy as np
+
+T_LIMIT = 0.99           # T_s at or above this: -ln T_s too uncertain, the curve stays relative
+
+
+def mu_rho(formula: str, energy_eV: float) -> float:
+    """Mass attenuation coefficient (cm^2/g) of a compound at one energy."""
+    import xraydb                                                      # noqa: PLC0415
+    return float(xraydb.material_mu(formula, energy_eV, density=1.0))   # with rho = 1 g/cm^3: mu/rho
+
+
+def by_name(sample: str, one, table: dict | None):
+    """The value for a sample: the first pattern of ``table`` its name contains, else ``one``."""
+    for pat, v in (table or {}).items():
+        if pat and pat in sample and v not in (None, ""):
+            return v
+    return one if one not in (None, "") else None
+
+
+def skipped(s, sample: str) -> str:
+    """Why a sample is never put on the mass / volume scale ('' when it is): the Blank and the standards."""
+    low = sample.lower()
+    if s.merge.blank and s.merge.blank.lower() in low:
+        return "the Blank"
+    for pat in getattr(s, "units_skip", ()) or ():
+        if pat and pat.lower() in low:
+            return f"a standard ({pat})"
+    return ""
+
+
+def scale_for(s, sample: str, T_s: float, T_s_var: float, wavelength_nm: float,
+              file_thickness_mm: float | None = None) -> dict:
+    """How to put one subtracted configuration of ``sample`` on the absolute / mass scale.
+    Returns {"divide": factor or None, "units": ..., and what was used}."""
+    mode = s.normalise_to
+    out = {"mode": mode, "units": "relative", "divide": None}
+    if mode not in ("mass", "volume"):
+        return out
+    why = skipped(s, sample)
+    if why:
+        return {**out, "note": f"{why}: relative"}
+    K = s.absolute_factor or None
+    comp = by_name(sample, s.composition, s.composition_by_name)
+    d_mm = by_name(sample, s.thickness_mm, s.thickness_by_name)
+    if getattr(s, "thickness_source", "") == "file" and file_thickness_mm:
+        d_mm = file_thickness_mm
+    rho = by_name(sample, getattr(s, "density_g_cm3", None), getattr(s, "density_by_name", {}))
+    E = 1239.842 / wavelength_nm if wavelength_nm else None
+    if mode == "volume" and d_mm:                                        # a thickness given: no T needed
+        t_cm = float(d_mm) / 10.0
+        return {**out, "units": "cm^-1" if K else "per cm (relative)", "divide": t_cm / (K or 1.0),
+                "thickness_cm": t_cm, "from": "thickness given", "K": K}
+    if not comp:
+        return {**out, "note": "no composition given: relative"}
+    if not (np.isfinite(T_s) and 0 < T_s < T_LIMIT):
+        return {**out, "note": f"T / T_Blank = {T_s:.4f}: too close to 1 for Beer-Lambert, relative"}
+    try:
+        mr = mu_rho(str(comp), E)
+    except Exception as e:                                             # noqa: BLE001
+        return {**out, "note": f"composition {comp!r} not understood ({e}): relative"}
+    lnT = -np.log(T_s)
+    m = lnT / mr                                                       # g/cm^2
+    sm = (np.sqrt(max(T_s_var, 0.0)) / T_s) / mr if T_s_var else None   # from the T error
+    info = {"composition": comp, "mu_rho_cm2_g": mr, "energy_eV": E, "T_s": T_s, "K": K}
+    if mode == "mass":
+        return {**out, **info, "units": "cm^2/g" if K else "per g/cm^2 (relative)", "divide": m / (K or 1.0),
+                "areal_mass_g_cm2": m, "areal_mass_err": sm}
+    if not rho:
+        return {**out, **info, "note": "volume units need a density or a thickness: relative"}
+    t = m / float(rho)
+    return {**out, **info, "units": "cm^-1" if K else "per cm (relative)", "divide": t / (K or 1.0),
+            "density_g_cm3": float(rho), "thickness_cm": t, "thickness_err": sm / float(rho) if sm else None,
+            "from": "Beer-Lambert with the density"}
+
+
+def check_sources(scales: dict) -> list[str]:
+    """Areal mass from each source at one distance should agree (the same spot, the same sample):
+    a test of the composition. ``scales``: (config, source, sdd) -> scale_for result."""
+    flags = []
+    by = {}
+    for (cfg, src, sdd), sc in scales.items():
+        if sc.get("areal_mass_g_cm2"):
+            by.setdefault((cfg, sdd), {})[src] = sc["areal_mass_g_cm2"]
+    for (cfg, sdd), d in by.items():
+        if len(d) > 1:
+            vals = sorted(d.items())
+            ref = vals[0][1]
+            for src, v in vals[1:]:
+                if abs(v / ref - 1) > 0.05:
+                    flags.append(f"areal mass {cfg} {sdd} mm: {vals[0][0]} {ref:.4g} vs {src} {v:.4g} g/cm^2 "
+                                 f"({100 * (v / ref - 1):+.0f} %): composition, or another spot")
+    return flags

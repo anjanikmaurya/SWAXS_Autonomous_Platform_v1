@@ -24,7 +24,7 @@ from .export import ExportOptions
 _NESTED = {"frames": FrameOptions, "masks": MaskOptions, "integration": IntegrationOptions, "merge": MergeOptions,
            "exports": ExportOptions}
 _SKIP = {"user_mask"}                                   # arrays are not settings
-_TUPLES = {"threshold", "q_range", "method", "azimuth_range", "manual_centre_rc", "sector_centres_deg",
+_TUPLES = {"threshold", "units_skip", "q_range", "method", "azimuth_range", "manual_centre_rc", "sector_centres_deg",
            "azimuthal_q", "cake_bins", "q_bounds", "split_bounds", "sdd_ranges", "parts", "qmap_bins", "stitch_bins",
            "images_2d", "images_2d_formats", "images_2d_data", "compare_configs"}
 

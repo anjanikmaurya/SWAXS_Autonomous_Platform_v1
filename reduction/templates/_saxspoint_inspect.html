@@ -130,6 +130,11 @@ function spiSummary(v) {
     ['Corrections', c => (S(c).corrections || []).join(', ')],
     ['Error bars · points', c => `${S(c).error_model} · ${S(c).npt}`],
     ['vs SAXSanalysis', c => S(c).compare ? `shape ${spiF(100 * (S(c).compare.shape_deviation_median || 0), 1)} %, ratio ${spiF(S(c).compare.ratio_median, 3)}${S(c).compare.pass ? '' : ' <span class="warn">⚠</span>'}` : '-'],
+    ['Units (step 8)', c => { const u = S(c).units; if (!u) return 'relative'; return u.divide ? u.units : 'relative'; },
+      c => { const u = S(c).units; if (!u) return ''; if (!u.divide) return u.note || '';
+        return [u.T_s ? 'T/T_Blank ' + spiF(u.T_s, 4) : '', u.mu_rho_cm2_g ? 'µ/ρ ' + spiF(u.mu_rho_cm2_g, 4) + ' cm²/g' : '',
+                u.areal_mass_g_cm2 ? 'm ' + spiF(u.areal_mass_g_cm2, 4) + ' g/cm²' : '', u.thickness_cm ? 't ' + spiF(10 * u.thickness_cm, 4) + ' mm' : '',
+                u.K ? 'K ' + spiF(u.K, 4) : 'no K'].filter(Boolean).join(' · '); }],
     ['Flags', c => (S(c).flags || []).length ? '<span class="warn">' + S(c).flags.join('<br>') + '</span>' : '<span class="st-done">none</span>'],
   ];
   $sp('spi-sum').innerHTML = '<table class="spi"><tr><th></th>' + cs.map((c, k) => `<th style="color:${spiCol(c.config + ' ' + c.source, k)}">${c.config} ${c.source}</th>`).join('') + '</tr>' +
@@ -185,7 +190,7 @@ function spiLegend(all) {
   $sp('spi-legend').querySelectorAll('span').forEach(e => e.onclick = () => { SPI.hidden[e.dataset.n] = !SPI.hidden[e.dataset.n]; spiPlotNow(); });
 }
 function spiMerge(v) {
-  const blk = (lst, title) => lst.map(m => `<tr><td>${title}</td><td class="mono">${m.file}</td><td>${(m.used || '').split(';').map(x => x.trim()).filter(Boolean).join('<br>')}</td><td>${m.flags && m.flags !== 'none' ? '<span class="warn">' + m.flags + '</span>' : '<span class="st-done">none</span>'}</td></tr>`).join('');
+  const blk = (lst, title) => lst.map(m => `<tr><td>${title}</td><td class="mono">${m.file}</td><td>${(m.used || '').split(';').map(x => x.trim()).filter(Boolean).join('<br>')}${m.units ? '<br><span class="hint">Units: ' + m.units + '</span>' : ''}</td><td>${m.flags && m.flags !== 'none' ? '<span class="warn">' + m.flags + '</span>' : '<span class="st-done">none</span>'}</td></tr>`).join('');
   $sp('spi-merge').innerHTML = (v.merged.length || v.subtracted.length) ? '<table class="spi"><tr><th></th><th>File</th><th>Which configuration where (q, nm⁻¹)</th><th>Flags</th></tr>' +
     blk(v.merged, 'merged') + blk(v.subtracted, 'after background') + '</table>' : '<span class="hint">no merged file yet</span>';
 }

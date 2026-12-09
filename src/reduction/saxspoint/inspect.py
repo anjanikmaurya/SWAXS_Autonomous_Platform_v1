@@ -148,8 +148,16 @@ def sample_view(s, sample: str, idx: int, points: int = 900) -> dict:
             lst.append({"file": str(p.relative_to(out_root)), "curve": _thin(*d, n=points),
                         "used": next((h.split("used:", 1)[1].strip() for h in hdr if "used:" in h), ""),
                         "overlaps": next((h.split(":", 1)[1].strip() for h in hdr if h.startswith("Overlaps:")), ""),
-                        "flags": next((h.split(":", 1)[1].strip() for h in hdr if h.startswith("Flags:")), "")})
+                        "flags": next((h.split(":", 1)[1].strip() for h in hdr if h.startswith("Flags:")), ""),
+                        "units": next((h.split(":", 1)[1].strip() for h in hdr if h.startswith("Units:")), "")})
     blank = []
+    if s.normalise_to in ("mass", "volume") and not pipe.is_blank(sample):     # step 8, per configuration
+        blanks, parts = pipe._blank_parts(exclude=sample), pipe._load_parts(sample, int(idx))
+        for c in configs:
+            part = next((x for x in parts if x.config == c["config"] and x.source == c["source"]), None)
+            b = blanks.get((c["config"], c["source"]))
+            c["summary"]["units"] = (pipe._scale(sample, part, b[0]) if part and b
+                                     else {"units": "relative", "note": "no Blank in this configuration"})
     if not pipe.is_blank(sample):
         for (cfg, src), (bp, name) in pipe._blank_parts(exclude=sample).items():
             blank.append({"config": cfg, "source": src, "name": name,

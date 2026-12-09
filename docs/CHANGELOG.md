@@ -7,6 +7,19 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint 700: step 8, background and absolute scale (Beer-Lambert from the composition)
+
+- New step 8 between the panorama and the merge (merge and output is now step 9): the Blank subtraction per
+  configuration (When to merge, now "Background") and, optional per sample, **Units**: relative (default), per
+  mass (cm²/g, areal mass m = −ln(T/T_Blank)/(µ/ρ) from each configuration's own T, µ/ρ from the composition
+  via xraydb) or per volume (cm⁻¹, a thickness or a density). × K from the absolute-scale check, which moved
+  here from step 5. Step 5 keeps the per-pixel corrections; its volume / mass pills are gone.
+- Never scaled: the Blank, standards, samples without a composition / thickness, T/T_Blank ≥ 0.99, and
+  everything merged before background. Cu / Mo areal masses compared at each distance (flag above 5 %).
+- Header "Units:" line, manifest `absolute_units.per_configuration`, Inspect "Units (step 8)".
+  New settings `density_g_cm3`, `density_by_name`, `units_skip`. Code: `src/reduction/saxspoint/absolute.py`;
+  tests: `tests/test_saxspoint_absolute.py`.
+
 ### SAXSpoint 700: general instructions, long-run robustness, top bar removed
 
 - Long runs: a measurement that fails is logged and the pass goes on (it was stopping the whole pass, every

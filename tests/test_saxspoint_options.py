@@ -153,11 +153,13 @@ def test_mask_file_per_distance(tmp_path):
     assert rec["user_mask"] and rec["masked_fraction"][0] >= 0.5
 
 
-def test_absolute_units_are_carried_not_applied(tmp_path):
+def test_absolute_units_are_not_applied_before_background(tmp_path):
+    """Step 8 scales only the subtracted curves; the Reduction files stay relative (step 8 tests:
+    test_saxspoint_absolute.py)."""
     pipe, proj = _pipe(tmp_path, normalise_to="volume", thickness_by_name={"S": 1.5})
     pipe.run_once()
-    assert pipe._sample_units("S") == {"normalise_to": "volume", "thickness_mm": 1.5, "composition": "",
-                                       "applied": False, "note": "to be applied after background subtraction"}
+    assert pipe._sample_units("S") == {"normalise_to": "volume", "applied": False, "per_configuration": {},
+                                       "units": "relative"}
 
 
 def test_settings_roundtrip_with_every_new_field(tmp_path):

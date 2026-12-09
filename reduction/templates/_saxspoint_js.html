@@ -32,12 +32,12 @@ async function spSetInstrument(inst, save) {
 
 // ── the mockup's behaviour: order strip, pills, show/hide, summaries, Guide tabs ─
 (function () {
-  const steps = [['Read', '2D'], ['Mask', '2D'], ['Frames, error bars', '2D'], ['Geometry, q', '2D'], ['Normalise, T', '2D'],
-                 ['Integrate', '2D→1D'], ['Panorama, gapless', '2D→1D'], ['Merge, output', '1D']], c = $sp('spChain');
+  const steps = [['Read', '2D', 'c1'], ['Mask', '2D', 'c2'], ['Frames, error bars', '2D', 'c3'], ['Geometry, q', '2D', 'c4'], ['Normalise, T', '2D', 'c5'],
+                 ['Integrate', '2D→1D', 'c6'], ['Panorama, gapless', '2D→1D', 'c7'], ['Background, units', '1D', 'c8a'], ['Merge, output', '1D', 'c8']], c = $sp('spChain');
   if (!c) return;
   steps.forEach((s, i) => { const e = document.createElement('span'); e.className = 'chip';
     e.innerHTML = '<span class="n">' + (i + 1) + '</span>' + s[0] + ' · <b>' + s[1] + '</b>';
-    e.onclick = () => { const k = $sp('c' + (i + 1)); k.classList.remove('closed'); k.scrollIntoView({behavior: 'smooth', block: 'start'}); };
+    e.onclick = () => { const k = $sp(s[2]); k.classList.remove('closed'); k.scrollIntoView({behavior: 'smooth', block: 'start'}); };
     c.appendChild(e); });
   const b = document.createElement('span'); b.className = 'chip';
   b.innerHTML = '<span class="n" style="background:var(--muted)">→</span>Background app · <b>1D</b>'; c.appendChild(b);
@@ -61,6 +61,7 @@ const SUMS = {
   c5: () => { const a = document.querySelector('.sp-pills[data-name="spnorm"] .active'); return (a ? a.textContent : '') + ' · T check ' + (spVal('n_tc') ? 'on' : 'off') + ' · self-absorption ' + (spVal('n_sa2') ? 'on' : 'off'); },
   c6: () => ['i_rad', 'i_sec', 'i_az', 'i_cake'].filter(i => spVal(i)).map(i => $sp(i).parentNode.querySelector('b').textContent).join(', ') + ' · ' + spVal('i_auto').split(':')[0].toLowerCase(),
   c7: () => 'panorama combined · wait ' + $sp('c7-panorama-0').value + ' min after the last tile',
+  c8a: () => 'Blank: ' + ($sp('o_when').value === 'after' ? 'subtracted here (' + $sp('sp-blank').value + ')' : 'in the Background app') + ' · units: ' + $sp('sp-units').value + ($sp('n_std').value !== 'none' ? ' · K from ' + spVal('n_std').toLowerCase() : ''),
   c8: () => spVal('o_mode') + ' · Mo: ' + spVal('o_mo').split(' (')[0].toLowerCase() + ' · overlaps: ' + spVal('sp-ov').split(' (')[0],
 };
 function spSum() { Object.keys(SUMS).forEach(id => { const c = $sp(id); if (!c) return; let s = c.querySelector('.csum');
@@ -104,6 +105,7 @@ const SP_FIELDS = [   // [control id, settings path, kind or {get,set}]
   ['c4-beam-centre-1', 'integration.manual_centre_rc.1', 'n'], ['c4-beam-centre-2', 'integration.manual_centre_rc.0', 'n'],
   ['n_t', 'integration.divide_time', 'b'], ['n_i0', 'integration.divide_i0', 'b'], ['sp-i0abs', 'integration.i0_absorber', 'b'], ['n_T', 'integration.divide_transmission', 'b'], ['n_sa', 'integration.solid_angle', 'b'],
   ['c5-normalise-by-0', 'thickness_mm', 'nn'], ['c5-normalise-by-7', 'composition'],
+  ['sp-units', 'normalise_to'], ['sp-density', 'density_g_cm3', 'nn'],
   ['n_tc', 't_check', 'b'], ['c5-transmission-check-1', 't_images_tol', pct], ['c5-transmission-check-2', 'i0_drift_tol', pct],
   ['c5-transmission-check-3', 't_between_tol', pct], ['n_tcf', 't_fail'], ['sp-tblank', 't_blank'], ['c5-transmission-check-0', 't_spread_tol', pct],
   ['n_de', 'integration.detector_efficiency', 'b'], ['n_sa2', 'integration.self_absorption', 'b'], ['c5-self-absorption-0', 'integration.self_absorption_min_deg', 'n'],
@@ -204,13 +206,14 @@ function spFill(s) {
     if (kind && typeof kind === 'object') v = kind.get(v);
     if (kind === 'b') e.checked = !!v; else e.value = v == null ? '' : v; });
   // things that are not one control each
-  const norm = s.integration.mode === 'counts' ? 'none' : ({volume: 'vol', mass: 'mass'})[s.normalise_to] || 'rel';
+  const norm = s.integration.mode === 'counts' ? 'none' : 'rel';
   document.querySelectorAll('.sp-pills[data-name="spnorm"] .norm-pill').forEach(b => b.classList.toggle('active', b.dataset.v === norm));
   const pol = s.integration.polarization_factor; $sp('n_pol').value = pol == null ? 'off' : (pol === 0 ? 'unpol' : 'p'); $sp('c5-polarisation-0').value = pol == null ? 0 : pol;
   $sp('i_qr').checked = !!s.integration.q_range; ['c6-q-range-0', 'c6-q-range-1'].forEach((id, i) => $sp(id).value = s.integration.q_range ? s.integration.q_range[i] : '');
   $sp('i_chr').checked = !!s.integration.azimuth_range; ['c6-azimuthal-range-0', 'c6-azimuthal-range-1'].forEach((id, i) => $sp(id).value = s.integration.azimuth_range ? s.integration.azimuth_range[i] : '');
   spPairs(['c5-normalise-by-1', 'c5-normalise-by-2', 'c5-normalise-by-3', 'c5-normalise-by-4', 'c5-normalise-by-5', 'c5-normalise-by-6'], s.thickness_by_name || {});
   spPairs(['c5-normalise-by-8', 'c5-normalise-by-9', 'c5-normalise-by-10', 'c5-normalise-by-11'], s.composition_by_name || {});
+  spPairs(SP_DENS, s.density_by_name || {});
   $sp('n_dsrc').value = s.thickness_source === 'file' ? 'prot' : (Object.keys(s.thickness_by_name || {}).length ? 'pat' : 'all');
   if (s.sample_name === 'prot') $sp('s1name').value = 'prot';
   if (s.frames.each_frame) $sp('f_mode').value = 'none';
@@ -235,6 +238,7 @@ function spFill(s) {
   $sp('n_msrc').value = Object.keys(s.composition_by_name || {}).length ? 'pat' : 'all';
   SP.loading = false; evalShow(); spSum();
 }
+const SP_DENS = ['sp-dens-p0', 'sp-dens-v0', 'sp-dens-p1', 'sp-dens-v1', 'sp-dens-p2', 'sp-dens-v2'];
 function spPairs(ids, obj) { const ks = Object.keys(obj); for (let i = 0; i < ids.length; i += 2) {
   $sp(ids[i]).value = ks[i / 2] || ''; $sp(ids[i + 1]).value = ks[i / 2] != null ? obj[ks[i / 2]] : ''; } }
 function spPairsGet(ids, num) { const o = {}; for (let i = 0; i < ids.length; i += 2) { const k = $sp(ids[i]).value.trim(), v = $sp(ids[i + 1]).value.trim();
@@ -251,7 +255,8 @@ function spCollect() {
     spPut(s, path, v); });
   if (s.integration.centre !== 'manual') s.integration.manual_centre_rc = null;
   const a = document.querySelector('.sp-pills[data-name="spnorm"] .norm-pill.active'), nv = a ? a.dataset.v : 'rel';
-  s.integration.mode = nv === 'none' ? 'counts' : 'relative'; s.normalise_to = ({vol: 'volume', mass: 'mass'})[nv] || 'relative';
+  s.integration.mode = nv === 'none' ? 'counts' : 'relative';
+  s.density_by_name = spPairsGet(SP_DENS, true);
   const pol = $sp('n_pol').value; s.integration.polarization_factor = pol === 'off' ? null : (pol === 'unpol' ? 0 : parseFloat($sp('c5-polarisation-0').value) || 0);
   s.integration.q_range = $sp('i_qr').checked ? [parseFloat($sp('c6-q-range-0').value), parseFloat($sp('c6-q-range-1').value)] : null;
   s.integration.azimuth_range = $sp('i_chr').checked ? [parseFloat($sp('c6-azimuthal-range-0').value), parseFloat($sp('c6-azimuthal-range-1').value)] : null;
