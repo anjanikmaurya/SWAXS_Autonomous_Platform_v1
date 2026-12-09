@@ -143,21 +143,31 @@ def cake_image(tiles, geoms, masks, comb, nq: int = 400, nchi: int = 180) -> dic
 
 
 def _render_ratio(ax, img, extent, noise=None):
-    """Intensity / ring mean on a diverging scale centred at 1. The span is set by the cells whose
-    counting noise is below 10 % (else the noisiest cells, at high q, would set it and hide a few-%
-    change with direction): 98th percentile of |I/<I> - 1| there, rounded, 5 to 100 %."""
+    """Intensity / ring mean on a LOG colour scale centred at 1 (a ratio: half and double are equally
+    far from 1). The range, 1/f to f, is set by the cells whose counting noise is below 5 % (10 % if
+    too few), so the noisiest cells at high q do not set it: f = the 98th percentile of max(r, 1/r)
+    there, rounded up to 1.05, 1.1, 1.2, 1.5, 2, 3, 5 or 10. Cells beyond the range take the end colours."""
     import copy                                                        # noqa: PLC0415
     import matplotlib.pyplot as plt                                    # noqa: PLC0415
-    ok = np.isfinite(img) & (noise < 0.10 if noise is not None else True)
-    d = np.abs(img[ok] - 1) if ok.any() else np.abs(img[np.isfinite(img)] - 1)
-    span = float(np.percentile(d, 98)) if d.size else 0.5
-    steps = np.array([0.05, 0.1, 0.2, 0.3, 0.5, 1.0])
-    span = float(steps[min(np.searchsorted(steps, span), steps.size - 1)])
+    from matplotlib.colors import LogNorm                              # noqa: PLC0415
+    fin = np.isfinite(img) & (img > 0)
+    ok = fin
+    if noise is not None:
+        for lim in (0.05, 0.10):
+            sel = fin & (noise < lim)
+            if sel.sum() >= max(50, 0.1 * fin.sum()):
+                ok = sel
+                break
+    r = img[ok]
+    f = float(np.percentile(np.maximum(r, 1 / r), 98)) if r.size else 2.0
+    steps = np.array([1.05, 1.1, 1.2, 1.5, 2.0, 3.0, 5.0, 10.0])
+    f = float(steps[min(np.searchsorted(steps, f), steps.size - 1)])
     cm = copy.copy(plt.get_cmap("RdBu_r"))
     cm.set_bad((1, 1, 1, 0))
-    art = ax.imshow(img, origin="lower", extent=extent, cmap=cm, vmin=1 - span, vmax=1 + span,
+    show = np.where(np.isfinite(img) & (img <= 0), 1e-9, img)          # zero counts: the darkest blue
+    art = ax.imshow(show, origin="lower", extent=extent, cmap=cm, norm=LogNorm(1 / f, f),
                     interpolation="nearest", aspect="auto")
-    return art, {"label": "I / mean round the ring", "span": span}
+    return art, {"label": "I / mean round the ring", "factor": f}
 
 
 def write(im: dict, base: Path, *, title: str, formats=("png",), data=(), dpi: int = 120) -> list[str]:
@@ -180,11 +190,11 @@ def write(im: dict, base: Path, *, title: str, formats=("png",), data=(), dpi: i
             if im.get("kind") == "ratio":
                 art, info = _render_ratio(ax, im["image"], im["extent"], im.get("noise"))
                 ax.set_yticks(range(-180, 181, 45))
-                sp = info["span"]
+                f = info["factor"]
                 cb = fig.colorbar(art, ax=ax, fraction=0.046, pad=0.03, extend="both")
-                tk = np.linspace(1 - sp, 1 + sp, 5)
-                cb.set_ticks(tk)
-                cb.set_ticklabels([f"{100 * (t - 1):+.0f} %" if abs(t - 1) > 1e-9 else "ring mean" for t in tk])
+                tk = [1 / f, 1 / np.sqrt(f), 1.0, np.sqrt(f), f]
+                cb.set_ticks(tk); cb.minorticks_off()
+                cb.set_ticklabels([("ring mean" if abs(t - 1) < 1e-9 else f"x {t:.3g}  ({100 * (t - 1):+.0f} %)") for t in tk])
                 cb.set_label("I / mean round the ring" + (f"  (q bins merged {im['q_merged']}x)" if im.get("q_merged", 1) > 1 else ""))
                 ax.text(1.0, -0.11, "white: no data", transform=ax.transAxes, ha="right", fontsize=8, color="0.4")
             else:
