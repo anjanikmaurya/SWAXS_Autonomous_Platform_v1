@@ -1,0 +1,142 @@
+"""BL 1-5 reduction steps (src/reduction/bl15/): the parts that need no detector images.
+
+Scan names and roles (step 1), frame checks (step 3), ring finding (step 4), outliers and
+combining (step 7), and the settings merge. The steps on real frames (dark scans left out, the
+empty-beam transmission, self-absorption only with a true T, steps 7-9 on the fixture) are in
+tests/test_demo_pipeline_regression.py, which has the real pyFAI.
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from src.reduction.bl15 import post, qcheck, scans  # noqa: E402
+
+
+# ── step 1 ───────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("name,role", [
+    ("Run1_Air", "empty"), ("Run1_Air_dark", "dark"), ("Standards_02_Lab6_60s_dark", "dark"),
+    ("Standards_02_Lab6_60s", "q_standard"), ("Si_powder", "q_standard"), ("Silica", "sample"),
+    ("basic_sample", "sample"), ("chair", "sample"), ("Run1_GC", "absolute"), ("empty cell", "empty"),
+    ("Run1_12CE_TMC_013_c_PES_support", "sample"),
+])
+def test_roles_are_whole_words(name, role):
+    assert scans.role_of(name, scans.DEFAULT_ROLES) == role
+
+
+def test_strip_dark_pairs_a_dark_scan_with_its_sample():
+    assert scans.strip_dark("Run1_Air_dark", scans.DEFAULT_ROLES) == "Run1_Air"
+    assert scans.strip_dark("Standards_02_Lab6_60s_dark", scans.DEFAULT_ROLES) == "Standards_02_Lab6_60s"
+    assert scans.strip_dark("darkness_test", scans.DEFAULT_ROLES) == "darkness_test"
+
+
+def test_parse_frame_sample_position_scan_index():
+    n = scans.parse_frame("sone_Run1_FAU_x-12.3_y4.5_dy0_ctr0_scan1_0003.raw", "sone_")
+    assert n.sample == "Run1_FAU" and n.index == 3 and n.scan
+    assert n.position.get("x") == pytest.approx(-12.3) and n.position.get("y") == pytest.approx(4.5)
+
+
+def test_column_map_returns_the_key_as_stored():
+    cols = [" Seconds", "IO", "Bstop "]
+    assert scans.column(cols, "time", scans.DEFAULT_COLUMNS) == " Seconds"
+    assert scans.column(cols, "bstop", scans.DEFAULT_COLUMNS) == "Bstop "
+    assert scans.column(cols, "i0", {"i0": "IO"}) == "IO"
+    assert scans.column(cols, "i0", scans.DEFAULT_COLUMNS) is None
+
+
+def test_settings_merge_keeps_nested_defaults():
+    from src.reduction.core import bl15_settings
+    s = bl15_settings({"bl15": {"columns": {"i0": "IC0"}, "beam_off_frac": 0.4}})
+    assert s["columns"]["i0"] == "IC0" and s["columns"]["bstop"] == "bstop"
+    assert s["beam_off_frac"] == 0.4 and s["diode_dark"] == "scan"
+    assert bl15_settings({})["npt_mode"] == "fixed"          # a config from before the steps
+
+
+# ── step 3 ───────────────────────────────────────────────────────────────────
+
+def _scan(i0, bstop, t=30.0):
+    n = len(i0)
+    return scans.Scan(Path("x.csv"), scans.parse_frame("S_scan1.csv", "", ".csv"), "sample", 0.0,
+                      np.asarray(i0, float), np.asarray(bstop, float), np.full(n, t), None)
+
+
+def test_beam_off_frame_is_rejected_and_a_ramp_flagged():
+    i0 = [20.0, 20.1, 19.9, 20.0, 15.0, 0.06]            # frame 5: dark-level i0 (beam off)
+    bs = [9.0, 9.05, 8.95, 9.0, 6.75, 0.004]
+    sc = _scan(i0, bs)
+    rej, _ = scans.frame_checks(sc, 5, 0.002, 0.0001, {"beam_off_frac": 0.5})
+    assert rej
+    rej, flags = scans.frame_checks(sc, 4, 0.002, 0.0001, {"beam_off_frac": 0.5, "ramp": 0.05})
+    assert not rej and any("ramp" in f for f in flags)
+    rej, flags = scans.frame_checks(sc, 1, 0.002, 0.0001, {"beam_off_frac": 0.5, "ramp": 0.05, "jump": 0.02})
+    assert not rej and not flags
+
+
+# ── step 4 ───────────────────────────────────────────────────────────────────
+
+def test_find_rings_beside_a_strong_beamstop_edge():
+    from src.reduction.saxspoint import calib_fit
+    q = np.linspace(0.05, 2.5, 800)
+    I = 1e3 * np.exp(-q / 0.03) + 0.1                    # the direct beam: far above the rings
+    shift = 1.002
+    for qr in calib_fit.ring_q("agbeh", 2.5):
+        I += 0.5 * np.exp(-0.5 * ((q - qr * shift) / 0.004) ** 2)
+    r = qcheck.find_rings(q, I, "agbeh", limit_pct=0.5)
+    assert len(r["rings"]) == 2 and r["pass"]
+    assert all(x["error_pct"] == pytest.approx(0.2, abs=0.05) for x in r["rings"])
+    assert not qcheck.find_rings(q, I, "agbeh", limit_pct=0.1)["pass"]
+
+
+def test_standard_of_a_scan_name():
+    assert qcheck.standard_of("Standards_03_Lab6_60s") == "lab6"
+    assert qcheck.standard_of("Run1_AgBeh") == "agbeh"
+    assert qcheck.standard_of("Silica_np") is None
+
+
+# ── step 7 ───────────────────────────────────────────────────────────────────
+
+def _frames(n, rng, scale=None):
+    q = np.linspace(0.1, 2, 200)
+    I0 = 100 * q ** -2
+    s = np.sqrt(I0) * 0.1
+    I = np.vstack([I0 + rng.normal(0, s) for _ in range(n)])
+    if scale:
+        for i, f in scale.items():
+            I[i] *= f
+    return q, I, np.vstack([s] * n)
+
+
+def test_frames_within_noise_are_all_kept():
+    rng = np.random.default_rng(1)
+    _, I, s = _frames(10, rng, {3: 1.01})                  # 1 %: diode noise, kept
+    bad, _ = post.outliers(I, s, 5.0, 0.03)
+    assert not bad.any()
+
+
+def test_a_frame_off_in_level_or_shape_is_left_out():
+    rng = np.random.default_rng(2)
+    q, I, s = _frames(10, rng, {4: 1.15})
+    I[7, 50:60] *= 3.0                                     # a spike (a bubble, a cosmic)
+    bad, why = post.outliers(I, s, 5.0, 0.03)
+    assert bad[4] and "level" in why[4]
+    assert bad[7] and "shape" in why[7]
+    assert bad.sum() == 2
+
+
+def test_combine_averages_kept_frames_with_errors():
+    rng = np.random.default_rng(3)
+    q, I, s = _frames(4, rng)
+    m = post.Measurement("S", "SAXS")
+    for k in range(4):
+        m.frames.append(post.Frame(Path(f"f{k}.dat"), q, I[k], s[k], 0.8, ""))
+    post.combine(m, 5.0, 0.03)
+    np.testing.assert_allclose(m.I, I.mean(axis=0))
+    np.testing.assert_allclose(m.s, s[0] / 2.0)            # sqrt(4 sigma^2) / 4
+    assert m.T == pytest.approx(0.8) and m.positions == 1

@@ -7,6 +7,28 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### BL 1-5 reduction in the nine SAXSpoint steps
+
+- The BL 1-5 Setup is now nine step cards with Settings and Guide tabs (`reduction/templates/_bl15_setup.html`,
+  from mockup v25); new settings in `config.yml` under `bl15:`, the old keys unchanged.
+- Step 1: scan CSVs indexed once per change (`src/reduction/bl15/scans.py`); column map; scan roles by whole words
+  (dark, empty beam, background, q standards, absolute standard, not combined); **Check the scans**
+  (`POST /api/bl15/scans`). Dark scans are no longer reduced.
+- Step 2: pixels below 0 (Pilatus gaps) masked in every frame; optional hot pixels.
+- Step 3: frames without beam left out, logged and marked done (`FrameRejected`; were reduced into large false
+  curves); i0 ramps and bstop / i0 jumps flagged per frame in the manifest.
+- Step 4: energy check (.poni against the .pdi LAMBDA); q check on the reduced AgBeh / LaB₆ / Si
+  (`POST /api/bl15/qcheck`; Demo_Data: within 0.12 %).
+- Step 5: diode dark per second from the sample's dark scan (about 9 % of i0 at BL 1-5; was 0 unless typed);
+  T against the nearest empty-beam scan (Demo_Data PES supports 0.96-0.97, was the raw diode ratio 0.45);
+  sensor efficiency and self-absorption as per-pixel factors, self-absorption only with a true T.
+- Step 6: automatic number of points (radial pixels ÷ 2) from the page; a `config.yml` without `bl15:` keeps `npt_radial`.
+- Steps 7-9 (`src/reduction/bl15/post.py`, optional, off by default): frames and positions combined per sample with
+  MAD outliers, background at scale 1, per mass or volume units, SAXS + WAXS merge, `1D/bl15_report.csv`; the
+  per-frame files stay as before for Average, Background and the loop.
+- Golden reference of `test_demo_pipeline_regression` regenerated on purpose (dark frames left out; diode dark per
+  second; sensor efficiency; flags). New tests: `tests/test_bl15_steps.py` and four BL 1-5 tests in the regression module.
+
 ### SAXSpoint merge: longest distance first, each to its reliable end
 
 - Order: longest distance first; at one distance Cu before Mo (distances compared to 1 mm: Cu and Mo stored

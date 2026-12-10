@@ -348,11 +348,9 @@ def main() -> None:
     html = html.replace('{% include "_icon_helpers.html" %}', FAKE + part("_icon_helpers.html"), 1)
     for name in ("_saxspoint_panel.html", "_saxspoint_inspect.html", "_saxspoint_js.html"):    # the SAXSpoint side is built
         html = html.replace('{%% include "%s" %%}' % name, "")
+    # the BL 1-5 Setup: the nine step cards of this mockup (the app now includes its built version)
+    html = html.replace('{% include "_bl15_setup.html" %}', SETUP, 1)
     assert "{%" not in html, "an include was left unresolved"
-    # the BL 1-5 Setup: the old panel out, the nine step cards in
-    i = html.index('<div id="tab-setup" class="tab-panel active">')
-    j = html.index('<div id="tab-run" class="tab-panel">', i)
-    html = html[:i] + SETUP + "\n  " + html[j:]
     html = html.replace("</head>", CSS + "</head>", 1)
     html = html.replace("</body>", f"<script>window.__GUIDE={json.dumps(GUIDE)};</script>" + JS + "</body>", 1)
     html = re.sub(r"<title>.*?</title>", "<title>Reduction · SSRL BL 1-5 (mockup v25)</title>", html, count=1)

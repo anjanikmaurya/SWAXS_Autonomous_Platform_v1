@@ -26,6 +26,7 @@ recreate it if the config changes.
 import gc
 import logging
 import os
+import re
 from pathlib import Path
 from typing import Callable, List, Optional, Tuple
 
@@ -36,6 +37,44 @@ import xraydb
 
 from . import process_metadata
 from . import read_raw_file
+from .bl15 import pixels as bl15_pixels
+from .bl15 import scans as bl15_scans
+
+
+class FrameRejected(ValueError):
+    """Step 3: a frame without beam (beam off, top-up, closed shutter). Marked done, never retried:
+    the data cannot change."""
+
+
+# step settings of the BL 1-5 reduction (config.yml ``bl15:``), with their defaults
+BL15_DEFAULTS = {
+    "columns": dict(bl15_scans.DEFAULT_COLUMNS),
+    "roles": dict(bl15_scans.DEFAULT_ROLES),
+    "mask_negative": True,            # step 2: Pilatus gaps (-1) and bad pixels (-2)
+    "hot_pixel_factor": 0.0,          # step 2: off
+    "beam_off_frac": 0.5,             # step 3: reject below this x the scan median i0 per second
+    "ramp": 0.05, "jump": 0.02,       # step 3: flags
+    "energy_check": 0.001,            # step 4: .poni wavelength vs the .pdi LAMBDA (fraction)
+    "diode_dark": "scan",             # step 5: scan / near / fixed / off
+    "i0_dark_per_s": 0.0, "bstop_dark_per_s": 0.0,
+    "transmission_ref": "near",       # step 5: near / first / typed / off
+    "sensor_efficiency": True, "sensor_um": {"saxs": 450.0, "waxs": 450.0},
+    "self_absorption": True, "self_absorption_min_deg": 0.0,
+    "reduce_darks": False,            # step 1: dark scans give the diode darks only
+    "npt_mode": "fixed",              # step 6: fixed (npt_radial) / auto (radial pixels / 2)
+}
+
+
+def bl15_settings(config: dict) -> dict:
+    """config.yml ``bl15:`` over the defaults (nested dicts merged one level)."""
+    user = config.get("bl15") or {}
+    out = {}
+    for k, v in BL15_DEFAULTS.items():
+        u = user.get(k, v)
+        out[k] = {**v, **(u or {})} if isinstance(v, dict) else u
+    for k, v in user.items():
+        out.setdefault(k, v)
+    return out
 
 __all__ = [
     "Experiment",           # Main class: holds PyFAI integrators, runs corrections
@@ -149,6 +188,11 @@ class Experiment:
     from a single background thread — each call frees all large arrays
     before returning.
     """
+
+    # BL 1-5 step defaults at class level, so an Experiment made without __init__ (tests) still works
+    bl: dict = BL15_DEFAULTS
+    scan_index = None
+
 
     def __init__(self, config: dict, log_callback: Optional[Callable] = None):
         self._log = log_callback or (lambda msg, tag="info": None)
@@ -306,7 +350,40 @@ class Experiment:
         if self.azimuth_range:
             self._log(f"  χ range:          {self.azimuth_range[0]}° – {self.azimuth_range[1]}°", "info")
 
+        # ── BL 1-5 steps (config.yml bl15:) ──────────────────────────────────
+        self.bl = bl15_settings(config)
+        self.scan_index = (bl15_scans.ScanIndex(self.data_directory, self.bl["roles"], self.bl["columns"])
+                           if self.metadata_format == "csv" else None)
+        self._noted: set = set()               # one-time log lines (no dark scan, energy check ...)
+
         self._load_integrators()
+
+    def _note(self, key: str, msg: str, tag: str = "warn") -> None:
+        noted = self.__dict__.setdefault("_noted", set())
+        if key not in noted:
+            noted.add(key)
+            self._log(f"  {'⚠' if tag == 'warn' else '·'} {msg}", tag)
+
+    def _energy_check(self, raw_file_path: Path, ai, det: str) -> None:
+        """Step 4: the .poni wavelength against the .pdi LAMBDA of the run (once per detector)."""
+        lim = float(self.bl.get("energy_check") or 0)
+        if lim <= 0 or f"energy-{det}" in self.__dict__.setdefault("_noted", set()):
+            return
+        pdi = Path(str(raw_file_path) + ".pdi")
+        try:
+            m = re.search(r"LAMBDA\s*=\s*([\d.]+)", pdi.read_text(errors="replace")) if pdi.is_file() else None
+        except OSError:
+            m = None
+        if not m:
+            return
+        lam_pdi = float(m.group(1)) * 1e-10
+        dev = abs(ai.wavelength / lam_pdi - 1)
+        if dev > lim:
+            self._note(f"energy-{det}", f"{det}: the .poni wavelength {ai.wavelength * 1e10:.5f} Å differs from the "
+                       f"file's {lam_pdi * 1e10:.5f} Å by {100 * dev:.2f} %: q is off by as much; recalibrate or use the "
+                       "right .poni", "error")
+        else:
+            self._noted.add(f"energy-{det}")
 
     def _load_integrators(self):
         """Load PyFAI integrators and optional 2D correction frames — kept alive for the session."""
@@ -390,22 +467,23 @@ class Experiment:
         # completely wrong normalization with no warning.  We now check for the
         # key first and raise a clear error so the user knows the metadata
         # format doesn't match what the pipeline expects.
-        I0_KEY    = next((k for k in ("i0", "I0", "Ion0", "ion0", "I0_diode") if k in metadata), None)
-        BSTOP_KEY = next((k for k in ("bstop", "Bstop", "bstop_diode", "Bstop_diode", "bs") if k in metadata), None)
+        # step 1 column map (config.yml bl15.columns), then the usual names, in any case
+        I0_KEY    = bl15_scans.column(metadata.keys(), "i0", self.bl["columns"])
+        BSTOP_KEY = bl15_scans.column(metadata.keys(), "bstop", self.bl["columns"])
 
         if I0_KEY is None:
             raise KeyError(
                 f"{fname}: 'i0' not found in metadata. "
                 f"Available keys: {list(metadata.keys())}. "
                 "Check that metadata_format matches your files (csv vs pdi) "
-                "and that the CSV/PDI contains an 'i0' or 'I0' column."
+                "and that the CSV/PDI contains an 'i0' or 'I0' column (or set its name in step 1, Columns)."
             )
         if BSTOP_KEY is None:
             raise KeyError(
                 f"{fname}: 'bstop' not found in metadata. "
                 f"Available keys: {list(metadata.keys())}. "
                 "Check that metadata_format matches your files (csv vs pdi) "
-                "and that the CSV/PDI contains a 'bstop' or 'Bstop' column."
+                "and that the CSV/PDI contains a 'bstop' or 'Bstop' column (or set its name in step 1, Columns)."
             )
 
         i0    = float(metadata[I0_KEY])
@@ -426,8 +504,57 @@ class Experiment:
                 f"to avoid an all-NaN profile. Check for a blank metadata cell."
             )
 
-        i0_corr    = i0    - self.i0_offset
-        bstop_corr = bstop - self.bstop_offset
+        # ── step 1 / 3 / 5: the scan of this frame, its dark and its empty beam ──
+        t_key = bl15_scans.column(metadata.keys(), "time", self.bl["columns"])
+        try:
+            t = float(metadata[t_key]) if t_key else float("nan")
+        except (TypeError, ValueError):
+            t = float("nan")
+        scan = None
+        name = bl15_scans.parse_frame(raw_file_path, "", getattr(self, "data_format", ".raw"))
+        if self.scan_index is not None:
+            try:
+                scan = self.scan_index.scan_of(name.stem)
+            except Exception:                                          # noqa: BLE001
+                scan = None
+        flags: list = []
+        if scan is not None and scan.role == "dark" and not self.bl.get("reduce_darks", False):
+            # a shutter-closed scan: it gives the diode darks, it is not a measurement
+            self._log(f"  · {fname}: dark scan (shutter closed), used for the diode darks, not reduced", "info")
+            raise FrameRejected(f"{fname}: dark scan")
+        dark_src = "offsets"
+        i0_dark_s = bs_dark_s = None
+        mode = str(self.bl.get("diode_dark", "scan"))
+        if mode in ("scan", "near") and scan is not None and np.isfinite(t):
+            d = self.scan_index.dark_for(scan) if mode == "scan" else None
+            if mode == "near" or d is None:
+                darks = [x for x in self.scan_index.scans() if x.role == "dark"]
+                d = None
+                for x in sorted(darks, key=lambda x: abs(x.mtime - scan.mtime)):
+                    di0, dbs = x.per_s("i0"), x.per_s("bstop")
+                    if np.isfinite(di0) and np.isfinite(dbs) and di0 < 0.3 * self.scan_index.beam_level():
+                        d = (di0, dbs, x.name.stem); break
+            if d is not None:
+                i0_dark_s, bs_dark_s, dark_src = d
+            else:
+                self._note("nodark", "no dark scan (shutter closed) found: diode offsets from config.yml "
+                           "(i0_offset / bstop_offset) are used. Measure a _dark scan for each sample.")
+        elif mode == "fixed" and np.isfinite(t):
+            i0_dark_s, bs_dark_s, dark_src = float(self.bl.get("i0_dark_per_s") or 0), float(self.bl.get("bstop_dark_per_s") or 0), "fixed"
+        if i0_dark_s is not None:
+            i0_corr, bstop_corr = i0 - i0_dark_s * t, bstop - bs_dark_s * t
+        else:
+            i0_corr    = i0    - self.i0_offset
+            bstop_corr = bstop - self.bstop_offset
+        # step 3: beam off rejects, ramps and jumps flag
+        if scan is not None and name.index is not None and scan.role != "dark":
+            reject, fl = bl15_scans.frame_checks(scan, int(name.index), i0_dark_s or 0.0, bs_dark_s or 0.0,
+                                                 {"beam_off_frac": self.bl.get("beam_off_frac", 0.5),
+                                                  "ramp": self.bl.get("ramp", 0.05), "jump": self.bl.get("jump", 0.02)})
+            if reject and float(self.bl.get("beam_off_frac") or 0) > 0:
+                self._log(f"  ⊘ {fname}: {fl[0]}, frame left out (no beam)", "warn")
+                raise FrameRejected(f"{fname}: {fl[0]}")
+            flags += fl
 
         # ── Bug fix 2: bad-fallback for negative corrected values ────────────
         # Original code fell back to the raw (un-corrected) i0/bstop value,
@@ -470,12 +597,30 @@ class Experiment:
         i0_air_corr    = self.i0_air    - self.i0_offset
         bstop_air_corr = self.bstop_air - self.bstop_offset
 
-        if i0_air_corr > 0.0 and bstop_air_corr > 0.0:
+        ref = str(self.bl.get("transmission_ref", "near"))
+        empty = None
+        if ref in ("near", "first") and scan is not None:
+            if ref == "near":
+                empty = self.scan_index.empty_for(scan)
+            else:
+                es = sorted((x for x in self.scan_index.scans() if x.role == "empty"), key=lambda x: x.mtime)
+                empty = self.scan_index.empty_for(es[0]) if es else None
+            if empty is None:
+                self._note("noempty", "no empty-beam scan found: T is the raw bstop/i0 ratio (or i0_air / bstop_air of "
+                           "config.yml). Measure an empty-beam scan (e.g. Air) in the run.")
+        if empty is not None and empty[0] > 0:
+            T_raw_air  = float(empty[0])
+            T_sample   = (bstop_corr / i0_corr) / T_raw_air
+            bstop_norm = bstop_corr / T_raw_air
+            _has_air_scan = True
+        elif i0_air_corr > 0.0 and bstop_air_corr > 0.0:
+            _has_air_scan = False
             T_raw_air  = bstop_air_corr / i0_air_corr
             T_sample   = (bstop_corr / i0_corr) / T_raw_air
             # Air-corrected bstop for normfactor: T_sample × i0_corr
             bstop_norm = bstop_corr * (i0_air_corr / bstop_air_corr)
         else:
+            _has_air_scan = False
             T_sample   = bstop_corr / i0_corr
             bstop_norm = bstop_corr  # no air measurement: unchanged behaviour
 
@@ -490,12 +635,17 @@ class Experiment:
         # measurement T is merely the raw ratio of two differently-gained diodes,
         # where exceeding 1 is normal and not an error. (Audit fix: the old
         # message blamed "air measurement values" even when none were configured.)
-        _has_air = i0_air_corr > 0.0 and bstop_air_corr > 0.0
+        _has_air = (i0_air_corr > 0.0 and bstop_air_corr > 0.0) or _has_air_scan
         _auto_thickness = self.thickness is None
         _absolute = "absolute" in self.normalization
 
-        if T_sample > 1.0 and _auto_thickness:
+        # Against an empty-beam scan, T a little above 1 is diode noise (the empty beam itself, or a
+        # very thin sample): clipped to 1 without a warning.
+        _noise = _has_air_scan and (T_sample <= 1.02 or (scan is not None and scan.role == "empty"))
+        if T_sample > 1.0 and _auto_thickness and not _noise:
             cause = (
+                f"check the empty-beam scan {empty[1]} (measured in the same conditions?)"
+                if _has_air_scan else
                 "check the air measurement values (i0_air / bstop_air)"
                 if _has_air else
                 "no air measurement is configured (i0_air / bstop_air = 0), so this "
@@ -514,7 +664,7 @@ class Experiment:
                 f"Clipped to 1.0, so {impact}",
                 "error" if _absolute else "warn"
             )
-        elif T_sample > 1.0:
+        elif T_sample > 1.0 and not _noise:
             # Explicit thickness configured → T is not used numerically anywhere.
             logger.debug(
                 "%s: T_sample = %.4f > 1.0 (clipped); thickness is set explicitly "
@@ -595,6 +745,15 @@ class Experiment:
             "normalization_factor":      norm_factor,
             "thickness_m":               thickness_m,
             "calibration_factor":        self.calibration_factor,
+            "count_time_s":              t,
+            "diode_dark": ({"i0_per_s": i0_dark_s, "bstop_per_s": bs_dark_s, "from": dark_src}
+                           if i0_dark_s is not None else {"i0": self.i0_offset, "bstop": self.bstop_offset, "from": "offsets"}),
+            "empty_beam": ({"bstop_over_i0": empty[0], "scan": empty[1]} if empty is not None else None),
+            "transmission_raw": float(bstop_corr / i0_corr),
+            # T is a true transmission only against an empty beam (scan or i0_air / bstop_air); the
+            # raw diode ratio is not, so nothing that needs T (self-absorption) may use it
+            "transmission_is_true":      bool(_has_air),
+            "flags": flags,
         }
 
     def _make_output_path(self, raw_file_path: Path,
@@ -609,6 +768,62 @@ class Experiment:
         if prefix and stem.startswith(prefix):
             stem = stem[len(prefix):]
         return output_dir / f"{stem}_{detector_type.upper()}.dat"
+
+    def _pixel_inputs(self, det: str, img: np.ndarray, ai, corrections: dict):
+        """Steps 2, 5 and 6 per frame: (mask, flat, npt). mask = mask file | gaps | hot pixels;
+        flat = sensor efficiency x self-absorption x the flat file; npt fixed or from the radial span."""
+        shape = img.shape
+        mask = getattr(self, f"{det}_mask")
+        extra = None
+        if self.bl.get("mask_negative", True):
+            extra = bl15_pixels.gap_mask(img)
+        hot = float(self.bl.get("hot_pixel_factor") or 0)
+        if hot > 0:
+            h = bl15_pixels.hot_pixels(np.where(img < 0, 0, img), hot)
+            extra = h if extra is None else (extra | h)
+        if extra is not None and extra.any():
+            mask = extra if mask is None else (np.asarray(mask).astype(bool) | extra)
+        sensor = (self.bl.get("sensor_um") or {}).get(det, 450.0)
+        T = corrections.get("transmission") if corrections.get("transmission_is_true") else None
+        if T is None and self.bl.get("self_absorption", True):
+            self._note(f"nosa-{det}", f"{det}: self-absorption not corrected: no empty-beam scan or air values, "
+                       "so the transmission is unknown (the raw bstop/i0 ratio is not one)")
+        flat = bl15_pixels.factors(
+            ai, shape, T if self.bl.get("self_absorption", True) else None,
+            efficiency=bool(self.bl.get("sensor_efficiency", True)), sensor_um=float(sensor or 450.0),
+            self_absorption=bool(self.bl.get("self_absorption", True)),
+            self_absorption_min_deg=float(self.bl.get("self_absorption_min_deg") or 0),
+            user_flat=getattr(self, f"{det}_flat"))
+        npt = self.npt_radial
+        if str(self.bl.get("npt_mode", "fixed")) == "auto":
+            npt = bl15_pixels.auto_points(ai, shape)
+        corrections["npt"] = int(npt)
+        corrections["masked_pixels"] = int(np.count_nonzero(mask)) if mask is not None else 0
+        return mask, flat, npt
+
+    def frame_corrections(self, raw_file_path: Path, det: str) -> dict | None:
+        """The corrections of one frame without reducing it and without log lines (steps 7-9)."""
+        log, self._log = self._log, (lambda *a, **k: None)
+        try:
+            return self._compute_corrections(self._read_metadata(raw_file_path, det.upper()), raw_file_path)
+        except Exception:                                              # noqa: BLE001  (rejected, missing CSV row ...)
+            return None
+        finally:
+            self._log = log
+
+    def retire_output(self, raw_file_path: Path, det: str) -> None:
+        """A frame now left out: move a .dat an earlier run wrote for it to superseded/, so averages
+        downstream no longer pick it up."""
+        try:
+            prefix = self.saxs_prefix if det == "SAXS" else self.waxs_prefix
+            out = self._make_output_path(raw_file_path, det, prefix)
+            if out.is_file():
+                dest = out.parent / "superseded"
+                dest.mkdir(exist_ok=True)
+                out.replace(dest / out.name)
+                self._log(f"    moved the earlier {out.name} to superseded/", "warn")
+        except OSError:
+            pass
 
     # ── Public file-processing methods ────────────────────────────────────────
 
@@ -635,6 +850,8 @@ class Experiment:
             ctemp       = _extract_ctemp(metadata)
 
             output_path = self._make_output_path(raw_file_path, "SAXS", self.saxs_prefix)
+            self._energy_check(raw_file_path, self.ai_saxs, "SAXS")
+            mask, flat, npt = self._pixel_inputs("saxs", detector_data, self.ai_saxs, corrections)
 
             # ERROR PROPAGATION: `error_model` (config.yml) sets how pyFAI
             # computes `error` here — "poisson" gives sigma_i^2 = max(1, signal_i)
@@ -644,18 +861,18 @@ class Experiment:
             # / Sedlak, Bruetzel & Lipfert 2017 (10.1107/S1600576717003077) for the
             # underlying theory.
             q, intensity, error = self.ai_saxs.integrate1d(
-                detector_data, self.npt_radial,
+                detector_data, npt,
                 unit=self.unit,
                 correctSolidAngle=self.correct_solid_angle,
                 polarization_factor=self.polarization_factor,
                 radial_range=self.radial_range,
                 azimuth_range=self.azimuth_range,
                 dark=self.saxs_dark,
-                flat=self.saxs_flat,
+                flat=flat,
                 dummy=self.dummy,
                 delta_dummy=self.delta_dummy,
                 error_model=self.error_model,
-                mask=self.saxs_mask,
+                mask=mask,
                 normalization_factor=corrections["normalization_factor"],
                 # Write to a .part first: the footer is appended in a SECOND
                 # open, so a watcher that read the final path in between saw a
@@ -695,24 +912,26 @@ class Experiment:
             ctemp       = _extract_ctemp(metadata)
 
             output_path = self._make_output_path(raw_file_path, "WAXS", self.waxs_prefix)
+            self._energy_check(raw_file_path, self.ai_waxs, "WAXS")
+            mask, flat, npt = self._pixel_inputs("waxs", detector_data, self.ai_waxs, corrections)
 
             # ERROR PROPAGATION: same Poisson error model as SAXS above — see
             # docs/ERROR_PROPAGATION.md §2. Note the WAXS mask is currently
             # null (config.yml), so unmasked dead pixels feed straight into
             # both intensity and this error estimate; the doc flags this.
             q, intensity, error = self.ai_waxs.integrate1d(
-                detector_data, self.npt_radial,
+                detector_data, npt,
                 unit=self.unit,
                 correctSolidAngle=self.correct_solid_angle,
                 polarization_factor=self.polarization_factor,
                 radial_range=self.radial_range,
                 azimuth_range=self.azimuth_range,
                 dark=self.waxs_dark,
-                flat=self.waxs_flat,
+                flat=flat,
                 dummy=self.dummy,
                 delta_dummy=self.delta_dummy,
                 error_model=self.error_model,
-                mask=self.waxs_mask,
+                mask=mask,
                 normalization_factor=corrections["normalization_factor"],
                 # Write to a .part first: the footer is appended in a SECOND
                 # open, so a watcher that read the final path in between saw a
@@ -914,7 +1133,7 @@ def run_pipeline(
     saxs_files, waxs_files = find_new_raw_files(config, processed_files)
     log(f"New files: {len(saxs_files)} SAXS + {len(waxs_files)} WAXS", "info")
 
-    n_saxs = n_waxs = 0
+    n_saxs = n_waxs = n_rejected = 0
 
     if saxs_files:
         log(f"\nProcessing {len(saxs_files)} SAXS file(s)…", "header")
@@ -934,6 +1153,10 @@ def run_pipeline(
                         file_done_callback(result, f, "saxs")
                     except Exception:
                         pass
+            except FrameRejected:
+                _mark_done(f)              # no beam: the data cannot change, do not retry
+                n_rejected += 1
+                experiment.retire_output(f, "SAXS")
             except Exception as e:
                 log(f"    ✗ {f.name}: {e}", "error")
                 logger.exception(e)
@@ -957,10 +1180,16 @@ def run_pipeline(
                         file_done_callback(result, f, "waxs")
                     except Exception:
                         pass
+            except FrameRejected:
+                _mark_done(f)
+                n_rejected += 1
+                experiment.retire_output(f, "WAXS")
             except Exception as e:
                 log(f"    ✗ {f.name}: {e}", "error")
                 logger.exception(e)
             gc.collect()
 
+    if n_rejected:
+        log(f"  {n_rejected} frame(s) left out: dark scans or no beam", "warn")
     log(f"\nOutput written to: {experiment.output_dir_1d}", "ok")
-    return {"saxs_count": n_saxs, "waxs_count": n_waxs, "stopped": stopped}
+    return {"saxs_count": n_saxs, "waxs_count": n_waxs, "rejected_count": n_rejected, "stopped": stopped}

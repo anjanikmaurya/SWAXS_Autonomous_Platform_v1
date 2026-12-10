@@ -659,6 +659,18 @@ def _register_reduced(result: dict, raw_path: Path, detector: str,
         _emit(f"  [manifest] write error: {exc}", "warn")
 
 
+def _bl15_post(experiment) -> None:
+    """BL 1-5 steps 7-9 (config.yml bl15.post.enabled): one curve per measurement, background,
+    units, SAXS + WAXS. Never stops the reduction."""
+    try:
+        if not ((experiment.bl or {}).get("post") or {}).get("enabled"):
+            return
+        from src.reduction.bl15 import post as bl15_post
+        bl15_post.run(experiment, Path(experiment.data_directory).parent, log=_emit)
+    except Exception as exc:                                           # noqa: BLE001
+        _emit(f"  ⚠ steps 7-9 skipped this pass: {exc}", "warn")
+
+
 def _process_one_raw(f: Path, detector: str, experiment, config: dict,
                       operator: str, interval: float) -> None:
     """Process one already-vetted .raw file: reduce it, or classify and
@@ -681,6 +693,12 @@ def _process_one_raw(f: Path, detector: str, experiment, config: dict,
             _processed_files.add(str(f))
         _emit(reduction_core._fmt_result_line(result), "ok")
         _register_reduced(result, f, detector, experiment, config, operator)
+        return
+    except reduction_core.FrameRejected:
+        # BL 1-5 step 3 (no beam) or a dark scan: logged by the reduction; done, never retried
+        with _processed_lock:
+            _processed_files.add(str(f))
+        experiment.retire_output(f, detector.upper())
         return
     except CSVMetadataNotFound as e:
         if decide_csv_wait(_prefix_last_seen.get(kw), time.time(), interval) == "wait":
@@ -838,6 +856,8 @@ def run():
                     _register_reduced(result, raw_path, det, experiment, config, operator)
                 ),
             )
+            if not counts.get("stopped"):
+                _bl15_post(experiment)
             if counts.get("stopped"):
                 _emit(
                     f"\n⏹  Run stopped by user — "
@@ -859,6 +879,46 @@ def run():
 
     threading.Thread(target=_worker, daemon=True).start()
     return jsonify({"ok": True})
+
+
+@app.route("/api/bl15/scans", methods=["POST"])
+def api_bl15_scans():
+    """Step 1: the scans of the data folder by role, each with the dark and empty beam it would use."""
+    from src.reduction.bl15 import scans as bl15_scans
+    cfg = request.get_json(force=True) or {}
+    bl = reduction_core.bl15_settings(cfg)
+    data = Path(str(cfg.get("data_directory") or "")).expanduser()
+    if not data.is_dir():
+        return jsonify({"ok": False, "error": f"data folder not found: {data}"})
+    idx = bl15_scans.ScanIndex(data, bl["roles"], bl["columns"])
+    rows, counts = [], {}
+    for sc in idx.scans():
+        counts[sc.role] = counts.get(sc.role, 0) + 1
+        if sc.role == "dark":
+            continue
+        d = idx.dark_for(sc)
+        e = idx.empty_for(sc) if sc.role != "empty" else None
+        rows.append({"scan": sc.name.stem, "sample": sc.name.sample, "role": sc.role,
+                     "frames": 0 if sc.i0 is None else int(len(sc.i0)),
+                     "dark": d[2] if d else None, "empty": e[1] if e else None,
+                     "missing": [c for c, v in (("time", sc.t), ("i0", sc.i0), ("bstop", sc.bstop)) if v is None]})
+    return jsonify({"ok": True, "counts": counts, "scans": rows[:500], "n": len(rows)})
+
+
+@app.route("/api/bl15/qcheck", methods=["POST"])
+def api_bl15_qcheck():
+    """Step 4: the ring positions of every measured standard (AgBeh, LaB6, Si) against their known q."""
+    from src.reduction.bl15 import qcheck as bl15_qcheck
+    cfg = request.get_json(force=True) or {}
+    try:
+        exp = _get_experiment(cfg)
+    except Exception as exc:                                           # noqa: BLE001
+        return jsonify({"ok": False, "error": str(exc)})
+    if exp.scan_index is None:
+        return jsonify({"ok": False, "error": "the q check reads the scan CSVs (metadata format csv)"})
+    limit = float(((exp.bl or {}).get("q_check_pct")) or 0.5)
+    res = bl15_qcheck.check_run(exp.output_dir_1d, exp.scan_index, exp.unit, limit)
+    return jsonify({"ok": True, "limit_pct": limit, "results": res})
 
 
 @app.route("/api/run/stop", methods=["POST"])
@@ -1097,6 +1157,8 @@ def monitor_start():
                 # instead of re-reducing the whole experiment.
                 if saxs_new or waxs_new:
                     _save_processed()
+                if _live():
+                    _bl15_post(experiment)    # cheap when nothing changed (fingerprints only)
                 gc.collect()
                 stop_ev.wait(interval)
 

@@ -30,30 +30,45 @@ The sidebar has two tabs: **Setup** and **Run & monitor**.
 
 ### Setup tab
 When the hub sets a project, the folder fields fill in automatically
-(`<project>/2D`, `<project>/poni`, `<project>/1D`, `<project>/config.yml`). The
-cards, top to bottom:
+(`<project>/2D`, `<project>/poni`, `<project>/1D`, `<project>/config.yml`).
+Since December 2026 the BL 1-5 Setup is the same nine steps as the SAXSpoint 700
+(`reduction/templates/_bl15_setup.html`); each step card has a **Settings** and a
+**Guide** tab, and the chips at the top open a step. The old keys keep their
+names in `config.yml`; the new settings are under `bl15:`.
 
-1. **Directories**: **Data directory (2D)** (contains `SAXS/` and `WAXS/`),
-   **Output directory (1D)** (blank = `1D/` beside `2D/`), **PONI directory**.
-2. **Calibration & mask files**: filenames only, all inside the PONI directory:
-   SAXS/WAXS PONI, mask (`.edf`, blank = no mask), dark frame (blank = none),
-   flat-field (blank = none).
-3. **Detector size (pixels)**: SAXS 1043 × 981, WAXS 195 × 487 by default.
-4. **Sample & beam**: **Compound formula** (C2H4), **X-ray energy (keV)** (12),
-   **Density (g/cm³)** (0.92), **Thickness (m)** (blank = from transmission).
-5. **Processing options**: **Mode** (SWAXS / SAXS only / WAXS only), **Metadata
-   format** (CSV / PDI), **Radial bins (npt)** (1000), **Error model** (Poisson /
-   Azimuthal), **Normalise 1D by** (pills: None, Bstop, I₀, Absolute; pick one).
-   Absolute shows the **Absolute calibration constant K** field.
-6. **pyFAI integration**: **Output unit** (q nm⁻¹, q Å⁻¹, 2θ deg, 2θ rad),
-   **Solid angle correction** (on), **Polarization factor p** (the form starts at
-   0.99; **Clear (off)** skips it), **q range (min / max)**, **Azimuthal range χ
-   (min / max)**, **Dummy value** ± tolerance.
-7. **Advanced (keep defaults if unsure)**: I₀ and Bstop dark-current offsets, I₀
-   and Bstop air measurements, SAXS/WAXS prefix to strip.
-8. **Save or load config (YAML)**: **Config file path**, **Save as YAML**,
-   **Load from YAML**. The form is not loaded from `config.yml` automatically:
-   click **Load from YAML** to use the project's file.
+1. **Files, metadata and scan roles**: data, output and PONI directories; the
+   detector table (file prefix, rows × columns, sensor thickness); detectors used
+   (SAXS and WAXS / one); metadata (scan CSV or .pdi); **Columns** (count time,
+   i0, bstop, monitor, temperature; any case); **Scan roles** (words of the scan
+   name: dark `_dark`, empty beam `Air, empty`, background, q standards
+   `AgBeh, LaB6, Si`, absolute standard `GC, glassy, water`, not combined);
+   **Check the scans** lists every scan with its role, dark and empty beam.
+2. **Masks**: gap mask (pixels < 0, on), mask files, hot pixels (off; × the 3 × 3
+   median), dummy value, 2D dark frames.
+3. **Frames and error bars**: beam off (50 % of the scan's beam), ramp flag (5 %),
+   sample-moved flag (bstop / i0, 2 %), error model.
+4. **Geometry, energy and q calibration**: SAXS / WAXS .poni, energy (keV),
+   energy check against the .pdi LAMBDA (0.1 %), **Run the q check** on the
+   reduced standards (0.5 %).
+5. **Normalisation and transmission**: pills None / bstop (default) / i0 only /
+   bstop × d (K); diode dark (from the dark scan per second, default; nearest
+   dark scan; fixed per second; fixed offsets as before); transmission against
+   the empty beam (nearest scan, default; first; typed i0 / bstop values);
+   per-pixel factors (solid angle, sensor efficiency, self-absorption,
+   polarisation p = 0.95, flat field); compound, density, thickness.
+6. **Integration**: number of points (automatic = radial pixels ÷ 2, or fixed),
+   unit, q range, χ range.
+7. **Positions, scans and repeats**: **Steps 7 to 9** on / off (off by default);
+   one measurement per sample name; outliers (5 × MAD and 3 % in level); complete
+   after every frame or 30 min.
+8. **Background and absolute scale**: in the Background app (default) or here
+   (background role, table, empty beam); units relative / per mass / per volume
+   with the sample table and K.
+9. **Merge and output**: separate files (default) or also one merged SAXS + WAXS
+   curve; reliable end (3 %, 15 %).
+
+**Save or load config (YAML)** is the last card. A `config.yml` without `bl15:`
+loads with a fixed number of points, as before.
 
 The form is the config: every Run or Watch sends the current form values, so
 edits apply without saving (save them to keep them).
@@ -100,6 +115,55 @@ The operator name is entered once, in the hub top bar (this app has no field of
 its own).
 
 ## Processing steps
+
+### BL 1-5 steps per frame (December 2026, `src/reduction/bl15/`)
+- **Scans** (`scans.py`): the scan CSVs of `2D/` are read once per change. A
+  frame's scan is the CSV stem in its name; sample = stem without position
+  (`x…`, `y…`, `dy…`, `ctr…`), scan and index. Roles by whole words of the name;
+  dark wins (`Air_dark` is the dark of `Air`).
+- **Dark scans** are not reduced (they only give the diode darks) and frames
+  without beam (i0 per second, dark subtracted, below 50 % of the scan's 90th
+  percentile) are left out: both are logged (`·`, `⊘`), marked done and never
+  retried (`FrameRejected`). A `.dat` an earlier run wrote for such a frame moves
+  to `Reduction/superseded/`.
+- **Diode dark per second**: from the sample's own dark scan (same name with
+  `_dark`), else the same sample, else the nearest in time; a "dark" scan with
+  i0 above 30 % of the run's beam had beam in it and is passed over. Subtracted
+  as dark/s × count time. No dark scan: `i0_offset` / `bstop_offset`, logged once.
+- **Transmission**: T = (bstop/i0 of the frame, dark corrected) ÷ (the same for the
+  nearest empty-beam scan, median over its frames with beam). Without an
+  empty-beam scan: `i0_air` / `bstop_air`, else the raw ratio, which is **not** a
+  transmission: then no correction uses T (`transmission_is_true: false`).
+  T a little above 1 (≤ 2 %, or the empty beam itself) is clipped without a warning.
+- **Per pixel** (`pixels.py`, as pyFAI's `flat`): sensor efficiency of the Si
+  sensor at oblique incidence, (1 − e^(−µd/cosα))/(1 − e^(−µd)); self-absorption of
+  a flat sample with the true T; times a flat-field file. On the WAXS detector
+  at 2θ ≈ 37° and T = 0.45 the self-absorption alone is +10 %.
+- **Mask** = mask file | pixels < 0 | hot pixels (when on).
+- **Points**: automatic = radial pixels the detector spans ÷ 2 (about 440 SAXS,
+  250 WAXS); fixed = `npt_radial` (and for a `config.yml` without `bl15:`).
+- **Energy check**: the .poni wavelength against the frame's .pdi LAMBDA, once
+  per detector; off by more than 0.1 % is an error line in the log.
+- New per-file manifest fields: `count_time_s`, `diode_dark`, `empty_beam`,
+  `transmission_raw`, `transmission_is_true`, `flags`, `npt`, `masked_pixels`.
+
+On Demo_Data (Run1): T of the PES supports 0.955-0.970 (± 0.003 over 90 frames;
+it was the raw ratio 0.45 before), Air 0.999, GC 0.80; LaB₆ rings within 0.12 %
+and AgBeh within 0.08 % of their known q.
+
+### BL 1-5 steps 7 to 9 (`post.py`, `bl15.post.enabled`, off by default)
+After each Run and each watch pass, per complete measurement (sample name):
+frames of a position compared with their median curve (level and shape;
+5 × MAD, at least 3 % in level), then the positions; the kept ones averaged
+(σ = √Σσ² / n). Written to `1D/<det>/Combined/<sample>_<det>.dat`. With a
+background chosen here, minus it at scale 1 (both are counts per transmitted
+photon), T_s = T / T_background, and per mass or volume via
+`saxspoint.absolute.scale_for`: `Subtracted/<sample>_<det>_sub.dat`. Merge
+**one**: also `SAXS/Combined/<sample>_SWAXS.dat` (and `_SWAXS_sub.dat`) with
+the SAXSpoint merge, never rescaled. `1D/bl15_report.csv`: frames and
+positions used and left out, T, background, units. Fingerprints in
+`.swaxs_state/bl15_post.json`: a measurement is redone only when a frame, its
+background or a setting changed. The per-frame files are untouched.
 
 ### 1. Metadata
 - **CSV mode** (`metadata_format: csv`): the CSV lives in the folder one level
@@ -480,3 +544,5 @@ How the SAXSpoint reduction stays up for days:
 | `POST /api/save-config` / `POST /api/load-config` | Write / read a YAML config at `path` |
 | `GET /api/list-dat?dir=` / `GET /api/dat-data?file=` | List `.dat` files / read one |
 | `GET /api/list-raw?dir=` / `GET /api/raw-image?file=` | List `.raw` files / render one as an image |
+| `POST /api/bl15/scans` | BL 1-5 step 1: `{config}` → every scan with its role, frames, dark and empty-beam scan |
+| `POST /api/bl15/qcheck` | BL 1-5 step 4: `{config}` → ring positions of each reduced q standard against their known q |

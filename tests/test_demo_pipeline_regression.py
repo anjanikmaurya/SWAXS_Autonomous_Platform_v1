@@ -402,3 +402,63 @@ def test_pipeline_matches_golden_reference(tmp_path):
 
     _assert_arrays_equal(result["arrays"], golden_arrays)
     _assert_scalars_equal(result["scalars"], golden_scalars)
+
+
+# ── BL 1-5 steps on the real frames (December 2026) ──────────────────────────
+
+def test_bl15_dark_scans_left_out_and_never_retried(tmp_path):
+    """Step 1: the fixture's _dark scan is a shutter-closed scan: not reduced, marked done."""
+    from src.reduction.core import Experiment, run_pipeline
+    project = _build_project(tmp_path)
+    config = _build_config(project)
+    exp = Experiment(config)
+    done: set = set()
+    c1 = run_pipeline(config, experiment=exp, processed_files=done)
+    assert c1["rejected_count"] == 6 and c1["saxs_count"] == 6 and c1["waxs_count"] == 6
+    assert not list((project / "1D" / "SAXS" / "Reduction").glob(f"*{DARK_KW}*"))
+    c2 = run_pipeline(config, experiment=exp, processed_files=done)
+    assert c2["saxs_count"] == c2["waxs_count"] == c2["rejected_count"] == 0
+
+
+def test_bl15_diode_dark_from_the_dark_scan_and_no_self_absorption_without_true_T(tmp_path):
+    """Step 5: the dark per second comes from the sample's own dark scan; without an empty-beam
+    scan T is only a diode ratio, so it is not used for the self-absorption factor."""
+    from src.reduction.core import Experiment
+    project = _build_project(tmp_path)
+    exp = Experiment(_build_config(project))
+    raw = next((project / "2D" / "SAXS").glob(f"*{SAMPLE_KW}_0000.raw"))
+    c = exp.frame_corrections(raw, "SAXS")
+    assert c["diode_dark"]["from"] == DARK_KW
+    assert c["diode_dark"]["i0_per_s"] == pytest.approx(1.88306 / 30, rel=0.05)
+    assert c["empty_beam"] is None and c["transmission_is_true"] is False
+    assert c["i0_corrected"] < 21.6784                       # the raw reading minus the dark
+
+
+def test_bl15_empty_beam_gives_a_true_transmission(tmp_path):
+    """Step 5: an empty-beam scan (here the support scan renamed Air) makes T the true transmission."""
+    from src.reduction.core import Experiment
+    project = _build_project(tmp_path)
+    d2 = project / "2D"
+    (d2 / f"{BKG_KW}.csv").rename(d2 / f"{BKG_KW.replace('PES_support', 'Air')}.csv")
+    exp = Experiment(_build_config(project))
+    raw = next((d2 / "SAXS").glob(f"*{SAMPLE_KW}_0000.raw"))
+    c = exp.frame_corrections(raw, "SAXS")
+    assert c["transmission_is_true"] and c["empty_beam"]["scan"].startswith("Run1_Air")
+    assert 0.9 < c["transmission"] <= 1.0                    # sample vs support: nearly the same
+
+
+def test_bl15_steps_7_to_9_on_the_fixture(tmp_path):
+    """Steps 7-9: one combined curve per measurement, the report, nothing redone when unchanged."""
+    from src.reduction.core import Experiment, run_pipeline
+    from src.reduction.bl15 import post
+    project = _build_project(tmp_path)
+    config = _build_config(project)
+    config["bl15"] = {"post": {"enabled": True, "merge": "one"}}
+    exp = Experiment(config)
+    run_pipeline(config, experiment=exp)
+    r1 = post.run(exp, project, force=True)
+    out = project / "1D"
+    assert (out / "SAXS" / "Combined" / "Run1_12CE_TMC_013_c_PES_support_SAXS.dat").is_file()
+    assert (out / "SAXS" / "Combined" / "Run1_PES_support_SWAXS.dat").is_file()
+    assert (out / "bl15_report.csv").is_file() and r1["measurements"] == 4
+    assert post.run(exp, project)["written"] == 0              # unchanged: nothing redone
