@@ -22,6 +22,7 @@ new findings in the register instead.
 |---|---|---|---|
 | [`ANALYZER_QUICK_AUDIT_2026_10.md`](ANALYZER_QUICK_AUDIT_2026_10.md) | analyzer after the Phase 1 to 4 rebuild, AI levels and knowledge bases (AN1 to AN14; AN15 was added to the register only, 2026-10-28) | 2026-10-25 | AN1 to AN9 and AN15 fixed (AN2 = O7); **AN10 to AN14 open** (all LOW) |
 | [`SYNTHESIS_DEEP_AUDIT_2026_11.md`](SYNTHESIS_DEEP_AUDIT_2026_11.md) | reactor app, page, `src/reactor/`, `src/beamline/` incl. SAXSpoint and transfer (RC1 to RC6, RA1 to RA10, RU1 to RU12, RX1 to RX7) | 2026-11-25 | all 35 fixed (RX7, RU12: small remainder) |
+| [`BL15_REDUCTION_AUDIT_2026_12.md`](BL15_REDUCTION_AUDIT_2026_12.md) | SSRL BL 1-5 reduction corrections (SAXS and WAXS) against Pauw 2013 / 2017, ISO 17867, pyFAI (A1 to A3) | 2026-12-10 | all 3 fixed |
 | [`PLATFORM_QUICK_AUDIT_2026_10.md`](PLATFORM_QUICK_AUDIT_2026_10.md) | every app and the shared platform code (Q1 to Q37) | 2026-10-14 | all 37 fixed the same day; one residual |
 | [`REACTOR_AUDIT.md`](REACTOR_AUDIT.md) | reactor app, `src/reactor/`, `src/beamline/` (R1 to R28) | Sept 2026 | 25 of 27 fixed, R4 accepted, **R12 open** |
 | [`AUTO_WATCH_AUDIT.md`](AUTO_WATCH_AUDIT.md) | watchdog app, `src/watchdog/` (W1 to W25) | 2026-09-11 | 14 fixed, **11 open** |

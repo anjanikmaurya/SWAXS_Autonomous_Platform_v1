@@ -61,6 +61,8 @@ BL15_DEFAULTS = {
     "sensor_efficiency": True, "sensor_um": {"saxs": 450.0, "waxs": 450.0},
     "self_absorption": True, "self_absorption_min_deg": 0.0,
     "reduce_darks": False,            # step 1: dark scans give the diode darks only
+    "solid_angle_absolute": True,     # step 5: I per steradian (pixel area / distance^2), one scale for SAXS and WAXS
+    "count_rate_limit": 1.0e6,        # step 3: flag a pixel counting faster (counts/s); 0 = off
     "npt_mode": "fixed",              # step 6: fixed (npt_radial) / auto (radial pixels / 2) / log
     "self_absorption_geometry": "flat",   # step 5: flat (plate normal to the beam) / cap (vertical capillary)
     "air_path_mm": {"saxs": 0.0, "waxs": 0.0},   # step 5: air in front of a detector outside vacuum (0 = none)
@@ -781,6 +783,7 @@ class Experiment:
         flat = sensor efficiency x self-absorption x the flat file; npt fixed or from the radial span."""
         shape = img.shape
         mask = getattr(self, f"{det}_mask")
+        mask = np.asarray(mask, bool) if mask is not None else None     # .edf masks are 0 / 1 integers
         extra = None
         if self.bl.get("mask_negative", True):
             extra = bl15_pixels.gap_mask(img)
@@ -789,7 +792,7 @@ class Experiment:
             h = bl15_pixels.hot_pixels(np.where(img < 0, 0, img), hot)
             extra = h if extra is None else (extra | h)
         if extra is not None and extra.any():
-            mask = extra if mask is None else (np.asarray(mask).astype(bool) | extra)
+            mask = extra if mask is None else (mask | extra)
         sensor = (self.bl.get("sensor_um") or {}).get(det, 450.0)
         T = corrections.get("transmission") if corrections.get("transmission_is_true") else None
         if T is None and self.bl.get("self_absorption", True):
@@ -898,6 +901,30 @@ class Experiment:
             opt = bl15_extras.merged(self.bl.get("integration"), bl15_extras.INTEGRATION_DEFAULTS)
             dark = getattr(self, f"{det}_dark")
             nf = corrections["normalization_factor"]
+            # Absolute solid angle (Pauw 2017, SA): pyFAI's correctSolidAngle divides by the solid angle
+            # RELATIVE to the PONI pixel (cos^3), so a detector 17 x closer (WAXS 0.17 m vs SAXS 2.9 m) read
+            # ~285 x higher per pixel and the two were not on one scale. Dividing by the PONI pixel's own
+            # solid angle (pixel area / distance^2) makes I per steradian on every detector.
+            if self.correct_solid_angle and self.bl.get("solid_angle_absolute", True):
+                omega0 = float(ai.detector.pixel1 * ai.detector.pixel2 / ai.dist ** 2)
+                nf = nf * omega0
+                corrections["solid_angle_sr"] = omega0
+            corrections["intensity_units"] = (
+                ("per sr, " if corrections.get("solid_angle_sr") else "per pixel, ")
+                + {"bstop": "per transmitted beam (bstop)", "i0": "per incident beam (i0)",
+                   "absolute": "x K per bstop per cm"}.get("+".join(self.normalization), "raw counts"))
+            # step 3: Pilatus count-rate linearity (Trueb 2012: rate-corrected to about 1e6 counts/s/pixel)
+            lim = float(self.bl.get("count_rate_limit") or 0)
+            t_s = corrections.get("count_time_s")
+            if lim > 0 and t_s and np.isfinite(t_s) and t_s > 0:
+                good = detector_data[~mask] if mask is not None else detector_data
+                peak = float(np.max(good)) / float(t_s) if good.size else 0.0
+                corrections["max_count_rate"] = peak
+                if peak > lim:
+                    corrections.setdefault("flags", []).append(
+                        f"count rate {peak:.3g} counts/s in a pixel: above the detector's linear range ({lim:.0g})")
+                    self._note(f"rate-{det}", f"{D}: a pixel counts {peak:.3g}/s, above {lim:.0g}/s where the Pilatus "
+                               "is no longer linear: check the beamstop and the direct beam, or mask those pixels")
 
             # ERROR PROPAGATION: `error_model` (config.yml) sets how pyFAI
             # computes `error` here — "poisson" gives sigma_i^2 = max(1, signal_i)

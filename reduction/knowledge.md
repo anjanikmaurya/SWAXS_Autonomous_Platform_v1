@@ -281,6 +281,15 @@ I_meas(q) = I0 · T · t · ΔΩ · ε · (dΣ/dΩ)(q)        (+ background)
 beamstop diode measures the transmitted flux, so `bstop ∝ I0·T` and `i0 ∝ I0`,
 which gives `T = bstop / i0`.
 
+`ΔΩ` is absolute on BL 1-5 since December 2026 (`bl15.solid_angle_absolute`):
+pyFAI's `correctSolidAngle` divides only by the solid angle relative to the PONI
+pixel (cos³), so the pipeline also divides by that pixel's own solid angle,
+pixel area / distance² (3.6 × 10⁻⁹ sr on the SAXS detector at 2.86 m, 1.0 × 10⁻⁶ sr
+on the WAXS detector at 0.17 m). The .dat values are then per steradian and the
+two detectors are on one scale; before, WAXS read about 285 × too high against
+SAXS. The manifest gives `solid_angle_sr` and `intensity_units` per file. The full
+audit: `docs/audits/BL15_REDUCTION_AUDIT_2026_12.md`.
+
 The modes overlap, so they are never multiplied. `["bstop", "absolute"]` would
 give `NF = bstop²·d/K`, i.e. `I ∝ counts/(I0²·T²·d)`, and `["i0", "bstop"]` would
 give `I ∝ counts/(I0²·T)`: both physically meaningless. `resolve_normalization`

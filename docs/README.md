@@ -59,6 +59,7 @@ first run: [../QUICKSTART.md](../QUICKSTART.md). What the platform is:
 - [audits/README.md](audits/README.md): index of all audits.
 - [audits/OPEN_DEFECTS.md](audits/OPEN_DEFECTS.md): the single register of open defects.
 - [audits/SYNTHESIS_DEEP_AUDIT_2026_11.md](audits/SYNTHESIS_DEEP_AUDIT_2026_11.md): reactor after the instrument choice (RC, RA, RU, RX; all 35 fixed).
+- [audits/BL15_REDUCTION_AUDIT_2026_12.md](audits/BL15_REDUCTION_AUDIT_2026_12.md): BL 1-5 corrections against the literature (per-steradian solid angle, count rate; all 3 fixed).
 - [audits/REACTOR_AUDIT.md](audits/REACTOR_AUDIT.md): reactor deep audit, September 2026 (R1 to R28).
 - [audits/BEAMLINE_SAFETY_AUDIT.md](audits/BEAMLINE_SAFETY_AUDIT.md): every SPEC command the platform issues.
 - [audits/ANALYZER_QUICK_AUDIT_2026_10.md](audits/ANALYZER_QUICK_AUDIT_2026_10.md): Analyser quick audit (AN1 to AN14).

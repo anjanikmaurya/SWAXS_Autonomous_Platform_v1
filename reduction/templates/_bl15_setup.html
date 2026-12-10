@@ -174,6 +174,11 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
         <input type="number" id="bl-jump" value="2" min="0" step="0.5" style="width:70px" /><span class="hint">% within a scan</span></div>
         <span class="fnote">A bubble, a hole, the sample drifting. Outlier frames are left out in step 7.</span></div>
 
+      <label>Count rate</label>
+      <div class="cell"><div class="ir"><span class="hint">flag a frame with a pixel above</span>
+        <input type="number" id="bl-rate" value="1000000" min="0" step="100000" style="width:120px" /><span class="hint">counts/s (0 = off)</span></div>
+        <span class="fnote">Beyond about 10⁶ counts/s per pixel a Pilatus is no longer linear (Trueb 2012): a leaking direct beam or a strong Bragg spot reads low.</span></div>
+
       <label>Error bars</label>
       <div class="cell"><div class="ir"><select id="cfg-error-model" style="width:420px">
         <option value="poisson" selected>Poisson from the counts, σ² = counts (default)</option>
@@ -283,6 +288,7 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
       <label>Per-pixel factors</label>
       <div class="cell"><div class="sp-chk">
           <label><input type="checkbox" id="cfg-solid-angle" checked><span>solid angle ΔΩ</span></label>
+          <label><input type="checkbox" id="bl-sa-abs" checked><span>per steradian (ΔΩ = pixel area / distance² · cos³; one scale for SAXS and WAXS)</span></label>
           <label><input type="checkbox" id="bl-sensor-eff" checked><span>sensor efficiency η (Si, thickness from step 1)</span></label>
           <label><input type="checkbox" id="bl-self-abs" checked><span>self-absorption A, flat sample (needs T)</span></label></div>
         <div class="ir" style="margin-top:6px"><span class="hint">polarisation p</span><input type="number" id="cfg-polarization" value="0.95" step="0.01" min="-1" max="1" style="width:90px" />
@@ -603,6 +609,7 @@ function bl15GetConfig(){
     beam_off_frac: f('bl-beam-off',50)/100, ramp: f('bl-ramp',5)/100, jump: f('bl-jump',2)/100,
     energy_check: f('bl-energy-check',0.1)/100, q_check_pct: f('bl-qcheck',0.5),
     diode_dark: g('bl-diode-dark'), i0_dark_per_s: f('bl-i0-dark-s',0), bstop_dark_per_s: f('bl-bstop-dark-s',0),
+    solid_angle_absolute: ch('bl-sa-abs'), count_rate_limit: f('bl-rate',1e6),
     transmission_ref: g('bl-tref'), sensor_efficiency: ch('bl-sensor-eff'), self_absorption: ch('bl-self-abs'),
     npt_mode: g('bl-npt-mode'),
     self_absorption_geometry: g('bl-sa-geo'), air_path_mm: {saxs: f('bl-air-saxs',0), waxs: f('bl-air-waxs',0)},
@@ -650,6 +657,7 @@ function bl15SetConfig(c){
   s('bl-tref', b.transmission_ref); k('bl-sensor-eff', b.sensor_efficiency!==false); k('bl-self-abs', b.self_absorption!==false);
   s('bl-npt-mode', b.npt_mode||'fixed');
   s('bl-sa-geo', b.self_absorption_geometry||'flat');
+  k('bl-sa-abs', b.solid_angle_absolute!==false); s('bl-rate', b.count_rate_limit==null?1e6:b.count_rate_limit);
   var ap=b.air_path_mm||{}; s('bl-air-saxs', ap.saxs||0); s('bl-air-waxs', ap.waxs||0);
   var gd=b.geometry_by_date||[]; s('bl-geo-mode', gd.length?'date':'one');
   s('bl-geo-table', gd.map(function(r){return (r.from||'').replace('T',' ')+' = '+(r.saxs||'')+', '+(r.waxs||'');}).join('\n'));

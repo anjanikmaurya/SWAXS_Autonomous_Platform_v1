@@ -7,6 +7,18 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### BL 1-5: correction audit against the literature (`docs/audits/BL15_REDUCTION_AUDIT_2026_12.md`)
+
+- **Intensity per steradian** (`bl15.solid_angle_absolute`, on): pyFAI's solid-angle correction is relative to the
+  PONI pixel, so the WAXS detector (0.17 m) read ~285 × higher than the SAXS detector (2.86 m). Every BL 1-5 .dat
+  is now per sr (I0 and Porod K scale by Ω⁻¹; Rg, Porod n, background scales and grades unchanged). Golden
+  reference regenerated for it.
+- **Count rate**: a pixel above 10⁶ counts/s (Pilatus dead time, Trueb 2012) flags the frame (`bl15.count_rate_limit`).
+- Mask files are cast to bool once (a 0 / 1 integer `.edf` broke the new check).
+- Checked and documented: diode darks, transmission, polarisation (pyFAI equals the formula), detector
+  efficiency, self-absorption, air path, errors, curve ends, background at scale 1, absolute units; parallax
+  (≤ 0.04 % in q) and the rest not corrected, with the reasons.
+
 ### BL 1-5: every SAXSpoint integration type and output format
 
 - Step 6 (`src/reduction/bl15/extras.py`): sectors (with the opposite side), azimuthal I(χ), cake, q-map,

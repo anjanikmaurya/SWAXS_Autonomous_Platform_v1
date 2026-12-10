@@ -309,6 +309,8 @@ bl15:
   transmission_ref: near   # empty-beam scan: near / first / off (= i0_air, bstop_air)
   sensor_efficiency: true
   self_absorption: true    # only with a true T (an empty beam)
+  solid_angle_absolute: true   # I per steradian (pixel area / dist^2), one scale for SAXS and WAXS
+  count_rate_limit: 1.0e6  # flag a pixel counting faster (Pilatus dead time)
   npt_mode: fixed          # absent key = fixed (npt_radial); the page saves auto
   integration: {}          # step 6 extras: src/reduction/bl15/extras.py INTEGRATION_DEFAULTS (curve_ends 0.05 on)
   exports: {}              # step 9: ASCII / 2D ASCII / PDH / ATSAS / NXcanSAS (EXPORT_DEFAULTS)
