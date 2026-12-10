@@ -149,6 +149,14 @@ its own).
 
 ## Processing steps
 
+### Naming BL 1-5 scans (so the roles are found)
+- **Sample**: what is in the beam and its condition, `Run1_PVP50`; never a role word as a separate word (`Run1_Si_doped` is read as the Si standard: write `Run1_Sidoped`).
+- **Dark**: the sample's exact name plus `_dark`, same position, shutter closed: `Run1_PVP50_dark`.
+- **Empty beam**: nothing in the beam, `Run1_air` or `Run1_empty_beam`; at least one per run, never an empty holder.
+- **Background**: the empty holder (or solvent alone) the samples sit in, `Run1_empty_capi`, one per holder type.
+- **Standards**: the standard's name alone, `Run1_AgBeh`, `Run1_LaB6`, `Run1_Si`, `Run1_GC`, `Run1_water`.
+- **Every name**: words joined by `_`, no spaces, the same spelling every time; SPEC adds `_x…_y…_scan1_0003` itself.
+
 ### BL 1-5 steps per frame (December 2026, `src/reduction/bl15/`)
 - **Scans** (`scans.py`): the scan CSVs of `2D/` are read once per change; a `.pdi` run
   (no CSVs) gets the same scans from the `.pdi` of every frame (`PdiScanIndex`, each read once). A

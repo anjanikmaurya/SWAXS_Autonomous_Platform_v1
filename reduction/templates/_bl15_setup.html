@@ -28,6 +28,8 @@
 .sp-chk label{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
 #tab-setup .ir input[type=number]{flex:0 0 auto}
 .bl-out{font-size:14px;margin-top:6px}
+.bl-names{font-size:13px;color:var(--note,var(--muted));margin-top:6px;display:flex;flex-direction:column;gap:2px}
+.bl-names b{color:var(--txt);font-weight:600}
 .bl-out .ok{color:var(--ok,#15803d)}.bl-out .bad{color:var(--err,#b91c1c)}
 .bl-off .fg > label:not(.keep), .bl-off .fg > .cell:not(.keep){opacity:.45}
 details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-top:8px}
@@ -93,13 +95,22 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
 
       <label>Scan roles</label>
       <div class="cell">
-        <table class="sp-tbl"><tr><th>Role</th><th>Scan name contains (words, comma separated)</th><th>Used in</th></tr>
-          <tr><td>Dark (shutter closed)</td><td><input type="text" id="bl-role-dark" value="_dark" /></td><td>step 5: diode dark per second; not reduced</td></tr>
-          <tr><td>Empty beam</td><td><input type="text" id="bl-role-empty" value="Air, empty beam, emptybeam, EB" /></td><td>step 5: transmission; step 8</td></tr>
-          <tr><td>Background</td><td><input type="text" id="bl-role-background" value="empty capi, empty capillary, empty cell" placeholder="e.g. buffer, substrate" /></td><td>step 8</td></tr>
-          <tr><td>q standards</td><td><input type="text" id="bl-role-q_standards" value="AgBeh, LaB6, Si" /></td><td>step 4: q check</td></tr>
-          <tr><td>Absolute standard</td><td><input type="text" id="bl-role-absolute" value="GC, glassy, water" /></td><td>reduced as a sample, flagged</td></tr>
-          <tr><td>Not combined</td><td><input type="text" id="bl-role-skip" placeholder="e.g. test, align" /></td><td>left out of steps 7 to 9</td></tr></table>
+        <table class="sp-tbl"><tr><th>Role</th><th>Scan name contains (words, comma separated)</th><th>Name the scan like</th><th>Used in</th></tr>
+          <tr><td>Sample</td><td class="hint">none of the words below</td><td class="mono">Run1_PVP50</td><td>steps 1 to 9</td></tr>
+          <tr><td>Dark (shutter closed)</td><td><input type="text" id="bl-role-dark" value="_dark" /></td><td class="mono">Run1_PVP50_dark</td><td>step 5: diode dark per second; not reduced</td></tr>
+          <tr><td>Empty beam</td><td><input type="text" id="bl-role-empty" value="Air, empty beam, emptybeam, EB" /></td><td class="mono">Run1_air</td><td>step 5: transmission; step 8</td></tr>
+          <tr><td>Background</td><td><input type="text" id="bl-role-background" value="empty capi, empty capillary, empty cell" placeholder="e.g. buffer, substrate" /></td><td class="mono">Run1_empty_capi</td><td>step 8</td></tr>
+          <tr><td>q standards</td><td><input type="text" id="bl-role-q_standards" value="AgBeh, LaB6, Si" /></td><td class="mono">Run1_AgBeh</td><td>step 4: q check</td></tr>
+          <tr><td>Absolute standard</td><td><input type="text" id="bl-role-absolute" value="GC, glassy, water" /></td><td class="mono">Run1_GC</td><td>reduced as a sample, flagged</td></tr>
+          <tr><td>Not combined</td><td><input type="text" id="bl-role-skip" placeholder="e.g. test, align" /></td><td class="mono">Run1_align</td><td>left out of steps 7 to 9</td></tr></table>
+        <div class="bl-names">
+          <div><b>Sample</b>: what is in the beam and its condition, never a role word as a separate word (<span class="mono">Run1_Si_doped</span> is read as the Si standard: write <span class="mono">Run1_Sidoped</span>).</div>
+          <div><b>Dark</b>: the sample's exact name plus <span class="mono">_dark</span>, at the same position, shutter closed.</div>
+          <div><b>Empty beam</b>: nothing in the beam, <span class="mono">air</span> or <span class="mono">empty_beam</span>; at least one per run, never an empty holder.</div>
+          <div><b>Background</b>: the empty holder (or solvent alone) the samples sit in, <span class="mono">empty_capi</span>, one per holder type.</div>
+          <div><b>Standards</b>: the standard's name alone, <span class="mono">AgBeh</span>, <span class="mono">LaB6</span>, <span class="mono">Si</span>, <span class="mono">GC</span>, <span class="mono">water</span>.</div>
+          <div><b>Every name</b>: words joined by <span class="mono">_</span>, no spaces, the same spelling every time; the beamline adds position, scan and index (<span class="mono">_x20_y-25_scan1_0003</span>) by itself.</div>
+        </div>
         <div class="sp-chk" style="margin-top:6px"><label><input type="checkbox" id="bl-reduce-darks"><span>reduce the dark scans too (for checking only)</span></label></div>
         <span class="fnote">Whole words of the scan name, any case: "Si" finds Si_powder, not Silica. Each scan uses its own dark scan (same name with _dark), else the nearest in time; the empty beam nearest in time.</span>
         <div class="ir" style="margin-top:6px"><button class="btn btn-ghost btn-sm" type="button" onclick="bl15CheckScans()">Check the scans</button>
