@@ -79,7 +79,9 @@ names in `config.yml`; the new settings are under `bl15:`.
    after every frame or 30 min.
 8. **Background and absolute scale**: in the Background app (default) or here
    (background role, table, empty beam); units relative / per mass / per volume
-   with the sample table and K.
+   with the sample table and K; **Absolute-scale check** (None / Water / Glassy carbon, as on the
+   SAXSpoint): K from water minus its empty capillary, or glassy carbon minus the empty beam against the
+   certified curve, on the SAXS detector; one K for both detectors (per steradian).
 9. **Merge and output**: separate files (default) or also one merged SAXS + WAXS
    curve; reliable end (3 %, 15 %); error bars of steps 7 (Poisson, or the larger
    of Poisson and the frame spread) are in step 7. **Also export** (every frame,

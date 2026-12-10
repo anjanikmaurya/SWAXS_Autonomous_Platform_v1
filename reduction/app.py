@@ -956,6 +956,23 @@ def api_bl15_inspect_file():
     return send_file(str(p))
 
 
+@app.route("/api/bl15/abscheck", methods=["POST"])
+def api_bl15_abscheck():
+    """Step 8: K from water or glassy carbon measured in the run. Body {config, kind: water|gc, standard,
+    empty, thickness_mm, temp_C, certified, expected}."""
+    from src.reduction.bl15 import abscheck as bl15_abscheck
+    try:
+        b = request.get_json(force=True) or {}
+        exp = _get_experiment(b.get("config") or {})
+        r = bl15_abscheck.k_from_standard(exp, Path(exp.data_directory).parent, b.get("kind", "water"),
+                                          b["standard"], b["empty"], float(b.get("thickness_mm") or 0),
+                                          float(b.get("temp_C") or 20), b.get("certified") or "",
+                                          expected=float(b["expected"]) if b.get("expected") else None)
+        return jsonify({"ok": True, **r})
+    except Exception as exc:                                           # noqa: BLE001
+        return jsonify({"ok": False, "error": str(exc)})
+
+
 @app.route("/api/bl15/qcheck", methods=["POST"])
 def api_bl15_qcheck():
     """Step 4: the ring positions of every measured standard (AgBeh, LaB6, Si) against their known q."""

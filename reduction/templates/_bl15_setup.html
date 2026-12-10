@@ -483,6 +483,24 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
             <span class="hint">thickness</span><input type="number" id="bl-thickness" step="any" min="0" placeholder="mm" style="width:90px" /></div>
           <div class="ir"><span class="hint">K (absolute factor)</span><input type="number" id="bl-K" step="any" min="0" placeholder="blank = relative per mass or volume" style="width:240px" /></div>
           <span class="hint">m = −ln T_s / (µ/ρ) from the composition at the energy of the .poni; per volume needs a density or a thickness. Optional per sample: rows without a composition stay relative. Needs a background here.</span></div></div>
+
+      <label>Absolute-scale check</label>
+      <div class="cell"><div class="ir"><select id="bl-abs-std" onchange="bl15Sync()">
+          <option value="none" selected>None</option><option value="water">Water</option><option value="gc" data-pill="Glassy carbon">Glassy carbon (NIST SRM 3600)</option></select></div>
+        <div class="subopt" id="bl-abs-water"><div class="ir"><span class="hint">water</span><input type="text" id="bl-abs-w" list="bl-abs-names" placeholder="e.g. Run1_water" style="width:200px" />
+            <span class="hint">empty capillary</span><input type="text" id="bl-abs-we" list="bl-abs-names" placeholder="e.g. Run1_empty_capi" style="width:200px" /></div>
+          <div class="ir"><span class="hint">expected</span><input type="number" id="bl-abs-exp" value="0.0163" step="0.0001" style="width:90px" /><span class="hint">cm⁻¹ at</span>
+            <input type="number" id="bl-abs-temp" value="20" step="1" style="width:60px" /><span class="hint">°C (Orthaber 2000), over q 1 to 2.4 nm⁻¹</span></div></div>
+        <div class="subopt" id="bl-abs-gc"><div class="ir"><span class="hint">glassy carbon</span><input type="text" id="bl-abs-g" list="bl-abs-names" placeholder="e.g. Run1_GC" style="width:200px" />
+            <span class="hint">empty beam</span><input type="text" id="bl-abs-ge" list="bl-abs-names" placeholder="e.g. Run1_air" style="width:200px" /></div>
+          <div class="ir"><span class="hint">certified curve</span><input type="text" id="bl-abs-cert" placeholder="SRM3600.csv: q (nm⁻¹), dΣ/dΩ (cm⁻¹)" style="width:300px" />
+            <button class="btn btn-ghost btn-sm" type="button" onclick="openBrowser('bl-abs-cert','file')">Browse…</button></div></div>
+        <div class="subopt" id="bl-abs-run"><div class="ir"><span class="hint">thickness</span><input type="number" id="bl-abs-d" step="any" min="0" placeholder="mm" style="width:90px" />
+            <span class="hint">mm (capillary inner diameter or plate)</span>
+            <button class="btn btn-ghost btn-sm" type="button" onclick="bl15AbsCheck()">Run the check</button></div>
+          <div id="bl-abs-out" class="bl-out"></div></div>
+        <datalist id="bl-abs-names"></datalist>
+        <span class="fnote">K into the field above; warn above 5 % spread (see the Guide).</span></div>
     </div>
     <div class="cguide" hidden>
       <div class="gsec"><h4>What it does</h4><p>Subtracts the background at scale 1 and, when asked, puts the curve per areal mass or per thickness, times K when given.</p></div>
@@ -621,6 +639,7 @@ function bl15Sync(){
   show('bl-qr-box', ck('bl-qr-on')); show('bl-chr-box', ck('bl-chr-on')); show('bl-fitcopy-box', ck('bl-fitcopy'));
   document.querySelectorAll('#blc6 .bl-it-opt').forEach(function(e){e.style.display = ck(e.dataset.for) ? '' : 'none';});
   show('bl-geo-box', v('bl-geo-mode')==='date');
+  var ab=v('bl-abs-std'); show('bl-abs-water', ab==='water'); show('bl-abs-gc', ab==='gc'); show('bl-abs-run', ab!=='none');
   show('bl-eff-box', ck0('bl-sensor-eff')); show('bl-sa-box', ck0('bl-self-abs')); show('bl-pol-box', v('bl-pol-mode')!=='off');
   document.querySelectorAll('#tab-setup .bl-merge-row').forEach(function(e){e.style.display = v('bl-merge')==='one' ? '' : 'none';});
   document.getElementById('bl-log-points').disabled = v('bl-npt-mode')!=='log';
@@ -670,7 +689,9 @@ function bl15GetConfig(){
            outlier_min: f('bl-outlier-min',3)/100, wait_min: f('bl-wait',30), error: g('bl-post-error'),
            background: g('bl-bg'), background_table: tbl, units: u, sample_table: g('bl-sample-table'),
            composition: g('bl-composition'), density_g_cm3: fn('bl-density'), thickness_mm: fn('bl-thickness'),
-           absolute_factor: fn('bl-K'), merge: g('bl-merge'), reliable_rel: f('bl-reliable',15)/100, end_trim: f('bl-endtrim',3)/100}
+           absolute_factor: fn('bl-K'),
+           abs_check: {kind: g('bl-abs-std'), water: g('bl-abs-w'), water_empty: g('bl-abs-we'), expected: fn('bl-abs-exp'), temp_C: fn('bl-abs-temp'),
+                       gc: g('bl-abs-g'), gc_empty: g('bl-abs-ge'), certified: g('bl-abs-cert'), thickness_mm: fn('bl-abs-d')}, merge: g('bl-merge'), reliable_rel: f('bl-reliable',15)/100, end_trim: f('bl-endtrim',3)/100}
   };
 }
 
@@ -721,6 +742,8 @@ function bl15SetConfig(c){
   var t=p.background_table||{}; s('bl-bg-table', Object.keys(t).map(function(x){return x+' = '+t[x];}).join('\n'));
   document.querySelectorAll('#bl-units .norm-pill').forEach(function(x){x.classList.toggle('active', x.dataset.u===(p.units||'relative'));});
   s('bl-sample-table', p.sample_table); s('bl-composition', p.composition);
+  var ac=p.abs_check||{}; s('bl-abs-std', ac.kind||'none'); s('bl-abs-w', ac.water); s('bl-abs-we', ac.water_empty); s('bl-abs-exp', ac.expected==null?0.0163:ac.expected);
+  s('bl-abs-temp', ac.temp_C==null?20:ac.temp_C); s('bl-abs-g', ac.gc); s('bl-abs-ge', ac.gc_empty); s('bl-abs-cert', ac.certified); s('bl-abs-d', ac.thickness_mm);
   s('bl-density', p.density_g_cm3); s('bl-thickness', p.thickness_mm); s('bl-K', p.absolute_factor);
   s('bl-merge', p.merge); s('bl-reliable', pct(p.reliable_rel)); s('bl-endtrim', pct(p.end_trim));
   bl15Sync();
@@ -751,6 +774,27 @@ async function bl15CheckScans(){
   }catch(e){out.innerHTML='<span class="bad">'+_esc(e)+'</span>';}
 }
 
+async function bl15AbsCheck(){
+  var v=function(id){return document.getElementById(id).value.trim();}, out=document.getElementById('bl-abs-out'), kind=v('bl-abs-std');
+  out.textContent='Combining the measurements…';
+  var body={config:getConfig(), kind:kind, thickness_mm:v('bl-abs-d'), temp_C:v('bl-abs-temp'), expected:v('bl-abs-exp'),
+            standard: kind==='water'?v('bl-abs-w'):v('bl-abs-g'), empty: kind==='water'?v('bl-abs-we'):v('bl-abs-ge'), certified:v('bl-abs-cert')};
+  try{
+    var d=await (await fetch('/api/bl15/abscheck',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
+    if(!d.ok){out.innerHTML='<span class="bad">'+_esc(d.error)+'</span>'; return;}
+    if(d.K){document.getElementById('bl-K').value=+d.K.toPrecision(5);}
+    var spread=kind==='water'?d.flatness:d.spread;
+    out.innerHTML=(d.K?'<span class="'+(d.warn?'bad':'ok')+'">K = '+(+d.K.toPrecision(5))+'</span>':'<span class="bad">no K</span>')+
+      ' · spread '+(spread!=null?(100*spread).toFixed(1)+' %':'-')+(d.warn?' (above 5 %: check the standard, its empty and the thickness)':'')+
+      (kind==='water'?' · plateau '+(+d.plateau_rel_per_cm).toPrecision(4)+' per cm, expected '+(+d['expected_cm-1']).toPrecision(4)+' cm⁻¹':' · q '+(d.q_range||[]).map(function(x){return (+x).toFixed(2);}).join(' to ')+' nm⁻¹');
+  }catch(e){out.innerHTML='<span class="bad">'+_esc(e)+'</span>';}
+}
+async function bl15AbsNames(){   // the measurements of the run, for the standard and empty fields
+  try{ var d=await (await fetch('/api/bl15/inspect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(getConfig())})).json();
+    if(d.ok) document.getElementById('bl-abs-names').innerHTML=d.samples.map(function(r){return '<option value="'+_esc(r.sample)+'">'+_esc(r.role.replace('_',' '))+'</option>';}).join('');
+  }catch(e){}
+}
+document.addEventListener('focusin', function(e){ if(e.target && e.target.getAttribute && e.target.getAttribute('list')==='bl-abs-names') bl15AbsNames(); });
 async function bl15QCheck(){
   var out=document.getElementById('bl-qcheck-out'); out.textContent='Checking the rings…';
   try{

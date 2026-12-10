@@ -200,3 +200,22 @@ def test_detector_prefixes_found_from_the_files(tmp_path):
     assert core.detect_prefixes(tmp_path) == ("sone_", "b_tassone_")
     assert core.effective_prefixes({"data_directory": str(tmp_path)}) == ("sone_", "b_tassone_")
     assert core.effective_prefixes({"data_directory": str(tmp_path), "saxs_filename_prefix": "x_"}) == ("x_", "")
+
+
+def test_absolute_scale_check_water_and_glassy_carbon(tmp_path, monkeypatch):
+    """Step 8: K from water (plateau over q 1-2.4 nm^-1) and from glassy carbon (certified / measured)."""
+    from types import SimpleNamespace
+    from src.reduction.bl15 import abscheck
+    q = np.linspace(0.05, 2.5, 300)
+    curves = {"Run1_water": (q, np.full_like(q, 3.0), q * 0), "Run1_empty_capi": (q, np.full_like(q, 1.0), q * 0),
+              "Run1_GC": (q, 50.0 * q ** -2 + 1.0, q * 0), "Run1_air": (q, np.full_like(q, 1.0), q * 0)}
+    monkeypatch.setattr(abscheck, "measurement_curve", lambda exp, root, s, det="SAXS": curves[s])
+    exp = SimpleNamespace(unit="q_nm^-1")
+    r = abscheck.k_from_standard(exp, tmp_path, "water", "Run1_water", "Run1_empty_capi", 1.0, 20.0)
+    assert r["K"] == pytest.approx(0.01632 / (2.0 / 0.1), rel=1e-3) and not r["warn"]   # net 2 over d = 0.1 cm
+    cert = tmp_path / "srm3600.csv"
+    np.savetxt(cert, np.c_[q, 2 * 50.0 * q ** -2 / 0.1], delimiter=",")              # twice the measured, per cm
+    r = abscheck.k_from_standard(exp, tmp_path, "gc", "Run1_GC", "Run1_air", 1.0, certified=str(cert))
+    assert r["K"] == pytest.approx(2.0, rel=1e-6) and r["spread"] < 1e-6
+    with pytest.raises(ValueError):
+        abscheck.k_from_standard(exp, tmp_path, "water", "Run1_water", "Run1_empty_capi", 0)

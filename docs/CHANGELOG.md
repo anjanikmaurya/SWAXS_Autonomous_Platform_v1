@@ -7,6 +7,18 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### Corrections on both instruments: capillary on the SAXSpoint, absolute-scale check on BL 1-5
+
+- SAXSpoint 700 step 5: the self-absorption option "capillary (as flat)" was mislabelled: the pipeline already used the
+  vertical-capillary model (`saxspoint.extras.capillary_absorption`, the exit path through the round cross-section at
+  every pixel, µR from T = exp(−2µR)). Now named "vertical capillary, beam through its centre".
+- BL 1-5 step 8: the absolute-scale check of the SAXSpoint (water against its empty capillary, Orthaber 2000; glassy
+  carbon against the empty beam and the NIST SRM 3600 curve), on the measurements combined as steps 7-9 would
+  (`src/reduction/bl15/abscheck.py`, `POST /api/bl15/abscheck`); K goes into the K field, a spread above 5 % warns.
+  One K for both detectors, since the intensities are per steradian.
+- Correction coverage, in the Pauw 2017 order, now the same on both except where the instruments differ: diode darks,
+  empty-beam T and air path (BL 1-5 only: diodes, air gaps); beam-image T, panorama tiles, desmearing (SAXSpoint only).
+
 ### Reduction Setup: pills instead of drop-downs; one wording for both instruments
 
 - Every choice of 2 to 4 options in both Setup panels is a row of pills with the chosen option's full wording under
