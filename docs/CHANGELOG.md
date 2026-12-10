@@ -7,6 +7,15 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### BL 1-5 Inspect: files used; q-map without empty grid lines
+
+- Inspect lists the full name of every file used per correction (frames, CSV / .pdi, dark and empty-beam scans and
+  their files, .poni, masks, flat and 2D dark, sample table, exclusions, written files), and warns when the dark scan
+  is not the sample's own or the empty beam is more than 3 h away.
+- The BL 1-5 q-map image had cells finer than the pixels (sqrt(N) x 1.1 cells across one detector), so empty cells
+  showed as a white grid; the cell is now 1.15 x the q step between neighbouring pixels. Only the Pilatus module
+  gaps stay white.
+
 ### BL 1-5: scan steps for .pdi runs too; empty capillary is a background
 
 - A run with `.pdi` metadata (no scan CSVs) had no scan index, so no dark scan, no empty beam, no frame checks and

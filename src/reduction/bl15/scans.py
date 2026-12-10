@@ -201,6 +201,13 @@ class ScanIndex:
                 setattr(sc, attr, pd.to_numeric(df[c], errors="coerce").to_numpy(float))
         return sc
 
+    def files_of(self, sc: Scan) -> list[Path]:
+        """The metadata file(s) a scan was read from: its CSV."""
+        return [sc.path]
+
+    def by_stem(self, stem: str) -> Scan | None:
+        return next((x for x in self.scans() if x.name.stem == stem), None)
+
     def scan_of(self, stem: str) -> Scan | None:
         """The scan whose CSV stem names this frame (the longest whole-token match)."""
         scans_ = self.scans()
@@ -326,6 +333,12 @@ class PdiScanIndex(ScanIndex):
         self.prefixes = tuple(p for p in prefixes if p)
         self._pdi: dict = {}          # file name -> (stem, index, counters, mtime)
         self._scans: dict = {}        # stem -> (signature, Scan)
+
+    def files_of(self, sc: Scan) -> list[Path]:
+        """The .pdi files of a scan, in frame order."""
+        self.scans()
+        rows = sorted((idx, n) for n, (stem, idx, _c, _m) in self._pdi.items() if stem == sc.name.stem)
+        return [self.csv_dir / n for _, n in rows]
 
     def _counters(self, path: Path) -> dict:
         out = {}

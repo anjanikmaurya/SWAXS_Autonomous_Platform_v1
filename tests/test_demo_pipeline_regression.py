@@ -541,3 +541,24 @@ def test_bl15_inspect_view_and_frames_left_out_by_hand(tmp_path):
         assert "frames: 2" in foot and "left out by hand: bubble" in foot
     bl15_inspect.set_exclusions(project, "Run1_12CE_TMC_013_c_PES_support", [])
     assert not post.load_exclusions(project)
+
+
+def test_bl15_inspect_lists_every_file_used(tmp_path):
+    """Inspect: the full name of every file used, per type, and the dark scan is the sample's own."""
+    from src.reduction.core import Experiment, run_pipeline
+    from src.reduction.bl15 import inspect as bl15_inspect
+    project = _build_project(tmp_path)
+    config = _build_config(project)
+    exp = Experiment(config)
+    run_pipeline(config, experiment=exp)
+    fu = bl15_inspect.sample_view(exp, project, "Run1_12CE_TMC_013_c_PES_support")["files_used"]
+    by = {}
+    for x in fu:
+        by.setdefault(x["type"], []).append(x)
+    assert {"frames", "metadata", "dark", "geometry", "mask", "written"} <= set(by)
+    assert all(Path(f).is_absolute() and Path(f).exists() for x in fu for f in x["files"])
+    dark = by["dark"][0]
+    assert DARK_KW in dark["what"] and "own dark scan" in dark["note"] and not dark["warn"]
+    assert any(f.endswith(f"{DARK_KW}.csv") for f in dark["files"])
+    assert any(x["warn"] for x in by.get("empty beam", []))                 # the fixture has no empty-beam scan
+    assert any(f.endswith("SAXS.poni") for x in by["geometry"] for f in x["files"])

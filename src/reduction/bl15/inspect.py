@@ -255,10 +255,127 @@ def sample_view(exp, project_root: Path, sample: str, points: int = 700, frame_c
             if d is not None:
                 swaxs[tag] = {"file": str(p.relative_to(out_root)), "curve": _thin(*d, n=points), "footer": _footer(p)}
     role = next(iter(by.values()))[0][1].role
+    files_used = _files_used(exp, by, raws, dets, out_root, Path(project_root))
     rows = sorted(frames_rows.values(), key=lambda r: (r["scan"], r["index"] if r["index"] is not None else -1))
-    return {"sample": sample, "role": role, "detectors": dets, "frames": rows, "swaxs": swaxs,
+    return {"sample": sample, "role": role, "detectors": dets, "frames": rows, "swaxs": swaxs, "files_used": files_used,
             "excluded": excl, "preview": exclude is not None, "post_enabled": bool(opt.get("enabled")),
             "settings": {k: opt[k] for k in ("outlier_k", "outlier_min", "positions", "error")}}
+
+
+def _abs(p) -> str:
+    try:
+        return str(Path(p).absolute())                     # as the user named it (links not followed)
+    except OSError:
+        return str(p)
+
+
+def _entry(kind: str, what: str, files, note: str = "", warn: str = "", det: str = "") -> dict:
+    files = [Path(f) for f in files if f]
+    missing = [str(f) for f in files if not f.exists()]
+    return {"type": kind, "det": det, "what": what, "files": [_abs(f) for f in files], "n": len(files),
+            "note": note, "warn": warn or (f"{len(missing)} file(s) not found" if missing else "")}
+
+
+def _files_used(exp, by: dict, raws: dict, dets: list, out_root: Path, project_root: Path) -> list[dict]:
+    """Every file the reduction of this measurement read, with its full name, per type, and whether each
+    partner is the one it should be (its own dark scan, an empty beam close in time)."""
+    idx = exp.scan_index
+    out = []
+    scans = {}
+    for det in DETS:
+        for f, sc in by.get(det, []):
+            scans[sc.name.stem] = sc
+    csv = exp.metadata_format == "csv"
+    for det in DETS:
+        items = by.get(det, [])
+        if not items:
+            continue
+        rf = [raws.get((det, f.name)) for f, _ in items]
+        out.append(_entry("written", "per-frame .dat (Reduction)", [f for f, _ in items], det=det))
+        out.append(_entry("frames", f"{len(items)} raw frame(s)", rf, det=det,
+                          warn="" if all(rf) else f"{sum(1 for r in rf if r is None)} .dat without its raw frame"))
+        if not csv:
+            pdi = [Path(str(r) + ".pdi") for r in rf if r]
+            note = ("WAXS .pdi without counters use the SAXS .pdi of the same frame" if det == "WAXS" else "")
+            out.append(_entry("metadata", "counters per frame (.pdi next to each frame)", pdi, note, det=det))
+    if csv:
+        out.append(_entry("metadata", "scan CSV(s): one row per frame, row = frame index",
+                          [p for sc in scans.values() for p in idx.files_of(sc)]))
+    # the partners, as the reduction chose them (frame_corrections of the first frame of each scan)
+    darks, empties = {}, {}
+    for stem, sc in sorted(scans.items()):
+        f, _ = next((x for x in by.get("SAXS", []) + by.get("WAXS", []) if x[1].name.stem == stem))
+        det = "SAXS" if (f, sc) in by.get("SAXS", []) else "WAXS"
+        c = exp.frame_corrections(raws.get((det, f.name)), det) if raws.get((det, f.name)) else None
+        if not c:
+            continue
+        d = (c.get("diode_dark") or {}).get("from")
+        if d and d != "offsets":
+            darks.setdefault(d, []).append(sc)
+        e = (c.get("empty_beam") or {}).get("scan")
+        if e:
+            empties.setdefault(e, []).append(sc)
+        if not d or d == "offsets":
+            out.append(_entry("dark", f"{stem}: no dark scan", [], warn="diode offsets of config.yml used (i0_offset, bstop_offset)"))
+        if not e:
+            out.append(_entry("empty beam", f"{stem}: no empty-beam scan", [],
+                              warn="T is only the diode ratio: no self-absorption, no subtraction at scale 1"))
+    for d, for_scans in sorted(darks.items()):
+        ds = idx.by_stem(d)
+        own = [s for s in for_scans if ds is not None and bl15_scans.strip_dark(ds.name.sample, idx.roles) == s.name.sample
+               and ds.name.position_key == s.name.position_key]
+        same = [s for s in for_scans if ds is not None and bl15_scans.strip_dark(ds.name.sample, idx.roles) == s.name.sample]
+        how = ("own dark scan (same name + dark word, same position)" if len(own) == len(for_scans) else
+               "same sample, another position" if len(same) == len(for_scans) else "nearest dark scan in time: not this sample's")
+        dt = max(abs(ds.mtime - s.mtime) for s in for_scans) / 60 if ds else None
+        out.append(_entry("dark", f"{d}  for {len(for_scans)} scan(s)", idx.files_of(ds) if ds else [],
+                          f"{how}; up to {dt:.0f} min apart" if dt is not None else how,
+                          warn="" if "own" in how or "same sample" in how else "check: not the sample's own dark scan"))
+    for e, for_scans in sorted(empties.items()):
+        es = idx.by_stem(e)
+        dt = max(abs(es.mtime - s.mtime) for s in for_scans) / 60 if es else None
+        out.append(_entry("empty beam", f"{e}  for {len(for_scans)} scan(s)", idx.files_of(es) if es else [],
+                          f"nearest empty-beam scan in time; up to {dt:.0f} min apart" if dt is not None else "",
+                          warn="check: more than 3 h from the sample" if dt and dt > 180 else ""))
+    # geometry, masks, 2D corrections
+    pd = Path(exp.poni_directory)
+    for det in DETS:
+        if not by.get(det):
+            continue
+        k = det.lower()
+        poni = [pd / p for p in {(exp.poni_files or {}).get(k)} if p]
+        for row in (exp.bl.get("geometry_by_date") or []):
+            if row.get(k):
+                poni.append(pd / row[k])
+        out.append(_entry("geometry", ".poni (distance, beam centre, tilt, wavelength)", poni, det=det,
+                          note="the .poni valid at the time of each frame" if len(poni) > 1 else ""))
+        for kind, files in (("mask", exp.mask_files), ("2D dark", exp.dark_file_cfg), ("flat field", exp.flat_file_cfg)):
+            name = (files or {}).get(k)
+            if name:
+                out.append(_entry(kind, f"{kind} file", [pd / name], det=det))
+        if exp.bl.get("mask_negative", True):
+            out.append(_entry("mask", "gap mask: pixels < 0 of every frame (no file)", [], det=det))
+    # steps 7-9: background, sample table, written files
+    opt = post.settings(exp.bl)
+    if opt.get("units") in ("mass", "volume") and opt.get("sample_table"):
+        from ..saxspoint import sample_table                           # noqa: PLC0415
+        p = sample_table.resolve(project_root, opt["sample_table"])
+        out.append(_entry("sample table", "composition, density, thickness per sample", [p] if p else [],
+                          warn="" if p else f"{opt['sample_table']} not found"))
+    excl = post.exclusions_path(project_root)
+    if excl.exists() and next(iter(by.values()))[0][1].name.sample in post.load_exclusions(project_root):
+        out.append(_entry("left out by hand", "frames left out in the Inspect tab", [excl]))
+    for d in dets:
+        bg = (d["files"].get("background") or {})
+        if bg:
+            out.append(_entry("background", f"{bg.get('name')} (combined)", [out_root / bg["file"]], det=d["det"]))
+        for tag, f in d["files"].items():
+            if tag != "background":
+                out.append(_entry("written", tag, [out_root / f["file"]], det=d["det"]))
+    order = ["frames", "metadata", "dark", "empty beam", "geometry", "mask", "2D dark", "flat field", "background",
+             "sample table", "left out by hand", "written"]
+    out.sort(key=lambda x: (order.index(x["type"]) if x["type"] in order else 99, x["det"]))
+    return out
 
 
 def set_exclusions(project_root: Path, sample: str, frames: list[str], reason: str = "") -> dict:

@@ -95,6 +95,10 @@ positions, scans and frames; `src/reduction/bl15/inspect.py`):
   why), frames without a .dat (step 3: no beam), the dark and empty-beam scans,
   T over the frames, normalisation and units, masks, corrections, error model and
   points, the highest count rate (first frame of each scan), flags.
+- **Files used, per correction**: the full name of every file read (raw frames, scan CSVs or
+  .pdi, the dark and empty-beam scans with their files, .poni, masks, flat / 2D dark, sample
+  table, exclusions) and written, with a ⚠ when a partner is not the sample's own dark scan or
+  the empty beam is more than 3 h away.
 - **Frames**: every frame with t, i0 and bstop per second (darks subtracted), T and
   its level against the median curve of its position on each detector. Untick
   frames, **Preview** (nothing saved), **Leave them out of steps 7 to 9** (both

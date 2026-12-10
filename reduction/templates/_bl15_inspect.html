@@ -14,6 +14,7 @@
   </div>
   <div class="spi-opts">
    <label class="inline" style="gap:6px"><input type="checkbox" id="bli-o-sum" checked onchange="bliRender()"><span>what was used</span></label>
+   <label class="inline" style="gap:6px"><input type="checkbox" id="bli-o-fu" checked onchange="bliRender()"><span>files used</span></label>
    <label class="inline" style="gap:6px"><input type="checkbox" id="bli-o-fr" checked onchange="bliRender()"><span>frames</span></label>
    <label class="inline" style="gap:6px"><input type="checkbox" id="bli-o-1d" checked onchange="bliRender()"><span>1D curves</span></label>
    <label class="inline" style="gap:6px"><input type="checkbox" id="bli-o-di" onchange="bliRender()"><span>diodes and T per frame</span></label>
@@ -24,6 +25,12 @@
   writes (the frames left out of steps 7 to 9). Measurements appear here after Run &amp; monitor.</span>
  </div>
  <div class="card" id="bli-card-sum"><div class="card-hd">What was used, per detector</div><div id="bli-sum" style="overflow-x:auto"></div></div>
+ <div class="card" id="bli-card-fu"><div class="card-hd">Files used, per correction</div>
+  <div id="bli-fu" style="overflow-x:auto"></div>
+  <span class="fnote">The full name of every file the reduction read for this measurement, by type, and whether each partner is the one
+  it should be: the sample's own dark scan (its name with the dark word, same position) and an empty beam measured close in time. A ⚠
+  means check the names (Setup, step 1, scan roles).</span>
+ </div>
  <div class="card" id="bli-card-fr"><div class="card-hd">Frames: each frame against the others</div>
   <div id="bli-fr" class="bli-frames"></div>
   <div class="spi-bar" style="margin-top:8px">
@@ -93,7 +100,7 @@ async function bliLoad(preview) {
 }
 function bliRender() {
   const v = BLI.view; if (!v) return;
-  [['sum', bliSummary], ['fr', bliFrames], ['1d', v => { bliPlotNow(); bliFiles(v); }], ['di', bliDiodes], ['2d', bli2D]].forEach(([k, f]) => {
+  [['sum', bliSummary], ['fu', bliFilesUsed], ['fr', bliFrames], ['1d', v => { bliPlotNow(); bliFiles(v); }], ['di', bliDiodes], ['2d', bli2D]].forEach(([k, f]) => {
     const on = $sp('bli-o-' + k).checked; $sp('bli-card-' + k).style.display = on ? '' : 'none'; if (on) f(v); });
 }
 function bliSummary(v) {
@@ -119,6 +126,16 @@ function bliSummary(v) {
   $sp('bli-sum').innerHTML = '<table class="spi"><tr><th></th>' + ds.map(d => `<th style="color:${BLI_COL[d.det]}">${d.det}</th>`).join('') + '</tr>' +
     rows.map(([lab, f, sub]) => '<tr><th>' + lab + '</th>' + ds.map(d => `<td>${f(d)}${sub && sub(d) ? '<br><span class="hint">' + sub(d) + '</span>' : ''}</td>`).join('') + '</tr>').join('') + '</table>' +
     (v.post_enabled ? '' : '<span class="fnote">Steps 7 to 9 are off (Setup, step 7): the combined curve here is a preview of what they would write.</span>');
+}
+function bliFilesUsed(v) {
+  const rows = (v.files_used || []).map((x, k) => {
+    const list = x.files.length ? (x.files.length <= 3 ? x.files.map(f => `<div class="mono">${bliE(f)}</div>`).join('')
+      : `<div class="mono">${bliE(x.files[0])}</div><details><summary class="hint">and ${x.files.length - 1} more</summary>${x.files.slice(1).map(f => `<div class="mono">${bliE(f)}</div>`).join('')}</details>`)
+      : '<span class="hint">no file</span>';
+    return `<tr><td>${bliE(x.type)}</td><td>${x.det ? `<span style="color:${BLI_COL[x.det]}">${x.det}</span>` : 'both'}</td>
+      <td>${bliE(x.what)}${x.note ? '<br><span class="hint">' + bliE(x.note) + '</span>' : ''}${x.warn ? '<br><span class="warn">⚠ ' + bliE(x.warn) + '</span>' : ''}</td>
+      <td style="word-break:break-all">${list}</td></tr>`; }).join('');
+  $sp('bli-fu').innerHTML = '<table class="spi"><tr><th>Type</th><th>Detector</th><th>What</th><th>Full file name</th></tr>' + rows + '</table>';
 }
 function bliFrames(v) {
   const dets = v.detectors.map(d => d.det);

@@ -378,6 +378,22 @@ def export_meta(name, ai, corrections: dict, ctemp) -> dict:
             "sample_x_mm": pos.get("x"), "sample_y_mm": pos.get("y")}
 
 
+def qmap_cell(px: Pixels) -> float:
+    """q-map cell size: a little more than the q step between neighbouring pixels (the largest of the two
+    directions, over the detector), so every cell holds at least one pixel. Cells finer than the pixels
+    (the old sqrt(N) x 1.1 rule on one detector) left a grid of empty, white cells between pixel rows."""
+    qx = px.Q * np.cos(np.radians(px.CHI))
+    qy = px.Q * np.sin(np.radians(px.CHI))
+    steps = []
+    for a in (qx, qy):
+        for ax in (0, 1):
+            d = np.abs(np.diff(a, axis=ax))
+            d = d[np.isfinite(d) & (d > 0)]
+            if d.size:
+                steps.append(np.percentile(d, 95))
+    return 1.15 * max(steps) if steps else 1e-3
+
+
 def images(px: Pixels, kinds, base: Path, title: str, formats, data) -> list[str]:
     """The detector image (pixels), the q-map and the cake of one frame, in counts per pixel."""
     from ..saxspoint import images as sp_images                       # noqa: PLC0415
@@ -390,9 +406,10 @@ def images(px: Pixels, kinds, base: Path, title: str, formats, data) -> list[str
         elif k == "qmap":
             Q, CHI, R = px.flat(px.Q, px.CHI, px.raw)
             qx, qy = Q * np.cos(np.radians(CHI)), Q * np.sin(np.radians(CHI))
-            n = int(np.clip(np.sqrt(Q.size) * 1.1, 200, 1600))
-            ny = max(1, int(round(n * (qy.max() - qy.min()) / max(qx.max() - qx.min(), 1e-12))))
-            ex, ey = np.linspace(qx.min(), qx.max(), n + 1), np.linspace(qy.min(), qy.max(), ny + 1)
+            cell = qmap_cell(px)
+            nx = int(np.clip(np.ceil((qx.max() - qx.min()) / cell), 50, 2000))
+            ny = int(np.clip(np.ceil((qy.max() - qy.min()) / cell), 20, 2000))
+            ex, ey = np.linspace(qx.min(), qx.max(), nx + 1), np.linspace(qy.min(), qy.max(), ny + 1)
             S = np.histogram2d(qy, qx, bins=[ey, ex], weights=R)[0]
             N = np.histogram2d(qy, qx, bins=[ey, ex])[0]
             with np.errstate(invalid="ignore", divide="ignore"):
