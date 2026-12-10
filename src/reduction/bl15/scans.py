@@ -30,7 +30,7 @@ ALIASES = {"time": ("Seconds", "sec", "seconds", "time", "count_time"),
            "bstop": ("bstop", "Bstop", "bstop_diode", "Bstop_diode", "bs"),
            "monitor": ("mon", "i1", "Monitor"),
            "temperature": ("CTEMP", "TEMP", "temperature")}
-DEFAULT_ROLES = {"dark": "_dark", "empty": "Air, empty", "background": "", "q_standards": "AgBeh, LaB6, Si",
+DEFAULT_ROLES = {"dark": "_dark", "empty": "Air, empty beam, emptybeam, EB", "background": "empty capi, empty capillary, empty cell", "q_standards": "AgBeh, LaB6, Si",
                  "absolute": "GC, glassy, water", "skip": ""}
 
 
@@ -312,3 +312,92 @@ def frame_checks(sc: Scan, row: int, i0_dark_s: float, bs_dark_s: float, checks:
         if rm > 0 and abs(ratio[row] / rm - 1) > float(checks.get("jump", 0.02)):
             flags.append(f"bstop/i0 {100 * (ratio[row] / rm - 1):+.1f} % from its scan (sample moved?)")
     return False, flags
+
+
+class PdiScanIndex(ScanIndex):
+    """The same scans, roles and partners from the .pdi next to every frame, for a run without scan CSVs
+    (metadata format .pdi): the frames of one scan are the .pdi files with one stem (file prefix and
+    frame index taken off), in index order. Each .pdi is read once (they do not change once written);
+    the folder is listed, not stat-ed, so a 10 000-frame run costs one directory listing per pass."""
+
+    def __init__(self, pdi_dir: Path, roles: dict | None = None, columns: dict | None = None,
+                 prefixes=(), ttl: float = 2.0):
+        super().__init__(pdi_dir, roles, columns, ttl)
+        self.prefixes = tuple(p for p in prefixes if p)
+        self._pdi: dict = {}          # file name -> (stem, index, counters, mtime)
+        self._scans: dict = {}        # stem -> (signature, Scan)
+
+    def _counters(self, path: Path) -> dict:
+        out = {}
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return out
+        part = text.split("All Counters", 1)[1] if "All Counters" in text else ""
+        for line in part.splitlines():
+            if "=" in line and not line.lstrip().startswith("#"):
+                k, v = line.split("=", 1)
+                try:
+                    out[k.strip()] = float(v.strip().rstrip(";"))
+                except ValueError:
+                    pass
+            elif line.lstrip().startswith("#") and out:
+                break                                                  # the next section
+        return out
+
+    def _scan_folder(self) -> list[Scan]:
+        import os                                                      # noqa: PLC0415
+        try:
+            names = [e.name for e in os.scandir(self.csv_dir) if e.name.endswith(".pdi")]
+        except OSError:
+            return []
+        for n in names:
+            if n in self._pdi:
+                continue
+            p = self.csv_dir / n
+            base = n[: -len(".raw.pdi")] if n.endswith(".raw.pdi") else n[: -len(".pdi")]
+            for pre in self.prefixes:
+                if base.startswith(pre):
+                    base = base[len(pre):]
+                    break
+            m = INDEX_RE.search(base)
+            if not m:
+                continue
+            c = self._counters(p)
+            if not c:
+                continue                                                # still being written: next pass
+            try:
+                mt = p.stat().st_mtime
+            except OSError:
+                continue
+            self._pdi[n] = (base[: m.start()], int(m.group(1)), c, mt)
+        groups: dict = {}
+        for stem, idx, c, mt in self._pdi.values():
+            groups.setdefault(stem, []).append((idx, c, mt))
+        out = []
+        for stem, rows in sorted(groups.items()):
+            rows.sort(key=lambda r: r[0])
+            sig = (len(rows), rows[-1][0])
+            hit = self._scans.get(stem)
+            if hit and hit[0] == sig:
+                out.append(hit[1])
+                continue
+            name = parse_frame(stem + ".pdi", "", ".pdi")
+            sc = Scan(self.csv_dir / f"{stem}.pdi", name, role_of(name.sample, self.roles), min(r[2] for r in rows))
+            n = max(r[0] for r in rows) + 1                            # row = frame index, as in the CSV
+            for attr, key in (("i0", "i0"), ("bstop", "bstop"), ("t", "time"), ("mon", "monitor")):
+                col = None
+                for r in rows:
+                    col = column(r[1].keys(), key, self.columns)
+                    if col:
+                        break
+                if col is None:
+                    continue
+                a = np.full(n, np.nan)
+                for idx, c, _ in rows:
+                    if col in c:
+                        a[idx] = c[col]
+                setattr(sc, attr, a)
+            self._scans[stem] = (sig, sc)
+            out.append(sc)
+        return out

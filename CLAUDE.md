@@ -302,7 +302,7 @@ beamline: {type: "1-5", data_format: "raw"}
 # BL 1-5 steps (December 2026; all optional, defaults shown; src/reduction/core.py BL15_DEFAULTS)
 bl15:
   columns: {time: Seconds, i0: i0, bstop: bstop, monitor: mon, temperature: CTEMP}
-  roles: {dark: "_dark", empty: "Air, empty", background: "", q_standards: "AgBeh, LaB6, Si",
+  roles: {dark: "_dark", empty: "Air, empty beam, emptybeam, EB", background: "empty capi, empty capillary, empty cell", q_standards: "AgBeh, LaB6, Si",
           absolute: "GC, glassy, water", skip: ""}
   mask_negative: true      # Pilatus gaps
   beam_off_frac: 0.5       # frames below this x the scan's beam: left out (FrameRejected)

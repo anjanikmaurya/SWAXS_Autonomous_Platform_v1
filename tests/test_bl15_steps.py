@@ -24,7 +24,8 @@ from src.reduction.bl15 import post, qcheck, scans  # noqa: E402
 @pytest.mark.parametrize("name,role", [
     ("Run1_Air", "empty"), ("Run1_Air_dark", "dark"), ("Standards_02_Lab6_60s_dark", "dark"),
     ("Standards_02_Lab6_60s", "q_standard"), ("Si_powder", "q_standard"), ("Silica", "sample"),
-    ("basic_sample", "sample"), ("chair", "sample"), ("Run1_GC", "absolute"), ("empty cell", "empty"),
+    ("basic_sample", "sample"), ("chair", "sample"), ("Run1_GC", "absolute"), ("empty cell", "background"), ("Run1_Empty_capi", "background"), ("Run2_air", "empty"),
+    ("Run1_empty_beam", "empty"),
     ("Run1_12CE_TMC_013_c_PES_support", "sample"),
 ])
 def test_roles_are_whole_words(name, role):
@@ -160,3 +161,31 @@ def test_geometry_rows_and_export_names():
     from src.reduction.saxspoint.export import export_name
     assert export_name("x", {"sample": "Run1_FAU", "index": 3}, ex) == "p_Run1_FAU_0003"
     assert extras.any_export({"pdh": True}) and not extras.any_export({})
+
+
+def _pdi(path, i0, bstop, t=30.0):
+    path.write_text("# Relavant Info for Pilatus Scans\n# LAMBDA = 1.03319\n\n# All Counters\n"
+                    f"     Seconds = {t}\n          i0 = {i0}\n       bstop = {bstop}\n         mon = 0.13\n\n# Motors\nX = 1\n")
+
+
+def test_pdi_scan_index_groups_frames_and_finds_partners(tmp_path):
+    """.pdi runs (no scan CSVs): the frames of a scan from their .pdi files, dark and empty-beam partners."""
+    d = tmp_path / "SAXS"
+    d.mkdir()
+    for k in range(3):
+        _pdi(d / f"sone_Run1_S_x1_y2_ctr0_scan1_{k:04d}.raw.pdi", 21.6, 8.9 - 0.01 * k)
+        _pdi(d / f"sone_Run1_S_dark_x1_y2_ctr0_scan1_{k:04d}.raw.pdi", 1.9, 0.11)
+        _pdi(d / f"sone_Run1_air_x5_y2_ctr0_scan1_{k:04d}.raw.pdi", 21.7, 9.5)
+        _pdi(d / f"sone_Run1_Empty_capi_x9_y2_ctr0_scan1_{k:04d}.raw.pdi", 21.7, 9.3)
+    idx = scans.PdiScanIndex(d, scans.DEFAULT_ROLES, scans.DEFAULT_COLUMNS, prefixes=("sone_",))
+    roles = {sc.name.sample: sc.role for sc in idx.scans()}
+    assert roles == {"Run1_S": "sample", "Run1_S_dark": "dark", "Run1_air": "empty", "Run1_Empty_capi": "background"}
+    sc = idx.scan_of("sone_Run1_S_x1_y2_ctr0_scan1")
+    assert sc is not None and list(sc.i0) == [21.6] * 3 and sc.t[0] == 30.0
+    dk = idx.dark_for(sc)
+    assert dk[2] == "Run1_S_dark_x1_y2_ctr0_scan1" and dk[0] == pytest.approx(1.9 / 30)
+    e = idx.empty_for(sc)
+    assert e[1].startswith("Run1_air")                                    # the empty beam, not the empty capillary
+    _pdi(d / "sone_Run1_S_x1_y2_ctr0_scan1_0003.raw.pdi", 21.6, 8.8)       # a new frame: the scan grows
+    idx._listed = -1e18
+    assert len(idx.scan_of("sone_Run1_S_x1_y2_ctr0_scan1").i0) == 4

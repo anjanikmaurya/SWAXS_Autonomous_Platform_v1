@@ -360,8 +360,12 @@ class Experiment:
 
         # ── BL 1-5 steps (config.yml bl15:) ──────────────────────────────────
         self.bl = bl15_settings(config)
-        self.scan_index = (bl15_scans.ScanIndex(self.data_directory, self.bl["roles"], self.bl["columns"])
-                           if self.metadata_format == "csv" else None)
+        if self.metadata_format == "csv":
+            self.scan_index = bl15_scans.ScanIndex(self.data_directory, self.bl["roles"], self.bl["columns"])
+        else:   # .pdi: the same scans from the .pdi of every frame (SAXS folder; WAXS for a WAXS-only run)
+            pdi_dir = self.data_directory / ("WAXS" if self.mode == "WAXS" else "SAXS")
+            self.scan_index = bl15_scans.PdiScanIndex(pdi_dir, self.bl["roles"], self.bl["columns"],
+                                                      prefixes=(self.saxs_prefix, self.waxs_prefix))
         self._noted: set = set()               # one-time log lines (no dark scan, energy check ...)
 
         self._load_integrators()
@@ -796,8 +800,9 @@ class Experiment:
         sensor = (self.bl.get("sensor_um") or {}).get(det, 450.0)
         T = corrections.get("transmission") if corrections.get("transmission_is_true") else None
         if T is None and self.bl.get("self_absorption", True):
-            self._note(f"nosa-{det}", f"{det}: self-absorption not corrected: no empty-beam scan or air values, "
-                       "so the transmission is unknown (the raw bstop/i0 ratio is not one)")
+            self._note(f"nosa-{det}", f"{det.upper()}: self-absorption not corrected: no empty-beam scan or air values, "
+                       "so the transmission is unknown (the raw bstop/i0 ratio is not one). Measure an empty-beam scan (e.g. Air) "
+                       "or set its name in Setup, step 1, scan roles")
         flat = bl15_pixels.factors(
             ai, shape, T if self.bl.get("self_absorption", True) else None,
             efficiency=bool(self.bl.get("sensor_efficiency", True)), sensor_um=float(sensor or 450.0),

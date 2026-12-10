@@ -50,7 +50,7 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
       <label>Data directory (2D)</label>
       <div class="cell"><div class="ir"><input type="text" id="cfg-data-dir" placeholder="/path/to/experiment/2D" />
         <button class="btn btn-ghost btn-sm" onclick="openBrowser('cfg-data-dir','dir')">Browse…</button></div>
-        <span class="fnote">SAXS/ and WAXS/ with the .raw frames inside; the scan CSVs in this folder.</span></div>
+        <span class="fnote">SAXS/ and WAXS/ with the .raw frames (and their .pdi) inside; the scan CSVs, if any, in this folder.</span></div>
 
       <label>Output directory (1D)</label>
       <div class="cell"><div class="ir"><input type="text" id="cfg-output-dir" placeholder="Blank = 1D/ beside 2D/" />
@@ -79,7 +79,7 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
       <label>Metadata</label>
       <div class="cell"><div class="ir"><select id="cfg-meta" style="width:420px">
         <option value="csv" selected>scan CSV: one row per frame, row = file index (default)</option><option value="pdi">.pdi next to each image</option></select></div>
-        <span class="fnote">Steps 3, 5 (dark and empty beam from other scans), 4 (q check) and 7 to 9 need the scan CSVs.</span></div>
+        <span class="fnote">Either way the frames are grouped into scans (dark scans, empty beam, frame checks, q check, steps 7 to 9 work the same); with .pdi each frame's file is read once.</span></div>
 
       <label>Columns</label>
       <div class="cell">
@@ -95,8 +95,8 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
       <div class="cell">
         <table class="sp-tbl"><tr><th>Role</th><th>Scan name contains (words, comma separated)</th><th>Used in</th></tr>
           <tr><td>Dark (shutter closed)</td><td><input type="text" id="bl-role-dark" value="_dark" /></td><td>step 5: diode dark per second; not reduced</td></tr>
-          <tr><td>Empty beam</td><td><input type="text" id="bl-role-empty" value="Air, empty" /></td><td>step 5: transmission; step 8</td></tr>
-          <tr><td>Background</td><td><input type="text" id="bl-role-background" placeholder="e.g. buffer, capillary, substrate" /></td><td>step 8</td></tr>
+          <tr><td>Empty beam</td><td><input type="text" id="bl-role-empty" value="Air, empty beam, emptybeam, EB" /></td><td>step 5: transmission; step 8</td></tr>
+          <tr><td>Background</td><td><input type="text" id="bl-role-background" value="empty capi, empty capillary, empty cell" placeholder="e.g. buffer, substrate" /></td><td>step 8</td></tr>
           <tr><td>q standards</td><td><input type="text" id="bl-role-q_standards" value="AgBeh, LaB6, Si" /></td><td>step 4: q check</td></tr>
           <tr><td>Absolute standard</td><td><input type="text" id="bl-role-absolute" value="GC, glassy, water" /></td><td>reduced as a sample, flagged</td></tr>
           <tr><td>Not combined</td><td><input type="text" id="bl-role-skip" placeholder="e.g. test, align" /></td><td>left out of steps 7 to 9</td></tr></table>

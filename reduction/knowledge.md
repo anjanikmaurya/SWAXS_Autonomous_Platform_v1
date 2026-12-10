@@ -150,7 +150,8 @@ its own).
 ## Processing steps
 
 ### BL 1-5 steps per frame (December 2026, `src/reduction/bl15/`)
-- **Scans** (`scans.py`): the scan CSVs of `2D/` are read once per change. A
+- **Scans** (`scans.py`): the scan CSVs of `2D/` are read once per change; a `.pdi` run
+  (no CSVs) gets the same scans from the `.pdi` of every frame (`PdiScanIndex`, each read once). A
   frame's scan is the CSV stem in its name; sample = stem without position
   (`x…`, `y…`, `dy…`, `ctr…`), scan and index. Roles by whole words of the name;
   dark wins (`Air_dark` is the dark of `Air`).

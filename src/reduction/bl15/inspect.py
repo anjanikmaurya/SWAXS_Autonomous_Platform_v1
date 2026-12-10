@@ -53,7 +53,7 @@ def _groups(exp) -> dict:
 def index(exp) -> list[dict]:
     """Every measurement with reduced frames: name, role, frames per detector, positions."""
     if exp.scan_index is None:
-        raise ValueError("the Inspect tab reads the scan CSVs (step 1, metadata: scan CSV)")
+        raise ValueError("no scan index: check the data directory (step 1)")
     rows = []
     for sample, by in _groups(exp).items():
         role = next(iter(by.values()))[0][1].role

@@ -7,6 +7,15 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### BL 1-5: scan steps for .pdi runs too; empty capillary is a background
+
+- A run with `.pdi` metadata (no scan CSVs) had no scan index, so no dark scan, no empty beam, no frame checks and
+  no self-absorption ("self-absorption not corrected: no empty-beam scan"). `bl15.scans.PdiScanIndex` now builds the
+  same scans from the `.pdi` of every frame (read once each; the folder is listed per pass). Nylon_PVP run: 3021 scans,
+  T of 50 % Nylon in its capillary 0.805 against the air scan, the empty capillary 0.897.
+- Default roles: the empty beam is "Air, empty beam, emptybeam, EB" (was "Air, empty", which made "Empty_capi" an
+  empty beam); "empty capi, empty capillary, empty cell" are backgrounds.
+
 ### Reduction page: layout audit and a BL 1-5 Inspect tab
 
 - Duplicate ids: the BL 1-5 and SAXSpoint step cards were both `c1`-`c8`, so the SAXSpoint step chips scrolled to
