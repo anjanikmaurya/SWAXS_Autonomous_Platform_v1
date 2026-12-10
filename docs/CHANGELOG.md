@@ -7,6 +7,14 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### BL 1-5 Setup: step 6 as on the SAXSpoint 700; explanations in the Guide tabs
+
+- Step 6 Integration has the SAXSpoint 700 rows, order and wording (integration types first, each with its
+  representative figure, then points, statistic, accuracy, unit, q and χ range, coarser 2D grid, rebinning, copy for
+  fitting, error bars, curve ends). The figures are the SAXSpoint panel's own, copied in the page with their ids
+  renamed: one drawing for both instruments. q and χ ranges have a "limit" box.
+- The naming rules, the role matching and the longer notes moved from the Settings tabs to the Guide tabs.
+
 ### BL 1-5 Inspect: files used; q-map without empty grid lines
 
 - Inspect lists the full name of every file used per correction (frames, CSV / .pdi, dark and empty-beam scans and

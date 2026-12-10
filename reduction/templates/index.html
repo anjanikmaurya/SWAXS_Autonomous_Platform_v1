@@ -586,9 +586,10 @@ function getConfig() {
   const thk = g('cfg-thickness');
 
   // q-range: only set if both min AND max are filled
-  const qMin = nv('cfg-q-min'), qMax = nv('cfg-q-max');
+  const lim = id => { const e = document.getElementById(id); return !e || e.checked; };   // the step 6 'limit' boxes
+  const qMin = lim('bl-qr-on') ? nv('cfg-q-min') : null, qMax = lim('bl-qr-on') ? nv('cfg-q-max') : null;
   // Azimuthal range: only set if both filled
-  const chiMin = nv('cfg-chi-min'), chiMax = nv('cfg-chi-max');
+  const chiMin = lim('bl-chr-on') ? nv('cfg-chi-min') : null, chiMax = lim('bl-chr-on') ? nv('cfg-chi-max') : null;
   // Polarization: empty field → null (skip correction)
   const polRaw = g('cfg-polarization');
   const polVal = polRaw !== '' ? parseFloat(polRaw) : null;
@@ -686,6 +687,9 @@ function setConfig(c) {
   s('cfg-chi-min',  c.azimuth_range_min != null ? c.azimuth_range_min : '');
   s('cfg-chi-max',  c.azimuth_range_max != null ? c.azimuth_range_max : '');
   s('cfg-dummy',       c.dummy       != null ? c.dummy       : '');
+  { const q = document.getElementById('bl-qr-on'), x = document.getElementById('bl-chr-on');
+    if (q) q.checked = c.radial_range_min != null || c.radial_range_max != null;
+    if (x) x.checked = c.azimuth_range_min != null || c.azimuth_range_max != null; }
   s('cfg-delta-dummy', c.delta_dummy != null ? c.delta_dummy : '');
 
   if (Array.isArray(c.normalization)) setNormalization(c.normalization);

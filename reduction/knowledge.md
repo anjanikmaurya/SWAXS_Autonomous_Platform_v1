@@ -58,7 +58,8 @@ names in `config.yml`; the new settings are under `bl15:`.
    per-pixel factors (solid angle, sensor efficiency, self-absorption,
    polarisation p = 0.95, flat field); sample shape (flat plate or vertical
    capillary); air path in front of each detector (mm); compound, density, thickness.
-6. **Integration**: number of points (automatic = radial pixels ÷ 2, fixed, or
+6. **Integration** (the same rows, order and figures as the SAXSpoint 700 step 6; the figures
+   are the SAXSpoint panel's own, copied in the page): number of points (automatic = radial pixels ÷ 2, fixed, or
    log-spaced bins), unit, q range, χ range, pixel splitting (bbox as before /
    full / none), pixel statistic (mean / sigma-clipped mean / median), curve ends
    (0.05 × the median pixels per bin), rebinning (every n / n per decade), a
@@ -80,7 +81,8 @@ names in `config.yml`; the new settings are under `bl15:`.
    q-map, cake in png / jpg / tif / pdf / svg, arrays as npz / tif / edf, for the
    first frame of each scan or every frame.
 
-**Save or load config (YAML)** is the last card. A `config.yml` without `bl15:`
+Every card keeps its explanations in its **Guide** tab (naming the scans: step 1, Guide);
+the Settings tab has short notes only. **Save or load config (YAML)** is the last card. A `config.yml` without `bl15:`
 loads with a fixed number of points, as before.
 
 The form is the config: every Run or Watch sends the current form values, so

@@ -28,8 +28,6 @@
 .sp-chk label{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
 #tab-setup .ir input[type=number]{flex:0 0 auto}
 .bl-out{font-size:14px;margin-top:6px}
-.bl-names{font-size:13px;color:var(--note,var(--muted));margin-top:6px;display:flex;flex-direction:column;gap:2px}
-.bl-names b{color:var(--txt);font-weight:600}
 .bl-out .ok{color:var(--ok,#15803d)}.bl-out .bad{color:var(--err,#b91c1c)}
 .bl-off .fg > label:not(.keep), .bl-off .fg > .cell:not(.keep){opacity:.45}
 details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-top:8px}
@@ -81,7 +79,7 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
       <label>Metadata</label>
       <div class="cell"><div class="ir"><select id="cfg-meta" style="width:420px">
         <option value="csv" selected>scan CSV: one row per frame, row = file index (default)</option><option value="pdi">.pdi next to each image</option></select></div>
-        <span class="fnote">Either way the frames are grouped into scans (dark scans, empty beam, frame checks, q check, steps 7 to 9 work the same); with .pdi each frame's file is read once.</span></div>
+        <span class="fnote">Either works for every step (see the Guide).</span></div>
 
       <label>Columns</label>
       <div class="cell">
@@ -103,16 +101,9 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
           <tr><td>q standards</td><td><input type="text" id="bl-role-q_standards" value="AgBeh, LaB6, Si" /></td><td class="mono">Run1_AgBeh</td><td>step 4: q check</td></tr>
           <tr><td>Absolute standard</td><td><input type="text" id="bl-role-absolute" value="GC, glassy, water" /></td><td class="mono">Run1_GC</td><td>reduced as a sample, flagged</td></tr>
           <tr><td>Not combined</td><td><input type="text" id="bl-role-skip" placeholder="e.g. test, align" /></td><td class="mono">Run1_align</td><td>left out of steps 7 to 9</td></tr></table>
-        <div class="bl-names">
-          <div><b>Sample</b>: what is in the beam and its condition, never a role word as a separate word (<span class="mono">Run1_Si_doped</span> is read as the Si standard: write <span class="mono">Run1_Sidoped</span>).</div>
-          <div><b>Dark</b>: the sample's exact name plus <span class="mono">_dark</span>, at the same position, shutter closed.</div>
-          <div><b>Empty beam</b>: nothing in the beam, <span class="mono">air</span> or <span class="mono">empty_beam</span>; at least one per run, never an empty holder.</div>
-          <div><b>Background</b>: the empty holder (or solvent alone) the samples sit in, <span class="mono">empty_capi</span>, one per holder type.</div>
-          <div><b>Standards</b>: the standard's name alone, <span class="mono">AgBeh</span>, <span class="mono">LaB6</span>, <span class="mono">Si</span>, <span class="mono">GC</span>, <span class="mono">water</span>.</div>
-          <div><b>Every name</b>: words joined by <span class="mono">_</span>, no spaces, the same spelling every time; the beamline adds position, scan and index (<span class="mono">_x20_y-25_scan1_0003</span>) by itself.</div>
-        </div>
+
         <div class="sp-chk" style="margin-top:6px"><label><input type="checkbox" id="bl-reduce-darks"><span>reduce the dark scans too (for checking only)</span></label></div>
-        <span class="fnote">Whole words of the scan name, any case: "Si" finds Si_powder, not Silica. Each scan uses its own dark scan (same name with _dark), else the nearest in time; the empty beam nearest in time.</span>
+        <span class="fnote">Whole words of the scan name, any case. How to name each scan: see the Guide.</span>
         <div class="ir" style="margin-top:6px"><button class="btn btn-ghost btn-sm" type="button" onclick="bl15CheckScans()">Check the scans</button>
           <span class="hint">lists every scan with its role, dark and empty beam</span></div>
         <div id="bl-scans-out" class="bl-out"></div></div>
@@ -120,6 +111,8 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
     <div class="cguide" hidden>
       <div class="gsec"><h4>What it does</h4><p>Finds each frame, its metadata row, and the scans it is paired with: its dark scan, the empty beam, its background and the standards.</p></div>
       <div class="gsec"><h4>Do</h4><ul><li>Keep the scan CSVs in 2D/, next to SAXS/ and WAXS/.</li><li>Name scans with the role words (e.g. _dark, Air, buffer, AgBeh, GC).</li><li>Press Check the scans once per run: every sample should show a dark and an empty beam.</li></ul></div>
+      <div class="gsec"><h4>Naming the scans</h4><ul><li><b>Sample</b>: what is in the beam and its condition, never a role word as a separate word (<span class="mono">Run1_Si_doped</span> is read as the Si standard: write <span class="mono">Run1_Sidoped</span>).</li><li><b>Dark</b>: the sample's exact name plus <span class="mono">_dark</span>, at the same position, shutter closed.</li><li><b>Empty beam</b>: nothing in the beam, <span class="mono">air</span> or <span class="mono">empty_beam</span>; at least one per run, never an empty holder.</li><li><b>Background</b>: the empty holder (or solvent alone) the samples sit in, <span class="mono">empty_capi</span>, one per holder type.</li><li><b>Standards</b>: the standard's name alone, <span class="mono">AgBeh</span>, <span class="mono">LaB6</span>, <span class="mono">Si</span>, <span class="mono">GC</span>, <span class="mono">water</span>.</li><li><b>Every name</b>: words joined by <span class="mono">_</span>, no spaces, the same spelling every time; the beamline adds position, scan and index (<span class="mono">_x20_y-25_scan1_0003</span>) by itself.</li></ul></div>
+      <div class="gsec"><h4>How the roles are found</h4><p>A role word must be a whole word of the scan name, any case: "Si" finds Si_powder, not Silica. Each scan uses its own dark scan (its name with the dark word, same position), else a dark scan of the same sample, else the nearest in time; and the empty-beam scan nearest in time. Frames are grouped into scans from the scan CSVs, or from the .pdi of every frame when there are none.</p></div>
       <div class="gsec"><h4>Watch out</h4><ul><li>A frame waits until its scan CSV is written.</li><li>A role word inside a sample's own name (e.g. "Air" in a sample called Air_dried) gives it that role: rename or change the word.</li></ul></div>
       <div class="gsec"><h4>Check</h4><p>The live log names the dark and empty-beam scan of every frame (in the manifest, per file).</p></div>
       <div class="gsec gref"><h4>References</h4><p><a href="https://doi.org/10.1107/S1600576717015096" target="_blank" rel="noopener">Pauw et al. 2017</a></p></div>
@@ -173,7 +166,7 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
       <label>Beam off</label>
       <div class="cell"><div class="ir"><span class="hint">leave a frame out when its i0 per second (dark subtracted) is below</span>
         <input type="number" id="bl-beam-off" value="50" min="0" max="99" style="width:70px" /><span class="hint">% of its scan median (0 = off)</span></div>
-        <span class="fnote">Top-up, a beam dump or a closed shutter: divided by a dark-level i0 the frame becomes a large false curve. Left out frames are logged and never retried.</span></div>
+        <span class="fnote">Left out frames are logged and never retried (see the Guide).</span></div>
 
       <label>Ramp</label>
       <div class="cell"><div class="ir"><span class="hint">flag when i0 per second changes by more than</span>
@@ -197,7 +190,7 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
         <span class="fnote">Set on the raw counts and carried through every step.</span></div>
     </div>
     <div class="cguide" hidden>
-      <div class="gsec"><h4>What it does</h4><p>Checks every frame before anything divides by its i0: beam off, ramps, a moving sample; sets the counting errors.</p></div>
+      <div class="gsec"><h4>What it does</h4><p>Checks every frame before anything divides by its i0: beam off, ramps, a moving sample, the count rate; sets the counting errors. A frame taken during a top-up, a beam dump or with the shutter closed, divided by a dark-level i0, becomes a large false curve: it is left out.</p></div>
       <div class="gsec"><h4>Do</h4><ul><li>Keep 50 % for beam off.</li></ul></div>
       <div class="gsec"><h4>Watch out</h4><ul><li>A sample that changes on purpose (heating, reaction) is flagged as moved: the flag is information, the frame is kept.</li></ul></div>
       <div class="gsec"><h4>Check</h4><p>The log lists the frames left out (⊘) with their i0 per second.</p></div>
@@ -311,7 +304,7 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
             <option value="flat" selected>flat plate normal to the beam (default)</option><option value="cap">vertical capillary, beam through its centre</option></select></div>
         <div class="ir"><span class="hint">air path in front of the detector: SAXS</span><input type="number" id="bl-air-saxs" value="0" min="0" step="1" style="width:80px" />
           <span class="hint">mm · WAXS</span><input type="number" id="bl-air-waxs" value="0" min="0" step="1" style="width:80px" /><span class="hint">mm (0 = in vacuum)</span></div>
-        <span class="fnote">Sensor efficiency and self-absorption change WAXS by a few % (up to about 10 % at 2θ = 40° for T = 0.45). Air: exp(−µ d (1/cos α − 1)), dry air at 20 °C.</span></div>
+        <span class="fnote">Each changes WAXS by up to a few % (see the Guide).</span></div>
 
       <label>Thickness (one for all)</label>
       <div class="cell"><div class="ir"><span class="hint">compound</span><input type="text" id="cfg-compound" value="C2H4" style="width:120px" />
@@ -323,6 +316,7 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
       <div class="gsec"><h4>What it does</h4><p>Puts every frame on one scale, counts per transmitted photon, and gives the true transmission against the empty beam.</p></div>
       <div class="gsec"><h4>Do</h4><ul><li>Measure a dark scan (shutter closed) and an empty-beam scan in every run.</li><li>Keep bstop normalisation.</li></ul></div>
       <div class="gsec"><h4>Watch out</h4><ul><li>Diode darks of several % of the beam reading bias T and the normalisation unless subtracted.</li><li>T above 1 (more than 2 %) means a wrong dark or empty beam.</li></ul></div>
+      <div class="gsec"><h4>Per-pixel factors</h4><p>Solid angle per steradian (pixel area / distance² · cos³α), polarisation, sensor efficiency (1 − e^(−µd/cos α)) / (1 − e^(−µd)), self-absorption of a flat plate or a vertical capillary with the true T (about +10 % at 2θ = 40° for T = 0.45), air in front of the detector exp(−µ d (1/cos α − 1)) for dry air at 20 °C.</p></div>
       <div class="gsec"><h4>Check</h4><p>T between 0.1 and 1 and stable over the positions of a sample; the empty beam itself near 1.</p></div>
       <div class="gsec gref"><h4>References</h4><p><a href="https://doi.org/10.1107/S1600576717015096" target="_blank" rel="noopener">Pauw et al. 2017</a> · <a href="https://doi.org/10.1088/0953-8984/25/38/383201" target="_blank" rel="noopener">Pauw 2013</a></p></div>
     </div>
@@ -332,80 +326,81 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
   <div class="card bl-step" id="blc6">
     <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-ruler"/></svg> <span class="stepno">6</span>Integration<span class="where w2d">2D → 1D</span></div>
     <div class="fg">
-      <label>Number of points</label>
-      <div class="cell"><div class="ir"><select id="bl-npt-mode" style="width:340px" onchange="bl15Sync()">
-          <option value="auto" selected>automatic: radial pixels ÷ 2 (default)</option><option value="fixed">fixed number</option>
-          <option value="log">log-spaced bins, integrated directly</option></select>
-          <input type="number" id="cfg-npt" value="1000" min="10" max="10000" style="width:100px" /><span class="hint">if fixed</span>
-          <input type="number" id="bl-log-points" value="300" min="20" max="5000" style="width:90px" /><span class="hint">if log</span></div>
-        <span class="fnote">More points than radial pixels add no information (about 440 for the SAXS and 250 for the WAXS detector).</span></div>
-
-      <label>Unit</label>
-      <div class="cell"><div class="ir"><select id="cfg-unit" style="width:260px">
-          <option value="q_nm^-1" selected>q (nm⁻¹), platform default</option><option value="q_A^-1">q (Å⁻¹)</option>
-          <option value="2th_deg">2θ (degrees)</option><option value="2th_rad">2θ (radians)</option></select></div></div>
-
-      <label>q range</label>
-      <div class="cell"><div class="ir"><input type="number" id="cfg-q-min" placeholder="min" step="any" min="0" style="width:110px" />
-          <span class="hint">to</span><input type="number" id="cfg-q-max" placeholder="max" step="any" min="0" style="width:110px" /></div>
-        <span class="fnote">In the unit above; both or neither. Blank = the whole detector.</span></div>
-
-      <label>Azimuthal range χ</label>
-      <div class="cell"><div class="ir"><input type="number" id="cfg-chi-min" placeholder="min" step="1" min="-180" max="360" style="width:110px" />
-          <span class="hint">to</span><input type="number" id="cfg-chi-max" placeholder="max" step="1" min="-180" max="360" style="width:110px" /><span class="hint">°</span></div>
-        <span class="fnote">A sector, e.g. −90 to 90 for half the ring; blank = full circle.</span></div>
-
-      <label>Pixel splitting</label>
-      <div class="cell"><div class="ir"><select id="bl-method" style="width:380px">
-          <option value="bbox" selected>bounding box (pyFAI's default, as before)</option>
-          <option value="split">full splitting of each pixel between bins</option><option value="no">none (each pixel in one bin)</option></select></div></div>
-
-      <label>Pixel statistic</label>
-      <div class="cell"><div class="ir"><select id="bl-stat" style="width:300px" onchange="bl15Sync()">
-          <option value="mean" selected>mean (default)</option><option value="clip">sigma-clipped mean</option><option value="median">median (percentile)</option></select>
-          <span class="hint" id="bl-clip-box">clip at</span><input type="number" id="bl-clip-sigma" value="3" min="1" step="0.5" style="width:70px" /><span class="hint">σ,</span>
-          <input type="number" id="bl-clip-iter" value="5" min="1" style="width:60px" /><span class="hint">passes; percentile</span>
-          <input type="number" id="bl-percentile" value="50" min="1" max="99" style="width:60px" /></div>
-        <span class="fnote">Clipped mean or median: a hot pixel, a cosmic or a single-crystal spot does not pull a ring up. Only with many counts per pixel: at a few counts the median of Poisson counts is 0 or 1 and clipping biases low (SAXS detector high q).</span></div>
-
-      <label>Curve ends</label>
-      <div class="cell"><div class="ir"><span class="hint">drop bins with fewer than</span><input type="number" id="bl-ends" value="0.05" min="0" step="0.01" style="width:80px" />
-          <span class="hint">× the median pixels per bin (0 = keep all)</span></div>
-        <span class="fnote">The beamstop edge and the detector corners: a few pixels, read high. Same bins in every frame of a detector.</span></div>
-
-      <label>Rebinning</label>
-      <div class="cell"><div class="ir"><select id="bl-rebin" style="width:260px">
-          <option value="no" selected>none (default)</option><option value="bin">every n bins</option><option value="log">n per decade</option></select>
-          <span class="hint">n</span><input type="number" id="bl-rebin-n" value="3" min="2" style="width:60px" />
-          <span class="hint">per decade</span><input type="number" id="bl-rebin-dec" value="60" min="5" style="width:70px" /></div>
-        <span class="fnote">Weighted by pixels per bin, never interpolated. Copy for fitting:
-          <label class="inline" style="gap:6px"><input type="checkbox" id="bl-fitcopy"><span>extra/&lt;name&gt;_log.dat,</span></label>
-          <input type="number" id="bl-fitcopy-n" value="250" min="20" style="width:70px" /> log-spaced points.</span></div>
-
       <label>Integration types</label>
       <div class="cell">
-        <div class="sp-chk"><label><input type="checkbox" checked disabled><span>radial I(q): the pipeline curve</span></label></div>
-        <div class="ir"><label class="inline" style="gap:6px"><input type="checkbox" id="bl-it-sectors"><span>sectors at</span></label>
-          <input type="text" id="bl-sec-c" value="0, 90" style="width:100px" /><span class="hint">° ±</span><input type="number" id="bl-sec-w" value="15" min="1" max="90" style="width:60px" /><span class="hint">° (with the opposite side)</span></div>
-        <div class="ir"><label class="inline" style="gap:6px"><input type="checkbox" id="bl-it-azim"><span>azimuthal I(χ) for q from</span></label>
-          <input type="number" id="bl-az-q0" value="0.5" step="any" style="width:80px" /><span class="hint">to</span><input type="number" id="bl-az-q1" value="0.8" step="any" style="width:80px" />
-          <span class="hint">nm⁻¹,</span><input type="number" id="bl-az-n" value="360" min="8" style="width:70px" /><span class="hint">χ bins</span></div>
-        <div class="ir"><label class="inline" style="gap:6px"><input type="checkbox" id="bl-it-cake"><span>cake I(q, χ):</span></label>
-          <input type="number" id="bl-cake-q" value="500" min="10" style="width:70px" /><span class="hint">q ×</span><input type="number" id="bl-cake-c" value="360" min="8" style="width:70px" /><span class="hint">χ bins</span></div>
-        <div class="ir"><label class="inline" style="gap:6px"><input type="checkbox" id="bl-it-qmap"><span>q-map I(q<sub>x</sub>, q<sub>y</sub>):</span></label>
-          <input type="number" id="bl-qmap-x" value="500" min="10" style="width:70px" /><span class="hint">×</span><input type="number" id="bl-qmap-y" value="500" min="10" style="width:70px" /><span class="hint">cells (2D ASCII)</span></div>
-        <div class="ir"><label class="inline" style="gap:6px"><input type="checkbox" id="bl-it-cuts"><span>line cuts through the beam:</span></label>
-          <select id="bl-cut-dir" style="width:170px"><option value="b" selected>horizontal and vertical</option><option value="h">horizontal</option><option value="v">vertical</option></select>
-          <span class="hint">width</span><input type="number" id="bl-cut-w" value="5" min="1" style="width:60px" /><span class="hint">px, offset</span><input type="number" id="bl-cut-off" value="0" style="width:60px" /><span class="hint">px</span></div>
-        <div class="ir"><label class="inline" style="gap:6px"><input type="checkbox" id="bl-it-gi"><span>GISAXS cuts: α<sub>i</sub></span></label>
-          <input type="number" id="bl-gi-ai" value="0.2" step="0.01" style="width:70px" /><span class="hint">°, Yoneda q<sub>z</sub></span>
-          <input type="number" id="bl-gi-qz" step="any" placeholder="auto" style="width:80px" /><span class="hint">nm⁻¹, band ±</span><input type="number" id="bl-gi-w" value="0.05" step="0.01" style="width:70px" /></div>
-        <div class="ir"><span class="hint">2D outputs (cake, q-map, cuts) on a</span><input type="number" id="bl-coarse" value="1" min="1" max="8" style="width:60px" /><span class="hint">× coarser grid</span></div>
-        <span class="fnote">On the same corrected pixels as the radial curve; written to …/Reduction/extra/ per frame (curves .dat, q-map as SAXSanalysis 2D ASCII, cake as a table). χ as pyFAI, q in nm⁻¹.</span></div>
+<div class="itype"><div class="itxt"><label class="inline" style="gap:6px"><input type="checkbox" checked disabled><b>Radial</b> <span class="hint">I(q) over the full azimuth: the pipeline curve (1D/SAXS or 1D/WAXS/Reduction)</span></label></div><div class="ifig" data-fig="radial"></div></div>
+<div class="itype"><div class="itxt"><label class="inline" style="gap:6px"><input type="checkbox" id="bl-it-sectors" onchange="bl15Sync()"><b>Sectors</b> <span class="hint">I(q) in wedges, e.g. parallel and perpendicular to flow</span></label><div class="subopt bl-it-opt" data-for="bl-it-sectors"><div class="ir"><span class="hint">centres</span><input type="text" id="bl-sec-c" value="0, 90" style="width:90px" /><span class="hint">° · half width</span><input type="number" id="bl-sec-w" value="15" min="1" max="90" style="width:60px" /><span class="hint">°, with the opposite side</span></div></div></div><div class="ifig" data-fig="sectors"></div></div>
+<div class="itype"><div class="itxt"><label class="inline" style="gap:6px"><input type="checkbox" id="bl-it-azim" onchange="bl15Sync()"><b>Azimuthal</b> <span class="hint">I(χ) in a q band: orientation, order parameter</span></label><div class="subopt bl-it-opt" data-for="bl-it-azim"><div class="ir"><span class="hint">q</span><input type="number" id="bl-az-q0" value="0.5" step="any" style="width:70px" /><span class="hint">to</span><input type="number" id="bl-az-q1" value="0.8" step="any" style="width:70px" /><span class="hint">nm⁻¹ · χ bins</span><input type="number" id="bl-az-n" value="360" min="8" style="width:70px" /></div></div></div><div class="ifig" data-fig="azim"></div></div>
+<div class="itype"><div class="itxt"><label class="inline" style="gap:6px"><input type="checkbox" id="bl-it-cake" onchange="bl15Sync()"><b>Cake</b> <span class="hint">I(q, χ) map</span></label><div class="subopt bl-it-opt" data-for="bl-it-cake"><div class="ir"><span class="hint">q bins</span><input type="number" id="bl-cake-q" value="500" min="10" style="width:70px" /><span class="hint">χ bins</span><input type="number" id="bl-cake-c" value="360" min="8" style="width:70px" /></div></div></div><div class="ifig" data-fig="cake"></div></div>
+<div class="itype"><div class="itxt"><label class="inline" style="gap:6px"><input type="checkbox" id="bl-it-qmap" onchange="bl15Sync()"><b>q-map</b> <span class="hint">I(qx, qy): the image on a q grid (like the SAXSanalysis 2D export)</span></label><div class="subopt bl-it-opt" data-for="bl-it-qmap"><div class="ir"><span class="hint">bins</span><input type="number" id="bl-qmap-x" value="500" min="10" style="width:70px" /><span class="hint">×</span><input type="number" id="bl-qmap-y" value="500" min="10" style="width:70px" /></div></div></div><div class="ifig" data-fig="qmap"></div></div>
+<div class="itype"><div class="itxt"><label class="inline" style="gap:6px"><input type="checkbox" id="bl-it-cuts" onchange="bl15Sync()"><b>Line cuts</b> <span class="hint">a horizontal and / or vertical strip through the beam</span></label><div class="subopt bl-it-opt" data-for="bl-it-cuts"><div class="ir"><select id="bl-cut-dir" style="width:140px"><option value="v">vertical</option><option value="h">horizontal</option><option value="b" selected>both</option></select><span class="hint">width</span><input type="number" id="bl-cut-w" value="5" min="1" style="width:60px" /><span class="hint">px · offset</span><input type="number" id="bl-cut-off" value="0" style="width:60px" /><span class="hint">px</span></div></div></div><div class="ifig" data-fig="cuts"></div></div>
+<div class="itype"><div class="itxt"><label class="inline" style="gap:6px"><input type="checkbox" id="bl-it-gi" onchange="bl15Sync()"><b>GISAXS</b> <span class="hint">I(q_y) at the Yoneda band, I(q_z) at q_y = 0</span></label><div class="subopt bl-it-opt" data-for="bl-it-gi"><div class="ir"><span class="hint">incident angle α<sub>i</sub></span><input type="number" id="bl-gi-ai" value="0.2" step="0.01" style="width:70px" /><span class="hint">° · Yoneda band q_z</span><input type="number" id="bl-gi-qz" step="any" placeholder="auto" style="width:80px" /><span class="hint">width</span><input type="number" id="bl-gi-w" value="0.05" step="0.01" style="width:70px" /><span class="hint">nm⁻¹</span></div></div></div><div class="ifig" data-fig="gi"></div></div>
+        <span class="fnote">Everything except radial goes to …/Reduction/extra/, per frame (see the Guide).</span></div>
+
+      <label>Number of points</label>
+      <div class="cell"><div class="ir"><select id="bl-npt-mode" style="width:360px" onchange="bl15Sync()">
+          <option value="auto" selected>Automatic: radial extent in pixels divided by 2 (default)</option>
+          <option value="fixed">Fixed number</option><option value="log">Log-spaced number (platform extra)</option></select></div>
+        <div class="subopt" id="bl-npt-fixed"><div class="ir"><input type="number" id="cfg-npt" value="1000" min="10" max="10000" style="width:100px" /><span class="hint">points over the q range</span></div></div>
+        <div class="subopt" id="bl-npt-log"><div class="ir"><input type="number" id="bl-log-points" value="300" min="20" max="5000" style="width:90px" /><span class="hint">points, log-spaced in q; each pixel counted once</span></div></div>
+        <span class="fnote">More points than pixels along the radius add no information (see the Guide).</span></div>
+
+      <label>Statistic per bin</label>
+      <div class="cell"><div class="ir"><select id="bl-stat" onchange="bl15Sync()">
+          <option value="mean" selected>Mean (default)</option><option value="clip">Sigma-clipped mean</option><option value="median">Median</option></select></div>
+        <div class="subopt" id="bl-stat-clip"><div class="ir"><span class="hint">clip at</span><input type="number" id="bl-clip-sigma" value="3" min="1" step="0.5" style="width:60px" /><span class="hint">σ,</span><input type="number" id="bl-clip-iter" value="5" min="1" style="width:60px" /><span class="hint">iterations</span></div>
+          <span class="hint">drops single bright pixels in a ring (spots, cosmic hits, crystallites)</span></div>
+        <div class="subopt" id="bl-stat-med"><div class="ir"><span class="hint">percentile</span><input type="number" id="bl-percentile" value="50" min="1" max="99" style="width:60px" /></div></div></div>
+
+      <label>Accuracy</label>
+      <div class="cell"><div class="ir"><select id="bl-method">
+          <option value="split">Split pixels between bins (accurate)</option><option value="bbox" selected>Approximate split (faster, default as before)</option>
+          <option value="no">No splitting (fastest)</option></select></div>
+        <span class="fnote">How a pixel is shared between neighbouring q bins.</span></div>
+
+      <label>Unit</label>
+      <div class="cell"><div class="ir"><select id="cfg-unit">
+          <option value="q_nm^-1" selected>q (nm⁻¹)</option><option value="q_A^-1">q (Å⁻¹)</option>
+          <option value="2th_deg">2θ (°)</option><option value="2th_rad">2θ (rad)</option></select></div></div>
+
+      <label>q range</label>
+      <div class="cell"><label class="inline" style="gap:6px"><input type="checkbox" id="bl-qr-on" onchange="bl15Sync()"><span>limit</span></label>
+        <div class="subopt" id="bl-qr-box"><div class="ir"><input type="number" id="cfg-q-min" placeholder="min" step="any" min="0" style="width:100px" />
+          <span class="hint">to</span><input type="number" id="cfg-q-max" placeholder="max" step="any" min="0" style="width:100px" /><span class="hint">in the unit above, per detector</span></div></div></div>
+
+      <label>Azimuthal range</label>
+      <div class="cell"><label class="inline" style="gap:6px"><input type="checkbox" id="bl-chr-on" onchange="bl15Sync()"><span>limit</span></label>
+        <div class="subopt" id="bl-chr-box"><div class="ir"><input type="number" id="cfg-chi-min" placeholder="min" step="1" min="-180" max="360" style="width:100px" />
+          <span class="hint">to</span><input type="number" id="cfg-chi-max" placeholder="max" step="1" min="-180" max="360" style="width:100px" /><span class="hint">°</span></div></div></div>
+
+      <label>Coarser 2D grid (2D outputs only)</label>
+      <div class="cell"><div class="ir"><select id="bl-coarse" style="width:300px">
+          <option value="1" selected>No (full detector pixels)</option><option value="2">2 × 2 (average)</option><option value="3">3 × 3 (average)</option><option value="4">4 × 4 (average)</option></select></div>
+        <span class="fnote">Merges n × n pixels for the cake, q-map, cuts and GISAXS only; never for the 1D curve.</span></div>
+
+      <label>Rebin the 1D</label>
+      <div class="cell"><div class="ir"><select id="bl-rebin" style="width:360px" onchange="bl15Sync()">
+          <option value="no" selected>No (keep the full-resolution curve)</option><option value="bin">Binning 1D: average every n bins</option>
+          <option value="log">Log rebinning: n points per decade</option></select></div>
+        <div class="subopt" id="bl-rebin-bin"><div class="ir"><span class="hint">n =</span><input type="number" id="bl-rebin-n" value="3" min="2" style="width:60px" /><span class="hint">bins → one, weighted by pixel counts; errors propagated</span></div></div>
+        <div class="subopt" id="bl-rebin-log"><div class="ir"><input type="number" id="bl-rebin-dec" value="60" min="5" style="width:70px" /><span class="hint">points per decade of q; bins merged by weighted average, never split</span></div></div></div>
+
+      <label>Copy for fitting</label>
+      <div class="cell"><label class="inline" style="gap:6px"><input type="checkbox" id="bl-fitcopy" onchange="bl15Sync()"><span>also write a log-binned copy for fitting</span></label>
+        <div class="subopt" id="bl-fitcopy-box"><div class="ir"><input type="number" id="bl-fitcopy-n" value="250" min="20" style="width:80px" /><span class="hint">points, log-spaced, by weighted averaging of the full-resolution curve</span></div>
+          <span class="hint">written as extra/&lt;name&gt;_log.dat; the full-resolution .dat stays the pipeline file</span></div></div>
+
+      <label>Error bars</label>
+      <div class="cell"><span class="fnote" style="padding-top:8px;display:block">Set in step 3.</span></div>
+
+      <label>Curve ends</label>
+      <div class="cell"><div class="ir"><span class="hint">drop bins with fewer than</span><input type="number" id="bl-ends" value="0.05" min="0" step="0.01" style="width:70px" /><span class="hint">× the median pixels per bin</span></div>
+        <span class="fnote">A bin fed by a few corner pixels is not a measurement.</span></div>
     </div>
     <div class="cguide" hidden>
       <div class="gsec"><h4>What it does</h4><p>Integrates each frame to I(q) with every correction of steps 2 to 5 applied per pixel; optionally also sectors, I(χ), the cake, the q-map, line cuts and GISAXS cuts, from the same corrected pixels.</p></div>
       <div class="gsec"><h4>Do</h4><ul><li>Keep the automatic number of points, the mean and the curve ends at 0.05.</li><li>Use sectors or I(χ) for oriented samples (fibres, films, flow).</li></ul></div>
+      <div class="gsec"><h4>Integration types</h4><p>On the same corrected pixels as the radial curve, per frame, in …/Reduction/extra/: curves as .dat, the q-map as SAXSanalysis 2D ASCII, the cake as a table (first row q, first column χ). χ as pyFAI (degrees, −180 to 180), q in nm⁻¹. Automatic points: the radial pixels the detector spans ÷ 2, about 440 on the SAXS and 250 on the WAXS detector. Median and clipped mean need many counts per pixel: at a few counts the median of Poisson counts is 0 or 1.</p></div>
       <div class="gsec"><h4>Watch out</h4><ul><li>Changing the points, the unit or the rebinning between runs makes curves that the Average app cannot combine.</li><li>The extra types write files for every frame: switch on only what you will look at.</li></ul></div>
       <div class="gsec"><h4>Check</h4><p>A smooth curve without empty bins inside the range; sectors of an isotropic sample on top of the radial curve.</p></div>
       <div class="gsec gref"><h4>References</h4><p><a href="https://doi.org/10.1107/S1600576715004306" target="_blank" rel="noopener">pyFAI (Ashiotis 2015)</a></p></div>
@@ -418,7 +413,7 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
     <div class="fg">
       <label class="keep">Steps 7 to 9</label>
       <div class="cell keep"><div class="sp-chk"><label><input type="checkbox" id="bl-post-on" onchange="bl15Sync()"><span>combine each measurement into one curve here (steps 7 to 9)</span></label></div>
-        <span class="fnote">Off: one .dat per frame, as before; the Average and Background apps combine and subtract. On: also Combined/ and Subtracted/ files and 1D/bl15_report.csv.</span></div>
+        <span class="fnote">Off: one .dat per frame, as before (see the Guide).</span></div>
 
       <label>One measurement</label>
       <div class="cell"><div class="ir"><select id="bl-positions" style="width:460px">
@@ -442,7 +437,7 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
           <input type="number" id="bl-wait" value="30" min="0" style="width:70px" /><span class="hint">min after its last frame</span></div></div>
     </div>
     <div class="cguide" hidden>
-      <div class="gsec"><h4>What it does</h4><p>Combines the frames, scans and positions of one sample into one curve, leaving out frames and positions that differ.</p></div>
+      <div class="gsec"><h4>What it does</h4><p>Combines the frames, scans and positions of one sample into one curve, leaving out frames and positions that differ. Off, the reduction writes one .dat per frame as before and the Average and Background apps combine and subtract; on, it also writes Combined/ and Subtracted/ files and 1D/bl15_report.csv.</p></div>
       <div class="gsec"><h4>Do</h4><ul><li>Measure several positions on uneven samples.</li><li>Keep it off for series (heating, kinetics): every frame stays its own curve.</li></ul></div>
       <div class="gsec"><h4>Watch out</h4><ul><li>Averaging a position on a defect hides it: it is listed in the report.</li></ul></div>
       <div class="gsec"><h4>Check</h4><p>1D/bl15_report.csv: frames and positions used and left out, per sample and detector.</p></div>
@@ -493,7 +488,7 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
       <label>SAXS + WAXS</label>
       <div class="cell"><div class="ir"><select id="bl-merge" style="width:340px" onchange="bl15Sync()">
           <option value="separate" selected>separate files (default)</option><option value="one">also one merged curve</option></select></div>
-        <span class="fnote">Merge rules as on the SAXSpoint: SAXS to its reliable end, then WAXS; never rescaled (an overlap ratio off 1 is logged). On the usual BL 1-5 layout the detectors do not overlap, so the curve has a gap.</span></div>
+        <span class="fnote">As on the SAXSpoint, never rescaled (see the Guide).</span></div>
 
       <label class="bl-merge-row">Reliable end</label>
       <div class="cell bl-merge-row"><div class="ir"><span class="hint">outer</span><input type="number" id="bl-endtrim" value="3" min="0" step="1" style="width:70px" />
@@ -547,7 +542,7 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
         <span class="fnote">Counts per pixel, gaps and mask white, in …/Reduction/2D/.</span></div>
     </div>
     <div class="cguide" hidden>
-      <div class="gsec"><h4>What it does</h4><p>Writes the per-measurement files and, when asked, SAXS and WAXS as one curve.</p></div>
+      <div class="gsec"><h4>What it does</h4><p>Writes the per-measurement files and, when asked, SAXS and WAXS as one curve. Merge rules as on the SAXSpoint: SAXS to its reliable end, then WAXS; never rescaled (an overlap ratio off 1 is logged). On the usual BL 1-5 layout the detectors do not overlap, so the curve has a gap.</p></div>
       <div class="gsec"><h4>Do</h4><ul><li>Keep separate files until the merge is checked on a few samples.</li></ul></div>
       <div class="gsec"><h4>Watch out</h4><ul><li>A step at a join means a different illuminated spot or a T error, not a merge problem.</li></ul></div>
       <div class="gsec"><h4>Check</h4><p>The overlap ratio in the file footer near 1 where the detectors overlap.</p></div>
@@ -593,11 +588,25 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
     document.querySelectorAll('#bl-units .norm-pill').forEach(function(x){x.classList.toggle('active',x===b);}); bl15Sync();};});
 })();
 
+function bl15Figures(){   // the integration-type figures of the SAXSpoint 700 step 6, the same drawings for BL 1-5
+  var src={radial:'i_rad',sectors:'i_sec',azim:'i_az',cake:'i_cake',qmap:'i_qmap',cuts:'i_cut',gi:'i_gi'};
+  document.querySelectorAll('#blc6 .ifig[data-fig]').forEach(function(slot){
+    var cb=document.getElementById(src[slot.dataset.fig]); var it=cb&&cb.closest('.itype'); var fig=it&&it.querySelector('.ifig');
+    if(!fig||slot.childElementCount) return;
+    slot.innerHTML=fig.innerHTML.replace(/\b(gD|aR)_/g,'$1bl_');
+  });
+}
 function bl15Sync(){
   var v=function(id){return document.getElementById(id).value;}, show=function(id,on){var e=document.getElementById(id); if(e) e.style.display=on?'':'none';};
   show('bl-dark-fixed', v('bl-diode-dark')==='fixed');
   document.getElementById('cfg-npt').disabled = v('bl-npt-mode')!=='fixed';
   show('bl-bg-table-box', v('bl-bg')==='table');
+  show('bl-npt-fixed', v('bl-npt-mode')==='fixed'); show('bl-npt-log', v('bl-npt-mode')==='log');
+  show('bl-stat-clip', v('bl-stat')==='clip'); show('bl-stat-med', v('bl-stat')==='median');
+  show('bl-rebin-bin', v('bl-rebin')==='bin'); show('bl-rebin-log', v('bl-rebin')==='log');
+  var ck=function(id){var e=document.getElementById(id); return !!(e&&e.checked);};
+  show('bl-qr-box', ck('bl-qr-on')); show('bl-chr-box', ck('bl-chr-on')); show('bl-fitcopy-box', ck('bl-fitcopy'));
+  document.querySelectorAll('#blc6 .bl-it-opt').forEach(function(e){e.style.display = ck(e.dataset.for) ? '' : 'none';});
   show('bl-geo-box', v('bl-geo-mode')==='date');
   document.querySelectorAll('#tab-setup .bl-merge-row').forEach(function(e){e.style.display = v('bl-merge')==='one' ? '' : 'none';});
   document.getElementById('bl-log-points').disabled = v('bl-npt-mode')!=='log';
@@ -637,7 +646,7 @@ function bl15GetConfig(){
       qmap: ch('bl-it-qmap'), qmap_bins: [f('bl-qmap-x',500), f('bl-qmap-y',500)],
       cuts: ch('bl-it-cuts'), cut_dir: g('bl-cut-dir'), cut_width_px: f('bl-cut-w',5), cut_offset_px: f('bl-cut-off',0),
       gisaxs: ch('bl-it-gi'), alpha_i_deg: f('bl-gi-ai',0.2), yoneda_qz: fn('bl-gi-qz'), gi_width: f('bl-gi-w',0.05),
-      coarse_2d: f('bl-coarse',1)},
+      coarse_2d: parseInt(g('bl-coarse'))||1},
     exports: {level: g('bl-ex-level'), ascii: ch('bl-ex-ascii'), ascii2d: ch('bl-ex-ascii2d'), pdh: ch('bl-ex-pdh'),
       atsas: ch('bl-ex-atsas'), nexus: ch('bl-ex-nexus'), nexus_zip: ch('bl-ex-zip'), folder: g('bl-ex-folder'),
       prefix: g('bl-ex-prefix'), postfix: g('bl-ex-postfix'), overwrite: ch('bl-ex-over'),
@@ -683,7 +692,7 @@ function bl15SetConfig(c){
   k('bl-it-qmap', it.qmap); if(it.qmap_bins){s('bl-qmap-x', it.qmap_bins[0]); s('bl-qmap-y', it.qmap_bins[1]);}
   k('bl-it-cuts', it.cuts); s('bl-cut-dir', it.cut_dir); s('bl-cut-w', it.cut_width_px); s('bl-cut-off', it.cut_offset_px);
   k('bl-it-gi', it.gisaxs); s('bl-gi-ai', it.alpha_i_deg); s('bl-gi-qz', it.yoneda_qz==null?'':it.yoneda_qz); s('bl-gi-w', it.gi_width);
-  s('bl-coarse', it.coarse_2d);
+  s('bl-coarse', String(it.coarse_2d||1));
   var ex=b.exports||{};
   s('bl-ex-level', ex.level); k('bl-ex-ascii', ex.ascii); k('bl-ex-ascii2d', ex.ascii2d); k('bl-ex-pdh', ex.pdh); k('bl-ex-atsas', ex.atsas);
   k('bl-ex-nexus', ex.nexus); k('bl-ex-zip', ex.nexus_zip!==false); s('bl-ex-folder', ex.folder); s('bl-ex-prefix', ex.prefix);
@@ -743,5 +752,5 @@ async function bl15QCheck(){
       '<span class="hint">The standards are not reduced yet: run them first (Run &amp; monitor).</span>';
   }catch(e){out.innerHTML='<span class="bad">'+_esc(e)+'</span>';}
 }
-document.addEventListener('DOMContentLoaded', bl15Sync);
+document.addEventListener('DOMContentLoaded', function(){bl15Figures(); bl15Sync();});
 </script>
