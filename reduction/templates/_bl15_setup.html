@@ -212,6 +212,14 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
         <button class="btn btn-ghost btn-sm" type="button" onclick="bl15QCheck()">Run the q check</button></div>
         <span class="fnote">AgBeh on the SAXS detector, LaB₆ or Si on the WAXS detector, reduced like samples (run them first).</span>
         <div id="bl-qcheck-out" class="bl-out"></div></div>
+
+      <label>Geometry per run</label>
+      <div class="cell"><div class="ir"><select id="bl-geo-mode" style="width:420px" onchange="bl15Sync()">
+          <option value="one" selected>one .poni per detector for the whole run (default)</option>
+          <option value="date">the .poni valid at the time of the frame</option></select></div>
+        <div class="subopt" id="bl-geo-box"><textarea id="bl-geo-table" rows="3" style="width:100%;font-family:var(--mono);font-size:13px" placeholder="one per line: from = SAXS .poni, WAXS .poni&#10;e.g. 2026-12-02 14:30 = SAXS_after_move.poni, WAXS_after_move.poni"></textarea>
+          <span class="hint">From that time on (file time of the frame), in the PONI directory; before the first line the .poni above. A blank file name keeps the one above for that detector.</span></div>
+        <span class="fnote">When the detector or the energy moved during the run.</span></div>
     </div>
     <div class="cguide" hidden>
       <div class="gsec"><h4>What it does</h4><p>Turns pixels into q with the .poni of each detector and checks it on the standards of the run.</p></div>
@@ -282,7 +290,11 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
           <span class="hint">+1 horizontal; about 0.95 to 0.99 at a synchrotron</span></div>
         <div class="ir"><span class="hint">flat field: SAXS</span><input type="text" id="cfg-saxs-flat" placeholder="blank = none" style="width:200px" />
           <span class="hint">WAXS</span><input type="text" id="cfg-waxs-flat" placeholder="blank = none" style="width:200px" /></div>
-        <span class="fnote">Sensor efficiency and self-absorption change WAXS by a few % (up to about 10 % at 2θ = 40° for T = 0.45).</span></div>
+        <div class="ir"><span class="hint">sample shape</span><select id="bl-sa-geo" style="width:300px">
+            <option value="flat" selected>flat plate normal to the beam (default)</option><option value="cap">vertical capillary, beam through its centre</option></select></div>
+        <div class="ir"><span class="hint">air path in front of the detector: SAXS</span><input type="number" id="bl-air-saxs" value="0" min="0" step="1" style="width:80px" />
+          <span class="hint">mm · WAXS</span><input type="number" id="bl-air-waxs" value="0" min="0" step="1" style="width:80px" /><span class="hint">mm (0 = in vacuum)</span></div>
+        <span class="fnote">Sensor efficiency and self-absorption change WAXS by a few % (up to about 10 % at 2θ = 40° for T = 0.45). Air: exp(−µ d (1/cos α − 1)), dry air at 20 °C.</span></div>
 
       <label>Sample (thickness)</label>
       <div class="cell"><div class="ir"><span class="hint">compound</span><input type="text" id="cfg-compound" value="C2H4" style="width:120px" />
@@ -305,8 +317,10 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
     <div class="fg">
       <label>Number of points</label>
       <div class="cell"><div class="ir"><select id="bl-npt-mode" style="width:340px" onchange="bl15Sync()">
-          <option value="auto" selected>automatic: radial pixels ÷ 2 (default)</option><option value="fixed">fixed number</option></select>
-          <input type="number" id="cfg-npt" value="1000" min="10" max="10000" style="width:100px" /><span class="hint">if fixed</span></div>
+          <option value="auto" selected>automatic: radial pixels ÷ 2 (default)</option><option value="fixed">fixed number</option>
+          <option value="log">log-spaced bins, integrated directly</option></select>
+          <input type="number" id="cfg-npt" value="1000" min="10" max="10000" style="width:100px" /><span class="hint">if fixed</span>
+          <input type="number" id="bl-log-points" value="300" min="20" max="5000" style="width:90px" /><span class="hint">if log</span></div>
         <span class="fnote">More points than radial pixels add no information (about 440 for the SAXS and 250 for the WAXS detector).</span></div>
 
       <label>Unit</label>
@@ -323,12 +337,60 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
       <div class="cell"><div class="ir"><input type="number" id="cfg-chi-min" placeholder="min" step="1" min="-180" max="360" style="width:110px" />
           <span class="hint">to</span><input type="number" id="cfg-chi-max" placeholder="max" step="1" min="-180" max="360" style="width:110px" /><span class="hint">°</span></div>
         <span class="fnote">A sector, e.g. −90 to 90 for half the ring; blank = full circle.</span></div>
+
+      <label>Pixel splitting</label>
+      <div class="cell"><div class="ir"><select id="bl-method" style="width:380px">
+          <option value="bbox" selected>bounding box (pyFAI's default, as before)</option>
+          <option value="split">full splitting of each pixel between bins</option><option value="no">none (each pixel in one bin)</option></select></div></div>
+
+      <label>Pixel statistic</label>
+      <div class="cell"><div class="ir"><select id="bl-stat" style="width:300px" onchange="bl15Sync()">
+          <option value="mean" selected>mean (default)</option><option value="clip">sigma-clipped mean</option><option value="median">median (percentile)</option></select>
+          <span class="hint" id="bl-clip-box">clip at</span><input type="number" id="bl-clip-sigma" value="3" min="1" step="0.5" style="width:70px" /><span class="hint">σ,</span>
+          <input type="number" id="bl-clip-iter" value="5" min="1" style="width:60px" /><span class="hint">passes; percentile</span>
+          <input type="number" id="bl-percentile" value="50" min="1" max="99" style="width:60px" /></div>
+        <span class="fnote">Clipped mean or median: a hot pixel, a cosmic or a single-crystal spot does not pull a ring up. Only with many counts per pixel: at a few counts the median of Poisson counts is 0 or 1 and clipping biases low (SAXS detector high q).</span></div>
+
+      <label>Curve ends</label>
+      <div class="cell"><div class="ir"><span class="hint">drop bins with fewer than</span><input type="number" id="bl-ends" value="0.05" min="0" step="0.01" style="width:80px" />
+          <span class="hint">× the median pixels per bin (0 = keep all)</span></div>
+        <span class="fnote">The beamstop edge and the detector corners: a few pixels, read high. Same bins in every frame of a detector.</span></div>
+
+      <label>Rebinning</label>
+      <div class="cell"><div class="ir"><select id="bl-rebin" style="width:260px">
+          <option value="no" selected>none (default)</option><option value="bin">every n bins</option><option value="log">n per decade</option></select>
+          <span class="hint">n</span><input type="number" id="bl-rebin-n" value="3" min="2" style="width:60px" />
+          <span class="hint">per decade</span><input type="number" id="bl-rebin-dec" value="60" min="5" style="width:70px" /></div>
+        <span class="fnote">Weighted by pixels per bin, never interpolated. Copy for fitting:
+          <label class="inline" style="gap:6px"><input type="checkbox" id="bl-fitcopy"><span>extra/&lt;name&gt;_log.dat,</span></label>
+          <input type="number" id="bl-fitcopy-n" value="250" min="20" style="width:70px" /> log-spaced points.</span></div>
+
+      <label>Integration types</label>
+      <div class="cell">
+        <div class="sp-chk"><label><input type="checkbox" checked disabled><span>radial I(q): the pipeline curve</span></label></div>
+        <div class="ir"><label class="inline" style="gap:6px"><input type="checkbox" id="bl-it-sectors"><span>sectors at</span></label>
+          <input type="text" id="bl-sec-c" value="0, 90" style="width:100px" /><span class="hint">° ±</span><input type="number" id="bl-sec-w" value="15" min="1" max="90" style="width:60px" /><span class="hint">° (with the opposite side)</span></div>
+        <div class="ir"><label class="inline" style="gap:6px"><input type="checkbox" id="bl-it-azim"><span>azimuthal I(χ) for q from</span></label>
+          <input type="number" id="bl-az-q0" value="0.5" step="any" style="width:80px" /><span class="hint">to</span><input type="number" id="bl-az-q1" value="0.8" step="any" style="width:80px" />
+          <span class="hint">nm⁻¹,</span><input type="number" id="bl-az-n" value="360" min="8" style="width:70px" /><span class="hint">χ bins</span></div>
+        <div class="ir"><label class="inline" style="gap:6px"><input type="checkbox" id="bl-it-cake"><span>cake I(q, χ):</span></label>
+          <input type="number" id="bl-cake-q" value="500" min="10" style="width:70px" /><span class="hint">q ×</span><input type="number" id="bl-cake-c" value="360" min="8" style="width:70px" /><span class="hint">χ bins</span></div>
+        <div class="ir"><label class="inline" style="gap:6px"><input type="checkbox" id="bl-it-qmap"><span>q-map I(q<sub>x</sub>, q<sub>y</sub>):</span></label>
+          <input type="number" id="bl-qmap-x" value="500" min="10" style="width:70px" /><span class="hint">×</span><input type="number" id="bl-qmap-y" value="500" min="10" style="width:70px" /><span class="hint">cells (2D ASCII)</span></div>
+        <div class="ir"><label class="inline" style="gap:6px"><input type="checkbox" id="bl-it-cuts"><span>line cuts through the beam:</span></label>
+          <select id="bl-cut-dir" style="width:170px"><option value="b" selected>horizontal and vertical</option><option value="h">horizontal</option><option value="v">vertical</option></select>
+          <span class="hint">width</span><input type="number" id="bl-cut-w" value="5" min="1" style="width:60px" /><span class="hint">px, offset</span><input type="number" id="bl-cut-off" value="0" style="width:60px" /><span class="hint">px</span></div>
+        <div class="ir"><label class="inline" style="gap:6px"><input type="checkbox" id="bl-it-gi"><span>GISAXS cuts: α<sub>i</sub></span></label>
+          <input type="number" id="bl-gi-ai" value="0.2" step="0.01" style="width:70px" /><span class="hint">°, Yoneda q<sub>z</sub></span>
+          <input type="number" id="bl-gi-qz" step="any" placeholder="auto" style="width:80px" /><span class="hint">nm⁻¹, band ±</span><input type="number" id="bl-gi-w" value="0.05" step="0.01" style="width:70px" /></div>
+        <div class="ir"><span class="hint">2D outputs (cake, q-map, cuts) on a</span><input type="number" id="bl-coarse" value="1" min="1" max="8" style="width:60px" /><span class="hint">× coarser grid</span></div>
+        <span class="fnote">On the same corrected pixels as the radial curve; written to …/Reduction/extra/ per frame (curves .dat, q-map as SAXSanalysis 2D ASCII, cake as a table). χ as pyFAI, q in nm⁻¹.</span></div>
     </div>
     <div class="cguide" hidden>
-      <div class="gsec"><h4>What it does</h4><p>Integrates each frame to I(q) with every correction of steps 2 to 5 applied per pixel.</p></div>
-      <div class="gsec"><h4>Do</h4><ul><li>Keep the automatic number of points.</li></ul></div>
-      <div class="gsec"><h4>Watch out</h4><ul><li>Changing the points or the unit between runs makes curves that the Average app cannot combine.</li></ul></div>
-      <div class="gsec"><h4>Check</h4><p>A smooth curve without empty bins inside the range.</p></div>
+      <div class="gsec"><h4>What it does</h4><p>Integrates each frame to I(q) with every correction of steps 2 to 5 applied per pixel; optionally also sectors, I(χ), the cake, the q-map, line cuts and GISAXS cuts, from the same corrected pixels.</p></div>
+      <div class="gsec"><h4>Do</h4><ul><li>Keep the automatic number of points, the mean and the curve ends at 0.05.</li><li>Use sectors or I(χ) for oriented samples (fibres, films, flow).</li></ul></div>
+      <div class="gsec"><h4>Watch out</h4><ul><li>Changing the points, the unit or the rebinning between runs makes curves that the Average app cannot combine.</li><li>The extra types write files for every frame: switch on only what you will look at.</li></ul></div>
+      <div class="gsec"><h4>Check</h4><p>A smooth curve without empty bins inside the range; sectors of an isotropic sample on top of the radial curve.</p></div>
       <div class="gsec gref"><h4>References</h4><p><a href="https://doi.org/10.1107/S1600576715004306" target="_blank" rel="noopener">pyFAI (Ashiotis 2015)</a></p></div>
     </div>
   </div>
@@ -352,6 +414,11 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
           <input type="number" id="bl-outlier-k" value="5" min="1" step="0.5" style="width:70px" /><span class="hint">× MAD from the others, and at least</span>
           <input type="number" id="bl-outlier-min" value="3" min="0" step="0.5" style="width:70px" /><span class="hint">% off in level</span></div>
         <span class="fnote">Level (median ratio to the median curve) and shape (rms of the normalised residual, above twice the counting noise). 3 or more to compare.</span></div>
+
+      <label>Error bars</label>
+      <div class="cell"><div class="ir"><select id="bl-post-error" style="width:460px">
+          <option value="poisson" selected>counting errors, propagated (default)</option>
+          <option value="max">larger of the counting errors and the frame spread (5 or more frames)</option></select></div></div>
 
       <label>Complete</label>
       <div class="cell"><div class="ir"><span class="hint">when every frame of its scans is reduced, or</span>
@@ -419,6 +486,48 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
       <div class="cell"><span class="fromfile">1D/&lt;det&gt;/Reduction/&lt;stem&gt;_&lt;det&gt;.dat · per frame, always</span>
         <span class="fromfile" style="margin-top:4px">1D/&lt;det&gt;/Combined/&lt;sample&gt;_&lt;det&gt;.dat · Subtracted/&lt;sample&gt;_&lt;det&gt;_sub.dat · SAXS/…/&lt;sample&gt;_SWAXS.dat · 1D/bl15_report.csv</span>
         <span class="fnote">A measurement is redone only when one of its frames, its background or a setting changed.</span></div>
+
+      <label class="keep">Also export</label>
+      <div class="cell keep"><div class="sp-chk">
+          <label><input type="checkbox" id="bl-ex-ascii"><span>ASCII (SAXSanalysis)</span></label>
+          <label><input type="checkbox" id="bl-ex-ascii2d"><span>q-map as 2D ASCII</span></label>
+          <label><input type="checkbox" id="bl-ex-pdh"><span>PDH (PCG, SAXSquant)</span></label>
+          <label><input type="checkbox" id="bl-ex-atsas"><span>ATSAS (primus, gnom)</span></label>
+          <label><input type="checkbox" id="bl-ex-nexus"><span>NXcanSAS</span></label>
+          <label><input type="checkbox" id="bl-ex-zip" checked><span>zipped (.h5z)</span></label></div>
+        <div class="ir"><span class="hint">of</span><select id="bl-ex-level" style="width:360px">
+            <option value="frame" selected>every frame (default)</option><option value="measurement">each combined / subtracted curve (steps 7 to 9)</option>
+            <option value="both">both</option></select></div>
+        <div class="ir"><span class="hint">name from</span>
+          <span class="sp-chk"><label><input type="checkbox" class="bl-ex-part" value="file" checked><span>file</span></label>
+            <label><input type="checkbox" class="bl-ex-part" value="sample"><span>sample</span></label>
+            <label><input type="checkbox" class="bl-ex-part" value="index"><span>index</span></label>
+            <label><input type="checkbox" class="bl-ex-part" value="temperature"><span>temperature</span></label>
+            <label><input type="checkbox" class="bl-ex-part" value="xy"><span>x, y</span></label>
+            <label><input type="checkbox" class="bl-ex-part" value="date"><span>date</span></label></span></div>
+        <div class="ir"><span class="hint">prefix</span><input type="text" id="bl-ex-prefix" style="width:120px" /><span class="hint">postfix</span><input type="text" id="bl-ex-postfix" style="width:120px" />
+          <span class="hint">folder</span><input type="text" id="bl-ex-folder" placeholder="blank = 1D/&lt;det&gt;/exports/&lt;format&gt;" style="width:260px" />
+          <label class="inline" style="gap:6px"><input type="checkbox" id="bl-ex-over" checked><span>overwrite</span></label></div>
+        <span class="fnote">Copies; the platform's own .dat files are always written. q in 1/nm (2θ units: not exported).</span></div>
+
+      <label class="keep">2D images</label>
+      <div class="cell keep"><div class="sp-chk">
+          <label><input type="checkbox" class="bl-im-kind" value="detector"><span>detector image</span></label>
+          <label><input type="checkbox" class="bl-im-kind" value="qmap"><span>q-map</span></label>
+          <label><input type="checkbox" class="bl-im-kind" value="cake"><span>cake (q, χ)</span></label></div>
+        <div class="ir"><span class="hint">figures</span><span class="sp-chk">
+            <label><input type="checkbox" class="bl-im-fmt" value="png" checked><span>png</span></label>
+            <label><input type="checkbox" class="bl-im-fmt" value="jpg"><span>jpg</span></label>
+            <label><input type="checkbox" class="bl-im-fmt" value="tif"><span>tif</span></label>
+            <label><input type="checkbox" class="bl-im-fmt" value="pdf"><span>pdf</span></label>
+            <label><input type="checkbox" class="bl-im-fmt" value="svg"><span>svg</span></label></span>
+          <span class="hint">arrays</span><span class="sp-chk">
+            <label><input type="checkbox" class="bl-im-data" value="npz"><span>npz</span></label>
+            <label><input type="checkbox" class="bl-im-data" value="tif"><span>32-bit tif</span></label>
+            <label><input type="checkbox" class="bl-im-data" value="edf"><span>edf</span></label></span></div>
+        <div class="ir"><span class="hint">for</span><select id="bl-im-every" style="width:300px">
+            <option value="scan" selected>the first frame of each scan (default)</option><option value="frame">every frame</option></select></div>
+        <span class="fnote">Counts per pixel, gaps and mask white, in …/Reduction/2D/.</span></div>
     </div>
     <div class="cguide" hidden>
       <div class="gsec"><h4>What it does</h4><p>Writes the per-measurement files and, when asked, SAXS and WAXS as one curve.</p></div>
@@ -472,6 +581,8 @@ function bl15Sync(){
   show('bl-dark-fixed', v('bl-diode-dark')==='fixed');
   document.getElementById('cfg-npt').disabled = v('bl-npt-mode')!=='fixed';
   show('bl-bg-table-box', v('bl-bg')==='table');
+  show('bl-geo-box', v('bl-geo-mode')==='date');
+  document.getElementById('bl-log-points').disabled = v('bl-npt-mode')!=='log';
   var u=(document.querySelector('#bl-units .norm-pill.active')||{dataset:{u:'relative'}}).dataset.u;
   show('bl-units-box', u!=='relative');
   var on=document.getElementById('bl-post-on').checked;
@@ -494,8 +605,27 @@ function bl15GetConfig(){
     diode_dark: g('bl-diode-dark'), i0_dark_per_s: f('bl-i0-dark-s',0), bstop_dark_per_s: f('bl-bstop-dark-s',0),
     transmission_ref: g('bl-tref'), sensor_efficiency: ch('bl-sensor-eff'), self_absorption: ch('bl-self-abs'),
     npt_mode: g('bl-npt-mode'),
+    self_absorption_geometry: g('bl-sa-geo'), air_path_mm: {saxs: f('bl-air-saxs',0), waxs: f('bl-air-waxs',0)},
+    geometry_by_date: g('bl-geo-mode')==='date' ? bl15GeoRows(g('bl-geo-table')) : [],
+    integration: {method: g('bl-method'), curve_ends: f('bl-ends',0.05), statistic: g('bl-stat'),
+      clip_sigma: f('bl-clip-sigma',3), clip_iter: f('bl-clip-iter',5), percentile: f('bl-percentile',50),
+      log_points: f('bl-log-points',300), rebin: g('bl-rebin'), rebin_n: f('bl-rebin-n',3), rebin_per_decade: f('bl-rebin-dec',60),
+      fit_copy: ch('bl-fitcopy'), fit_copy_points: f('bl-fitcopy-n',250),
+      sectors: ch('bl-it-sectors'), sector_centres_deg: g('bl-sec-c').split(/[ ,;]+/).filter(Boolean).map(Number).filter(isFinite),
+      sector_half_width_deg: f('bl-sec-w',15),
+      azimuthal: ch('bl-it-azim'), azimuthal_q: [f('bl-az-q0',0.5), f('bl-az-q1',0.8)], azimuthal_bins: f('bl-az-n',360),
+      cake: ch('bl-it-cake'), cake_bins: [f('bl-cake-q',500), f('bl-cake-c',360)],
+      qmap: ch('bl-it-qmap'), qmap_bins: [f('bl-qmap-x',500), f('bl-qmap-y',500)],
+      cuts: ch('bl-it-cuts'), cut_dir: g('bl-cut-dir'), cut_width_px: f('bl-cut-w',5), cut_offset_px: f('bl-cut-off',0),
+      gisaxs: ch('bl-it-gi'), alpha_i_deg: f('bl-gi-ai',0.2), yoneda_qz: fn('bl-gi-qz'), gi_width: f('bl-gi-w',0.05),
+      coarse_2d: f('bl-coarse',1)},
+    exports: {level: g('bl-ex-level'), ascii: ch('bl-ex-ascii'), ascii2d: ch('bl-ex-ascii2d'), pdh: ch('bl-ex-pdh'),
+      atsas: ch('bl-ex-atsas'), nexus: ch('bl-ex-nexus'), nexus_zip: ch('bl-ex-zip'), folder: g('bl-ex-folder'),
+      prefix: g('bl-ex-prefix'), postfix: g('bl-ex-postfix'), overwrite: ch('bl-ex-over'),
+      parts: bl15Checked('.bl-ex-part').length ? bl15Checked('.bl-ex-part') : ['file']},
+    images_2d: {kinds: bl15Checked('.bl-im-kind'), formats: bl15Checked('.bl-im-fmt'), data: bl15Checked('.bl-im-data'), every: g('bl-im-every')},
     post: {enabled: ch('bl-post-on'), positions: g('bl-positions')==='1', outlier_k: f('bl-outlier-k',5),
-           outlier_min: f('bl-outlier-min',3)/100, wait_min: f('bl-wait',30),
+           outlier_min: f('bl-outlier-min',3)/100, wait_min: f('bl-wait',30), error: g('bl-post-error'),
            background: g('bl-bg'), background_table: tbl, units: u, sample_table: g('bl-sample-table'),
            composition: g('bl-composition'), density_g_cm3: fn('bl-density'), thickness_mm: fn('bl-thickness'),
            absolute_factor: fn('bl-K'), merge: g('bl-merge'), reliable_rel: f('bl-reliable',15)/100, end_trim: f('bl-endtrim',3)/100}
@@ -519,8 +649,30 @@ function bl15SetConfig(c){
   s('bl-diode-dark', b.diode_dark); s('bl-i0-dark-s', b.i0_dark_per_s); s('bl-bstop-dark-s', b.bstop_dark_per_s);
   s('bl-tref', b.transmission_ref); k('bl-sensor-eff', b.sensor_efficiency!==false); k('bl-self-abs', b.self_absorption!==false);
   s('bl-npt-mode', b.npt_mode||'fixed');
+  s('bl-sa-geo', b.self_absorption_geometry||'flat');
+  var ap=b.air_path_mm||{}; s('bl-air-saxs', ap.saxs||0); s('bl-air-waxs', ap.waxs||0);
+  var gd=b.geometry_by_date||[]; s('bl-geo-mode', gd.length?'date':'one');
+  s('bl-geo-table', gd.map(function(r){return (r.from||'').replace('T',' ')+' = '+(r.saxs||'')+', '+(r.waxs||'');}).join('\n'));
+  var it=b.integration||{};
+  s('bl-method', it.method); s('bl-ends', it.curve_ends); s('bl-stat', it.statistic); s('bl-clip-sigma', it.clip_sigma);
+  s('bl-clip-iter', it.clip_iter); s('bl-percentile', it.percentile); s('bl-log-points', it.log_points); s('bl-rebin', it.rebin);
+  s('bl-rebin-n', it.rebin_n); s('bl-rebin-dec', it.rebin_per_decade); k('bl-fitcopy', it.fit_copy); s('bl-fitcopy-n', it.fit_copy_points);
+  k('bl-it-sectors', it.sectors); if(it.sector_centres_deg) s('bl-sec-c', it.sector_centres_deg.join(', ')); s('bl-sec-w', it.sector_half_width_deg);
+  k('bl-it-azim', it.azimuthal); if(it.azimuthal_q){s('bl-az-q0', it.azimuthal_q[0]); s('bl-az-q1', it.azimuthal_q[1]);} s('bl-az-n', it.azimuthal_bins);
+  k('bl-it-cake', it.cake); if(it.cake_bins){s('bl-cake-q', it.cake_bins[0]); s('bl-cake-c', it.cake_bins[1]);}
+  k('bl-it-qmap', it.qmap); if(it.qmap_bins){s('bl-qmap-x', it.qmap_bins[0]); s('bl-qmap-y', it.qmap_bins[1]);}
+  k('bl-it-cuts', it.cuts); s('bl-cut-dir', it.cut_dir); s('bl-cut-w', it.cut_width_px); s('bl-cut-off', it.cut_offset_px);
+  k('bl-it-gi', it.gisaxs); s('bl-gi-ai', it.alpha_i_deg); s('bl-gi-qz', it.yoneda_qz==null?'':it.yoneda_qz); s('bl-gi-w', it.gi_width);
+  s('bl-coarse', it.coarse_2d);
+  var ex=b.exports||{};
+  s('bl-ex-level', ex.level); k('bl-ex-ascii', ex.ascii); k('bl-ex-ascii2d', ex.ascii2d); k('bl-ex-pdh', ex.pdh); k('bl-ex-atsas', ex.atsas);
+  k('bl-ex-nexus', ex.nexus); k('bl-ex-zip', ex.nexus_zip!==false); s('bl-ex-folder', ex.folder); s('bl-ex-prefix', ex.prefix);
+  s('bl-ex-postfix', ex.postfix); k('bl-ex-over', ex.overwrite!==false); bl15SetChecked('.bl-ex-part', ex.parts||['file']);
+  var im=b.images_2d||{};
+  bl15SetChecked('.bl-im-kind', im.kinds||[]); bl15SetChecked('.bl-im-fmt', im.formats||['png']); bl15SetChecked('.bl-im-data', im.data||[]);
+  s('bl-im-every', im.every);
   var p=b.post||{};
-  k('bl-post-on', p.enabled); s('bl-positions', p.positions===false?'0':'1');
+  k('bl-post-on', p.enabled); s('bl-positions', p.positions===false?'0':'1'); s('bl-post-error', p.error||'poisson');
   s('bl-outlier-k', p.outlier_k); s('bl-outlier-min', pct(p.outlier_min)); s('bl-wait', p.wait_min);
   s('bl-bg', p.background);
   var t=p.background_table||{}; s('bl-bg-table', Object.keys(t).map(function(x){return x+' = '+t[x];}).join('\n'));
@@ -529,6 +681,14 @@ function bl15SetConfig(c){
   s('bl-density', p.density_g_cm3); s('bl-thickness', p.thickness_mm); s('bl-K', p.absolute_factor);
   s('bl-merge', p.merge); s('bl-reliable', pct(p.reliable_rel)); s('bl-endtrim', pct(p.end_trim));
   bl15Sync();
+}
+
+function bl15Checked(sel){return Array.prototype.slice.call(document.querySelectorAll(sel+':checked')).map(function(x){return x.value;});}
+function bl15SetChecked(sel, vals){document.querySelectorAll(sel).forEach(function(x){x.checked=vals.indexOf(x.value)>=0;});}
+function bl15GeoRows(txt){   // "2026-12-02 14:30 = SAXS.poni, WAXS.poni" per line
+  return txt.split('\n').map(function(l){var p=l.split('='); if(p.length<2) return null;
+    var f=p.slice(1).join('=').split(','); var t=p[0].trim().replace(' ','T');
+    return t ? {from: t, saxs: (f[0]||'').trim(), waxs: (f[1]||'').trim()} : null;}).filter(Boolean);
 }
 
 function _esc(x){return String(x==null?'':x).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}

@@ -61,7 +61,13 @@ BL15_DEFAULTS = {
     "sensor_efficiency": True, "sensor_um": {"saxs": 450.0, "waxs": 450.0},
     "self_absorption": True, "self_absorption_min_deg": 0.0,
     "reduce_darks": False,            # step 1: dark scans give the diode darks only
-    "npt_mode": "fixed",              # step 6: fixed (npt_radial) / auto (radial pixels / 2)
+    "npt_mode": "fixed",              # step 6: fixed (npt_radial) / auto (radial pixels / 2) / log
+    "self_absorption_geometry": "flat",   # step 5: flat (plate normal to the beam) / cap (vertical capillary)
+    "air_path_mm": {"saxs": 0.0, "waxs": 0.0},   # step 5: air in front of a detector outside vacuum (0 = none)
+    "geometry_by_date": [],           # step 4: [{from: ISO time, saxs: .poni, waxs: .poni}]; empty = poni_files
+    "integration": {},                # step 6: bl15/extras.py INTEGRATION_DEFAULTS
+    "exports": {},                    # step 9: bl15/extras.py EXPORT_DEFAULTS
+    "images_2d": {},                  # step 9: bl15/extras.py IMAGE_DEFAULTS
 }
 
 
@@ -746,6 +752,7 @@ class Experiment:
             "thickness_m":               thickness_m,
             "calibration_factor":        self.calibration_factor,
             "count_time_s":              t,
+            "frame_index":               name.index,
             "diode_dark": ({"i0_per_s": i0_dark_s, "bstop_per_s": bs_dark_s, "from": dark_src}
                            if i0_dark_s is not None else {"i0": self.i0_offset, "bstop": self.bstop_offset, "from": "offsets"}),
             "empty_beam": ({"bstop_over_i0": empty[0], "scan": empty[1]} if empty is not None else None),
@@ -793,7 +800,9 @@ class Experiment:
             efficiency=bool(self.bl.get("sensor_efficiency", True)), sensor_um=float(sensor or 450.0),
             self_absorption=bool(self.bl.get("self_absorption", True)),
             self_absorption_min_deg=float(self.bl.get("self_absorption_min_deg") or 0),
-            user_flat=getattr(self, f"{det}_flat"))
+            user_flat=getattr(self, f"{det}_flat"),
+            geometry=str(self.bl.get("self_absorption_geometry") or "flat"),
+            air_mm=float((self.bl.get("air_path_mm") or {}).get(det) or 0.0))
         npt = self.npt_radial
         if str(self.bl.get("npt_mode", "fixed")) == "auto":
             npt = bl15_pixels.auto_points(ai, shape)
@@ -840,18 +849,55 @@ class Experiment:
           corrections – I0/bstop/transmission/thickness/normalization_factor
           ctemp       – sample temperature float or None
         """
-        detector_data = q = intensity = error = None
+        return self._process(raw_file_path, "saxs")
+
+    def process_waxs_file(self, raw_file_path: Path) -> dict:
+        """Same as process_saxs_file but for the WAXS detector."""
+        return self._process(raw_file_path, "waxs")
+
+    def _ai_for(self, det: str, raw_file_path: Path):
+        """Step 4, geometry per run: the .poni valid at the time of the frame (bl15.geometry_by_date,
+        entries {from: ISO time, saxs: file, waxs: file}), else the one .poni of the detector."""
+        table = self.bl.get("geometry_by_date") or []
+        if table:
+            import datetime as _dt                                     # noqa: PLC0415
+            try:
+                t = raw_file_path.stat().st_mtime
+            except OSError:
+                t = None
+            best = None
+            for row in table:
+                try:
+                    t0 = _dt.datetime.fromisoformat(str(row.get("from"))).timestamp()
+                except (TypeError, ValueError):
+                    continue
+                if row.get(det) and t is not None and t >= t0 and (best is None or t0 > best[0]):
+                    best = (t0, row[det])
+            if best is not None:
+                cache = self.__dict__.setdefault("_ai_by_poni", {})
+                if best[1] not in cache:
+                    cache[best[1]] = pyFAI.load(str(self.poni_directory / best[1]))
+                    self._log(f"  {det.upper()}: geometry {best[1]} from {_dt.datetime.fromtimestamp(best[0]):%Y-%m-%d %H:%M}", "info")
+                return cache[best[1]]
+        return getattr(self, f"ai_{det}")
+
+    def _process(self, raw_file_path: Path, det: str) -> dict:
+        from .bl15 import extras as bl15_extras                       # noqa: PLC0415
+        D = det.upper()
+        detector_data = q = intensity = error = px = None
         try:
-            detector_data = read_raw_file.read_detector_image(
-                raw_file_path, self.detector_shapes["saxs"]
-            )
-            metadata    = self._read_metadata(raw_file_path, "SAXS")
+            detector_data = read_raw_file.read_detector_image(raw_file_path, self.detector_shapes[det])
+            metadata    = self._read_metadata(raw_file_path, D)
             corrections = self._compute_corrections(metadata, raw_file_path)
             ctemp       = _extract_ctemp(metadata)
-
-            output_path = self._make_output_path(raw_file_path, "SAXS", self.saxs_prefix)
-            self._energy_check(raw_file_path, self.ai_saxs, "SAXS")
-            mask, flat, npt = self._pixel_inputs("saxs", detector_data, self.ai_saxs, corrections)
+            prefix      = self.saxs_prefix if det == "saxs" else self.waxs_prefix
+            output_path = self._make_output_path(raw_file_path, D, prefix)
+            ai = self._ai_for(det, raw_file_path)
+            self._energy_check(raw_file_path, ai, D)
+            mask, flat, npt = self._pixel_inputs(det, detector_data, ai, corrections)
+            opt = bl15_extras.merged(self.bl.get("integration"), bl15_extras.INTEGRATION_DEFAULTS)
+            dark = getattr(self, f"{det}_dark")
+            nf = corrections["normalization_factor"]
 
             # ERROR PROPAGATION: `error_model` (config.yml) sets how pyFAI
             # computes `error` here — "poisson" gives sigma_i^2 = max(1, signal_i)
@@ -860,36 +906,64 @@ class Experiment:
             # the literature recommends, and Pauw 2013 (10.1088/0953-8984/25/38/383201)
             # / Sedlak, Bruetzel & Lipfert 2017 (10.1107/S1600576717003077) for the
             # underlying theory.
-            q, intensity, error = self.ai_saxs.integrate1d(
+            q, intensity, error = ai.integrate1d(
                 detector_data, npt,
                 unit=self.unit,
                 correctSolidAngle=self.correct_solid_angle,
                 polarization_factor=self.polarization_factor,
                 radial_range=self.radial_range,
                 azimuth_range=self.azimuth_range,
-                dark=self.saxs_dark,
+                dark=dark,
                 flat=flat,
                 dummy=self.dummy,
                 delta_dummy=self.delta_dummy,
                 error_model=self.error_model,
                 mask=mask,
-                normalization_factor=corrections["normalization_factor"],
+                normalization_factor=nf,
+                method=bl15_extras.method(opt),
                 # Write to a .part first: the footer is appended in a SECOND
                 # open, so a watcher that read the final path in between saw a
                 # complete-looking .dat with NO metadata (no transmission, no
                 # thickness) — and marked it done forever.
                 filename=str(_part_path(output_path)),
             )
+            part = _part_path(output_path)
+            # step 6: pixel statistic / log bins / curve ends / rebinning (same pixels, same corrections)
+            npt_mode = str(self.bl.get("npt_mode", "fixed"))
+            kinds = list((self.bl.get("images_2d") or {}).get("kinds") or [])
+            want_images = bool(kinds) and ((self.bl.get("images_2d") or {}).get("every", "scan") == "frame"
+                                           or not (corrections.get("frame_index") or 0))
+            need_px = (opt["statistic"] != "mean" or npt_mode == "log" or opt["qmap"] or opt["cuts"] or opt["gisaxs"]
+                       or opt["cake"] or opt["azimuthal"]
+                       or want_images or (bl15_extras.any_export(self.bl.get("exports")) and
+                                          bl15_extras.merged(self.bl.get("exports"), bl15_extras.EXPORT_DEFAULTS)["ascii2d"]))
+            if need_px:
+                px = bl15_extras.Pixels(ai, detector_data, mask, flat, nf, dark, self.correct_solid_angle,
+                                        self.polarization_factor)
+            static = getattr(self, f"{det}_mask")
+            static = (np.asarray(static, bool) if static is not None else np.zeros(detector_data.shape, bool)) | (detector_data < 0)
+            q2, I2, s2, notes = bl15_extras.radial(ai, px, np.asarray(q), np.asarray(intensity), np.asarray(error),
+                                                   opt, self.unit, npt_mode, static, detector_data.shape)
+            if notes or len(q2) != len(q):
+                bl15_extras.rewrite_rows(part, q2, I2, s2, notes)
+            q, intensity, error = q2, I2, s2
+            corrections["npt"] = int(len(q))
             try:
-                _assert_has_signal(intensity, raw_file_path, "SAXS", self._log)
+                _assert_has_signal(intensity, raw_file_path, D, self._log)
             except ValueError:
                 # Discard the .part, or a rejected frame leaves a stub behind on
                 # every poll for the rest of the beamtime.
-                _part_path(output_path).unlink(missing_ok=True)
+                part.unlink(missing_ok=True)
                 raise
-            _append_metadata_to_dat(_part_path(output_path), metadata)
-            _part_path(output_path).replace(output_path)      # atomic publish
+            _append_metadata_to_dat(part, metadata)
+            part.replace(output_path)      # atomic publish
 
+            # the rest never stops the frame: extras, exports, images
+            try:
+                self._outputs(det, raw_file_path, output_path, ai, detector_data, mask, flat, nf, dark, opt, npt,
+                              q, intensity, error, corrections, ctemp, px, want_images, kinds)
+            except Exception as exc:                                   # noqa: BLE001
+                self._note(f"extras-{det}", f"{D}: extra integrations / exports skipped: {exc}")
             return {
                 "filename":    output_path.name,
                 "corrections": corrections,
@@ -897,64 +971,44 @@ class Experiment:
             }
         finally:
             # Free every large array immediately — the caller gets nothing back
-            del detector_data, q, intensity, error
+            del detector_data, q, intensity, error, px
             gc.collect()
 
-    def process_waxs_file(self, raw_file_path: Path) -> dict:
-        """Same as process_saxs_file but for the WAXS detector."""
-        detector_data = q = intensity = error = None
-        try:
-            detector_data = read_raw_file.read_detector_image(
-                raw_file_path, self.detector_shapes["waxs"]
-            )
-            metadata    = self._read_metadata(raw_file_path, "WAXS")
-            corrections = self._compute_corrections(metadata, raw_file_path)
-            ctemp       = _extract_ctemp(metadata)
-
-            output_path = self._make_output_path(raw_file_path, "WAXS", self.waxs_prefix)
-            self._energy_check(raw_file_path, self.ai_waxs, "WAXS")
-            mask, flat, npt = self._pixel_inputs("waxs", detector_data, self.ai_waxs, corrections)
-
-            # ERROR PROPAGATION: same Poisson error model as SAXS above — see
-            # docs/ERROR_PROPAGATION.md §2. Note the WAXS mask is currently
-            # null (config.yml), so unmasked dead pixels feed straight into
-            # both intensity and this error estimate; the doc flags this.
-            q, intensity, error = self.ai_waxs.integrate1d(
-                detector_data, npt,
-                unit=self.unit,
-                correctSolidAngle=self.correct_solid_angle,
-                polarization_factor=self.polarization_factor,
-                radial_range=self.radial_range,
-                azimuth_range=self.azimuth_range,
-                dark=self.waxs_dark,
-                flat=flat,
-                dummy=self.dummy,
-                delta_dummy=self.delta_dummy,
-                error_model=self.error_model,
-                mask=mask,
-                normalization_factor=corrections["normalization_factor"],
-                # Write to a .part first: the footer is appended in a SECOND
-                # open, so a watcher that read the final path in between saw a
-                # complete-looking .dat with NO metadata (no transmission, no
-                # thickness) — and marked it done forever.
-                filename=str(_part_path(output_path)),
-            )
-            try:
-                _assert_has_signal(intensity, raw_file_path, "WAXS", self._log)
-            except ValueError:
-                _part_path(output_path).unlink(missing_ok=True)
-                raise
-            _append_metadata_to_dat(_part_path(output_path), metadata)
-            _part_path(output_path).replace(output_path)      # atomic publish
-
-            return {
-                "filename":    output_path.name,
-                "corrections": corrections,
-                "ctemp":       ctemp,
-            }
-        finally:
-            del detector_data, q, intensity, error
-            gc.collect()
+    def _outputs(self, det, raw, output_path, ai, img, mask, flat, nf, dark, opt, npt, q, I, s,
+                 corrections, ctemp, px, want_images, kinds) -> None:
+        """Step 6 extra integration types, step 9 exports and 2D images of one frame."""
+        from .bl15 import extras as bl15_extras                       # noqa: PLC0415
+        D = det.upper()
+        types = [k for k in ("sectors", "azimuthal", "cake", "qmap", "cuts", "gisaxs") if opt[k]]
+        exd = self.bl.get("exports") or {}
+        e = bl15_extras.merged(exd, bl15_extras.EXPORT_DEFAULTS)
+        ext = {}
+        if types or e["ascii2d"]:
+            o2 = {**opt, "qmap": opt["qmap"] or bool(e["ascii2d"] and bl15_extras.any_export(exd))}
+            ext = bl15_extras.extras(ai, img, mask, flat, nf, dark, o2, unit=self.unit, npt=npt,
+                                     q_range=self.radial_range, solid_angle=self.correct_solid_angle,
+                                     polarization=self.polarization_factor, px=px)
+            keep = {k: v for k, v in ext.items() if opt["qmap"] or k != "qmap"}
+            if keep:
+                bl15_extras.write_extras(output_path, keep, raw.name)
+        if opt["fit_copy"] and len(q) > 20 and self.unit in bl15_extras.TO_NM:
+            from .saxspoint.rebin import rebin_log                    # noqa: PLC0415
+            lq, lI, ls = rebin_log(q, I, s, points=int(opt["fit_copy_points"]))
+            bl15_extras.write_dat(output_path.parent / "extra" / f"{output_path.stem}_log.dat", lq, lI, ls,
+                                  [f"log-binned copy of {output_path.name} for fitting ({len(lq)} points)"], self.unit)
+        name = bl15_scans.parse_frame(raw, self.saxs_prefix if det == "saxs" else self.waxs_prefix,
+                                      getattr(self, "data_format", ".raw"))
+        if bl15_extras.any_export(exd) and e["level"] in ("frame", "both"):
+            meta = bl15_extras.export_meta(name, ai, corrections, ctemp)
+            bl15_extras.export(output_path.parent.parent, output_path.stem, q, I, s, self.unit, meta, exd,
+                               qmap=ext.get("qmap"))
+        if want_images and px is not None:
+            im = self.bl.get("images_2d") or {}
+            folder = output_path.parent / "2D"
+            t = corrections.get("count_time_s")
+            title = f"{output_path.stem}" + (f", {t:g} s" if t and np.isfinite(t) else "")
+            bl15_extras.images(px, kinds, folder / output_path.stem, title,
+                               im.get("formats") or ["png"], im.get("data") or [])
 
 
 # ─────────────────────────────────────────────────────────────────────────────

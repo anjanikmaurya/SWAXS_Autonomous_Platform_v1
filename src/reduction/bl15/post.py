@@ -60,6 +60,7 @@ DEFAULTS = {
     "absolute_factor": None,       # K (typed); None: relative per mass or thickness
     "sample_table": "",            # CSV / Excel with composition, density, thickness_mm
     "composition": "", "density_g_cm3": None, "thickness_mm": None,
+    "error": "poisson",            # poisson / max (the larger of Poisson and the frame spread, 5 or more frames)
     "merge": "separate",           # separate / one
     "reliable_rel": 0.15, "end_trim": 0.03,
 }
@@ -160,7 +161,7 @@ def mean_curve(I: np.ndarray, s: np.ndarray):
     return Im, sm
 
 
-def combine(m: Measurement, k: float, floor: float, by_position: bool = True) -> Measurement:
+def combine(m: Measurement, k: float, floor: float, by_position: bool = True, error: str = "poisson") -> Measurement:
     q0 = m.frames[0].q
     groups: dict = {}
     for f in m.frames:
@@ -176,6 +177,13 @@ def combine(m: Measurement, k: float, floor: float, by_position: bool = True) ->
             if b:
                 m.left_out.append((f.path.name, w))
         Im, sm = mean_curve(I[~bad], s[~bad])
+        if error == "max" and (~bad).sum() >= 5:
+            # the larger of the counting error and the spread of the frames (standard error of the mean):
+            # a drift or a moving sample within a position shows up in the error bars
+            with np.errstate(all="ignore"), warnings.catch_warnings():
+                warnings.simplefilter("ignore", RuntimeWarning)
+                spread = np.nanstd(I[~bad], axis=0, ddof=1) / np.sqrt(np.sum(np.isfinite(I[~bad]), axis=0))
+            sm = np.fmax(sm, spread)
         pos_I.append(Im); pos_s.append(sm); pos_names.append(pos)
         Ts = [f.T for f, b in zip(fs, bad) if not b and f.T is not None]
         pos_T.append(float(np.mean(Ts)) if Ts else np.nan)
@@ -250,7 +258,7 @@ def run(experiment, project_root: Path, log=lambda m, t="info": None, force: boo
         sc = index.scan_of(bl15_scans.parse_frame(r, "", experiment.data_format).stem)
         if sc is not None:
             raw_count[(det_, sc.name.stem)] = raw_count.get((det_, sc.name.stem), 0) + 1
-    fopts = {k: v for k, v in opt.items() if k != "enabled"}
+    fopts = {**{k: v for k, v in opt.items() if k != "enabled"}, "exports": experiment.bl.get("exports")}
 
     # 1. the complete measurements and their fingerprints (no curves read)
     by_det: dict = {}
@@ -291,7 +299,7 @@ def run(experiment, project_root: Path, log=lambda m, t="info": None, force: boo
                 q, I, s = read_dat(f)
                 m.frames.append(Frame(f, q, I, s, _frame_T(experiment, raws.get((m.det, f.name)), m.det),
                                       sc.name.position_key))
-            combine(m, float(opt["outlier_k"]), float(opt["outlier_min"]), bool(opt["positions"]))
+            combine(m, float(opt["outlier_k"]), float(opt["outlier_min"]), bool(opt["positions"]), str(opt.get("error", "poisson")))
         return m
 
     # 3. steps 7 and 8 for what changed
@@ -305,6 +313,7 @@ def run(experiment, project_root: Path, log=lambda m, t="info": None, force: boo
                 "positions": m.positions, "positions_left_out": "; ".join(m.positions_left_out) or "none",
                 "transmission": "" if m.T is None else f"{m.T:.5f}"}
         write_dat(out_root / det / "Combined" / f"{sample}_{det}.dat", m.q, m.I, m.s, unit, base)
+        _export(experiment, out_root / det, f"{sample}_{det}", m.q, m.I, m.s, sample, det)
         written += 1
         row = {**base, "background": "", "T_sample": "", "units": "relative", "divide": "", "note": ""}
         if m.bg is not None:
@@ -321,6 +330,7 @@ def run(experiment, project_root: Path, log=lambda m, t="info": None, force: boo
             write_dat(out_root / det / "Subtracted" / f"{sample}_{det}_sub.dat", m.q, I, s, unit,
                       {**base, "background": bg.sample, "background_scale": 1.0, "T_sample": row["T_sample"],
                        "units": row["units"], "note": row["note"]})
+            _export(experiment, out_root / det, f"{sample}_{det}_sub", m.q, I, s, sample, det)
             written += 1
             m.sub = (I, s, row["units"])
         report.append(row)
@@ -439,12 +449,26 @@ def _merge_detectors(experiment, by_det, opt, out_root: Path, log, load, project
             write_dat(out_root / "SAXS" / folder / f"{sample}_SWAXS{tag}.dat", c.q / f, c.I, c.sigma, experiment.unit,
                       {"sample": sample, "parts": "SAXS + WAXS", "units": units,
                        "overlap_ratios": "; ".join(ov) or "no overlap (the detectors do not share a q range)"})
+            _export(experiment, out_root / "SAXS", f"{sample}_SWAXS{tag}", c.q / f, c.I, c.sigma, sample, "SAXS")
             n += 1
             for o in info.get("overlaps", []):
                 if abs(o["ratio"] - 1) > 0.1:
                     log(f"  ⚠ {sample}: SAXS / WAXS overlap ratio {o['ratio']:.3f}: the detectors do not agree "
                         "(check the transmission and the geometry); not rescaled", "warn")
     return n
+
+
+def _export(experiment, det_root: Path, base: str, q, I, s, sample: str, det: str) -> None:
+    """Step 9 exports of a per-measurement curve (exports.level measurement or both)."""
+    from . import extras                                               # noqa: PLC0415
+    d = experiment.bl.get("exports") or {}
+    if not extras.any_export(d) or extras.merged(d, extras.EXPORT_DEFAULTS)["level"] not in ("measurement", "both"):
+        return
+    ai = experiment.ai_saxs if det == "SAXS" else experiment.ai_waxs
+    ok = np.isfinite(I)
+    extras.export(det_root, base, np.asarray(q)[ok], np.asarray(I)[ok], np.asarray(s)[ok], experiment.unit,
+                  {"sample": base, "wavelength_nm": float(ai.wavelength) * 1e9, "sdd_stored_mm": float(ai.dist) * 1e3},
+                  {**d, "ascii2d": False})
 
 
 def _write_report(path: Path, rows: list[dict]) -> None:

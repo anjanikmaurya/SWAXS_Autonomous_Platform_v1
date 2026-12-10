@@ -49,15 +49,22 @@ names in `config.yml`; the new settings are under `bl15:`.
    sample-moved flag (bstop / i0, 2 %), error model.
 4. **Geometry, energy and q calibration**: SAXS / WAXS .poni, energy (keV),
    energy check against the .pdi LAMBDA (0.1 %), **Run the q check** on the
-   reduced standards (0.5 %).
+   reduced standards (0.5 %); geometry per run (one .poni, or the .poni valid
+   from a given time: `bl15.geometry_by_date`).
 5. **Normalisation and transmission**: pills None / bstop (default) / i0 only /
    bstop × d (K); diode dark (from the dark scan per second, default; nearest
    dark scan; fixed per second; fixed offsets as before); transmission against
    the empty beam (nearest scan, default; first; typed i0 / bstop values);
    per-pixel factors (solid angle, sensor efficiency, self-absorption,
-   polarisation p = 0.95, flat field); compound, density, thickness.
-6. **Integration**: number of points (automatic = radial pixels ÷ 2, or fixed),
-   unit, q range, χ range.
+   polarisation p = 0.95, flat field); sample shape (flat plate or vertical
+   capillary); air path in front of each detector (mm); compound, density, thickness.
+6. **Integration**: number of points (automatic = radial pixels ÷ 2, fixed, or
+   log-spaced bins), unit, q range, χ range, pixel splitting (bbox as before /
+   full / none), pixel statistic (mean / sigma-clipped mean / median), curve ends
+   (0.05 × the median pixels per bin), rebinning (every n / n per decade), a
+   log-binned copy for fitting, and the SAXSpoint integration types: sectors,
+   azimuthal I(χ), cake, q-map, line cuts, GISAXS cuts (2D ones on an n × n
+   coarser grid if asked).
 7. **Positions, scans and repeats**: **Steps 7 to 9** on / off (off by default);
    one measurement per sample name; outliers (5 × MAD and 3 % in level); complete
    after every frame or 30 min.
@@ -65,7 +72,13 @@ names in `config.yml`; the new settings are under `bl15:`.
    (background role, table, empty beam); units relative / per mass / per volume
    with the sample table and K.
 9. **Merge and output**: separate files (default) or also one merged SAXS + WAXS
-   curve; reliable end (3 %, 15 %).
+   curve; reliable end (3 %, 15 %); error bars of steps 7 (Poisson, or the larger
+   of Poisson and the frame spread) are in step 7. **Also export** (every frame,
+   each combined curve, or both): ASCII (SAXSanalysis), the q-map as 2D ASCII,
+   PDH, ATSAS, NXcanSAS (.h5 / .h5z), names from file / sample / index /
+   temperature / x, y / date, prefix, postfix, folder. **2D images**: detector,
+   q-map, cake in png / jpg / tif / pdf / svg, arrays as npz / tif / edf, for the
+   first frame of each scan or every frame.
 
 **Save or load config (YAML)** is the last card. A `config.yml` without `bl15:`
 loads with a fixed number of points, as before.
@@ -150,6 +163,22 @@ its own).
 On Demo_Data (Run1): T of the PES supports 0.955-0.970 (± 0.003 over 90 frames;
 it was the raw ratio 0.45 before), Air 0.999, GC 0.80; LaB₆ rings within 0.12 %
 and AgBeh within 0.08 % of their known q.
+
+### BL 1-5 integration types and outputs (`extras.py`)
+On the same corrected pixels as the radial curve (dark, mask, flat factors, solid
+angle, polarisation, the frame's normalisation), written per frame:
+`1D/<det>/Reduction/extra/<stem>_<det>_<type>.dat` (`sector<angle>`, `azimuthal`,
+`cut_h`, `cut_v`, `gi_qy`, `gi_qz`, `log`) and `.txt` (`cake`: first row q, first
+column χ; `qmap`: SAXSanalysis 2D ASCII). Sectors are averaged with the opposite
+side (weights 1/σ²). The cake, I(χ) and q-map are binned from the corrected
+pixels (no pixel splitting across χ = ±180°, where the WAXS detector sits). χ as
+pyFAI, q in nm⁻¹. Exports in `1D/<det>/exports/<format>/` (q in 1/nm; not for
+2θ units); images in `1D/<det>/Reduction/2D/`. Pixel statistic or log bins
+replace pyFAI's mean with `saxspoint.pixels.bin1d` on the same pixels. Curve ends
+use the static mask (mask file and gaps), so every frame of a detector has the
+same bins. On Demo_Data the sectors and line cuts of PES are within 1 % of the
+radial curve; curve ends drop the first three SAXS bins at the beamstop edge
+(I up to 2 × 10⁴, from a few pixels) and the high-q corner bins.
 
 ### BL 1-5 steps 7 to 9 (`post.py`, `bl15.post.enabled`, off by default)
 After each Run and each watch pass, per complete measurement (sample name):

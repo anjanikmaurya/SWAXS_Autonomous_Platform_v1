@@ -7,6 +7,19 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### BL 1-5: every SAXSpoint integration type and output format
+
+- Step 6 (`src/reduction/bl15/extras.py`): sectors (with the opposite side), azimuthal I(χ), cake, q-map,
+  line cuts, GISAXS cuts, an n × n coarser grid for the 2D ones; pixel statistic (mean / clipped mean / median),
+  log-spaced bins, pixel splitting (bbox as before / full / none), rebinning, a log copy for fitting.
+- Curve ends on by default (0.05 × the median pixels per bin): the beamstop-edge and corner bins are no longer
+  written. Golden reference of `test_demo_pipeline_regression` regenerated for it.
+- Step 5: vertical-capillary self-absorption, air path in front of a detector. Step 4: .poni by date.
+  Step 7: error bars as the larger of Poisson and the frame spread.
+- Step 9: exports ASCII, 2D ASCII, PDH, ATSAS, NXcanSAS (per frame, per combined curve, or both) and 2D images
+  (detector, q-map, cake; png / jpg / tif / pdf / svg; npz / tif / edf), with the SAXSpoint writers.
+- `process_saxs_file` / `process_waxs_file` share one `_process`; extras never stop a frame (logged once).
+
 ### BL 1-5 reduction in the nine SAXSpoint steps
 
 - The BL 1-5 Setup is now nine step cards with Settings and Guide tabs (`reduction/templates/_bl15_setup.html`,

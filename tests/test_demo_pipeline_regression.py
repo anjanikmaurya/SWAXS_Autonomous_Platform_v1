@@ -462,3 +462,52 @@ def test_bl15_steps_7_to_9_on_the_fixture(tmp_path):
     assert (out / "SAXS" / "Combined" / "Run1_PES_support_SWAXS.dat").is_file()
     assert (out / "bl15_report.csv").is_file() and r1["measurements"] == 4
     assert post.run(exp, project)["written"] == 0              # unchanged: nothing redone
+
+
+def test_bl15_integration_types_exports_and_images(tmp_path):
+    """Step 6 and 9: every SAXSpoint integration type, export format and 2D image on a BL 1-5 frame;
+    the sector and cut curves agree with the radial curve of an isotropic sample."""
+    from src.reduction.core import Experiment, run_pipeline
+    project = _build_project(tmp_path)
+    config = _build_config(project)
+    config["bl15"] = {
+        "integration": {"sectors": True, "azimuthal": True, "azimuthal_q": [0.5, 0.8], "cake": True, "qmap": True,
+                        "cuts": True, "gisaxs": True, "fit_copy": True, "coarse_2d": 2},
+        "exports": {"ascii": True, "ascii2d": True, "pdh": True, "atsas": True, "nexus": True, "parts": ["sample", "index"]},
+        "images_2d": {"kinds": ["detector", "qmap", "cake"], "formats": ["png"], "data": ["npz"]},
+    }
+    run_pipeline(config, experiment=Experiment(config))
+    red = project / "1D" / "SAXS" / "Reduction"
+    stem = f"{SAMPLE_KW}_0000_SAXS"
+    main = np.loadtxt(red / f"{stem}.dat", comments="#")
+    for t in ("sector0", "sector90", "cut_h", "cut_v", "azimuthal", "log", "gi_qz"):
+        assert (red / "extra" / f"{stem}_{t}.dat").is_file(), t
+    for t in ("cake", "qmap"):
+        assert (red / "extra" / f"{stem}_{t}.txt").is_file(), t
+    for t in ("sector0", "sector90"):
+        a = np.loadtxt(red / "extra" / f"{stem}_{t}.dat", comments="#")
+        sel = (a[:, 0] > 0.3) & (a[:, 0] < 1.5)
+        assert np.median(a[sel, 1] / np.interp(a[sel, 0], main[:, 0], main[:, 1])) == pytest.approx(1.0, abs=0.05)
+    ex = project / "1D" / "SAXS" / "exports"
+    for fmt, ext in (("ascii", ".dat"), ("ascii2d", ".txt"), ("pdh", ".pdh"), ("atsas", ".dat"), ("nexus", ".h5z")):
+        assert (ex / fmt / f"Run1_12CE_TMC_013_c_PES_support_0000{ext}").is_file(), fmt
+    for k in ("detector", "qmap", "cake"):
+        assert (red / "2D" / f"{stem}_{k}.png").is_file() and (red / "2D" / f"{stem}_{k}_data.npz").is_file()
+    assert not (red / "2D" / f"{SAMPLE_KW}_0001_SAXS_detector.png").exists()     # first frame of the scan only
+
+
+def test_bl15_curve_ends_drop_the_beamstop_edge(tmp_path):
+    """Step 6: bins fed by a few pixels at the beamstop edge are not written (they read far too high)."""
+    from src.reduction.core import Experiment, run_pipeline
+    project = _build_project(tmp_path)
+    config = _build_config(project)
+    run_pipeline(config, experiment=Experiment(config))
+    a = np.loadtxt(project / "1D" / "SAXS" / "Reduction" / f"{SAMPLE_KW}_0000_SAXS.dat", comments="#")
+    assert a.shape[0] < NPT_RADIAL and a[0, 0] > 0.04
+    config["bl15"] = {"integration": {"curve_ends": 0}}
+    project2 = _build_project(tmp_path / "b")
+    config2 = _build_config(project2)
+    config2["bl15"] = config["bl15"]
+    run_pipeline(config2, experiment=Experiment(config2))
+    b = np.loadtxt(project2 / "1D" / "SAXS" / "Reduction" / f"{SAMPLE_KW}_0000_SAXS.dat", comments="#")
+    assert b.shape[0] > a.shape[0]

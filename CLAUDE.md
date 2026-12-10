@@ -79,7 +79,7 @@ SWAXS_Autonomous_Platform_v1/
 │   │                           #     · correct · integrate · pixels · rebin · merge · panorama · calib_fit · export
 │   │                           #     · protocol · extras · pipeline · preview · settings · images · display · absolute (step 8 units) · sample_table (step 8 CSV/Excel)
 │   │                           #     · inspect (the Inspect tab) · tiles (tiles left out))
-│   │                           #   · bl15/ (SSRL BL 1-5 steps: scans · pixels · qcheck · post (steps 7-9))
+│   │                           #   · bl15/ (SSRL BL 1-5 steps: scans · pixels · qcheck · extras (integration types, exports, images) · post (steps 7-9))
 │   ├── utils/read_dat_metadata.py   # .dat parser (q, I, sigma + metadata footer)
 │   ├── background/core.py      # subtraction maths, truncate_rebin
 │   ├── quality/core.py         # grade_profile, score_metrics
@@ -310,6 +310,9 @@ bl15:
   sensor_efficiency: true
   self_absorption: true    # only with a true T (an empty beam)
   npt_mode: fixed          # absent key = fixed (npt_radial); the page saves auto
+  integration: {}          # step 6 extras: src/reduction/bl15/extras.py INTEGRATION_DEFAULTS (curve_ends 0.05 on)
+  exports: {}              # step 9: ASCII / 2D ASCII / PDH / ATSAS / NXcanSAS (EXPORT_DEFAULTS)
+  images_2d: {}            # step 9: detector / qmap / cake figures + arrays (IMAGE_DEFAULTS)
   post: {enabled: false}   # steps 7-9: src/reduction/bl15/post.py
 ```
 

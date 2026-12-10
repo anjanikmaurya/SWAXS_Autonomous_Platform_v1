@@ -140,3 +140,23 @@ def test_combine_averages_kept_frames_with_errors():
     np.testing.assert_allclose(m.I, I.mean(axis=0))
     np.testing.assert_allclose(m.s, s[0] / 2.0)            # sqrt(4 sigma^2) / 4
     assert m.T == pytest.approx(0.8) and m.positions == 1
+
+
+def test_error_max_takes_the_frame_spread_when_larger():
+    rng = np.random.default_rng(4)
+    q, I, s = _frames(6, rng)
+    I = I * (1 + 0.02 * np.arange(6))[:, None]             # a 2 % drift per frame: spread >> counting error
+    for err, bigger in (("poisson", False), ("max", True)):
+        m = post.Measurement("S", "SAXS")
+        for k in range(6):
+            m.frames.append(post.Frame(Path(f"f{k}.dat"), q, I[k], s[k], None, ""))
+        post.combine(m, 50.0, 0.5, error=err)
+        assert bool(np.median(m.s / (s[0] / np.sqrt(6))) > 1.5) == bigger
+
+
+def test_geometry_rows_and_export_names():
+    from src.reduction.bl15 import extras
+    ex = extras.export_options({"ascii": True, "parts": ["sample", "index"], "prefix": "p_"})
+    from src.reduction.saxspoint.export import export_name
+    assert export_name("x", {"sample": "Run1_FAU", "index": 3}, ex) == "p_Run1_FAU_0003"
+    assert extras.any_export({"pdh": True}) and not extras.any_export({})
