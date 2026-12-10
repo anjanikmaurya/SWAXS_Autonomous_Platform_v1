@@ -734,6 +734,8 @@ class Experiment:
                 "so transmission is provenance-only.", fname, T_sample
             )
 
+        if _has_air and T_sample > 1.02:            # step 5, transmission check (any thickness setting)
+            flags.append(f"T = {T_sample:.4f} above 1: check the dark and the empty-beam scan")
         transmission = np.clip(T_sample, 1e-6, 1.0)
 
         # Thickness — use configured value or derive via Beer-Lambert

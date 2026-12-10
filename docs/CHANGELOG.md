@@ -7,6 +7,15 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### BL 1-5 step 5 in the SAXSpoint 700 layout
+
+- Normalisation and transmission rows as on the SAXSpoint: Normalise by (pills, the active mode's formula only, ÷ ΔΩ
+  and per steradian), then the BL 1-5 rows the beamline needs (diode dark, transmission against the empty beam), then
+  transmission check, detector efficiency, self-absorption (with its 2θ limit and the capillary choice), air path,
+  polarisation (factor p or off), one thickness for all. Flat field moved to step 2 with the 2D dark.
+- T above 1 by more than 2 % against an empty beam is now a flag in the manifest with any thickness setting (it was
+  logged only when the thickness came from T).
+
 ### BL 1-5: detector file prefixes found from the files
 
 - The File prefix column is gone from Setup, step 1. With `saxs_filename_prefix` / `waxs_filename_prefix` blank,

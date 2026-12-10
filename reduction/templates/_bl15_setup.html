@@ -16,7 +16,9 @@
 .cguide ul{margin:0 0 6px;padding-left:20px}.cguide p{margin:0 0 6px}
 .cguide .gsec:first-child{grid-column:1/-1}.cguide .gref{font-size:13px;color:var(--muted)}.cguide a{color:var(--accent)}
 .bl-step.closed .fg,.bl-step.closed .ctabs,.bl-step.closed .cguide{display:none!important}
-.bl-step .cguide[hidden]{display:none!important}   /* .cguide sets display:grid, which beat the hidden attribute: the Guide showed under the Settings */
+.bl-step .cguide[hidden]{display:none!important}
+#blc5 .bl-norm-eq .norm-eq-row{display:none;background:none;padding:2px 0;border:0}
+#blc5 .bl-norm-eq .norm-eq-row.eq-active{display:flex;flex-direction:column;gap:2px}   /* .cguide sets display:grid, which beat the hidden attribute: the Guide showed under the Settings */
 .bl-step .card-hd{cursor:pointer}
 .subopt{margin:6px 0 2px 4px;padding:6px 10px;border-left:2px solid var(--accent);display:flex;flex-direction:column;gap:6px;background:rgba(127,127,127,.04);border-radius:0 6px 6px 0}
 .sp-tbl{width:100%;border-collapse:collapse;font-size:14px}
@@ -144,6 +146,11 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
         <span class="hint">±</span><input type="number" id="cfg-delta-dummy" placeholder="tolerance" step="any" min="0" style="width:120px" /></div>
         <span class="fnote">Pixels with this value are masked (a detector that flags dead pixels with a set value).</span></div>
 
+      <label>Flat field</label>
+      <div class="cell"><div class="ir"><span class="hint">SAXS</span><input type="text" id="cfg-saxs-flat" placeholder="blank = none" style="width:220px" />
+        <span class="hint">WAXS</span><input type="text" id="cfg-waxs-flat" placeholder="blank = none" style="width:220px" /></div>
+        <span class="fnote">Pixel sensitivity map, divided out. Pilatus detectors are flat-fielded inside: usually blank.</span></div>
+
       <label>2D dark frames</label>
       <div class="cell"><div class="ir"><span class="hint">SAXS</span><input type="text" id="cfg-saxs-dark" placeholder="blank = none" style="width:220px" />
         <span class="hint">WAXS</span><input type="text" id="cfg-waxs-dark" placeholder="blank = none" style="width:220px" /></div>
@@ -248,25 +255,22 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
       <label>Normalise by</label>
       <div class="cell">
         <div class="norm-pills" id="norm-pills">
-          <button type="button" class="norm-pill none-pill" data-norm="" title="No normalisation: raw integrated counts">None</button>
-          <button type="button" class="norm-pill active" data-norm="bstop" title="Divide by bstop (transmitted flux). Standard at SSRL.">bstop (I₀ · T, default)</button>
-          <button type="button" class="norm-pill" data-norm="i0" title="Divide by i0 (incident flux) only">i0 only</button>
-          <button type="button" class="norm-pill" data-norm="absolute" title="Divide by bstop × d (cm)">bstop × d (per thickness, legacy)</button>
+          <button type="button" class="norm-pill none-pill" data-norm="" title="Raw integrated counts">None</button>
+          <button type="button" class="norm-pill active" data-norm="bstop" title="The transmitted beam (bstop): I0, T and t at once">I₀ · T · t from bstop (relative, default)</button>
+          <button type="button" class="norm-pill" data-norm="i0" title="The incident beam (i0) only: the result still carries T">I₀ · t from i0 (no T)</button>
+          <button type="button" class="norm-pill" data-norm="absolute" title="bstop and one thickness for all samples">bstop × d (per thickness, legacy)</button>
         </div>
-        <div class="subopt"><span class="eq">I = (counts / ΔΩ / P / η / A) / (bstop − d_bs · t)</span>
-          <span class="hint">bstop is the transmitted flux integrated over the count time t, so it carries I₀, T and t at once. Per mass or volume units: step 8.</span></div>
-        <div id="abs-calib-panel" style="display:none; margin-top:10px;" class="subopt">
-          <div class="ir"><span class="hint">K</span><input type="number" id="cfg-abs-calib" value="1.0" step="any" min="0" style="width:140px" />
-            <span class="hint">dΣ/dΩ (cm⁻¹) = K · counts / (bstop · ΔΩ · d_cm), one d for every sample (below). Per sample, per mass or per volume with the sample table: step 8.</span></div></div>
+        <div class="subopt bl-norm-eq">
+          <div class="norm-eq-row eq-active" id="eq-none"><code class="eq-formula">I = counts</code><span class="hint">raw counts; for comparison only (cannot be background-subtracted)</span></div>
+          <div class="norm-eq-row" id="eq-bstop"><code class="eq-formula">I = counts / (I₀ · T · t · ΔΩ)</code><span class="hint">I₀ · T · t = (bstop − d_bs·t) ÷ (bstop / i0 of the empty beam): the transmitted beam over the count time, in i0 units. Sample and background on one scale.</span></div>
+          <div class="norm-eq-row" id="eq-i0"><code class="eq-formula">I = counts / (I₀ · t · ΔΩ)</code><span class="hint">I₀ · t = i0 − d_i0·t; T is not divided out (only when bstop is missing or wrong)</span></div>
+          <div class="norm-eq-row" id="eq-absolute"><code class="eq-formula">dΣ/dΩ = K · counts / (I₀ · T · t · ΔΩ · d)</code><span class="hint">one thickness d for every sample (last row)</span>
+            <div class="ir" id="abs-calib-panel" style="display:none"><span class="hint">K</span><input type="number" id="cfg-abs-calib" value="1.0" step="any" min="0" style="width:140px" /></div></div>
+          <div class="sp-chk"><label><input type="checkbox" id="cfg-solid-angle" checked><span>÷ solid angle ΔΩ</span></label>
+            <label><input type="checkbox" id="bl-sa-abs" checked><span>per steradian: ΔΩ = pixel area · cos³α / L², so SAXS and WAXS agree</span></label></div>
+        </div>
         <div id="norm-warn" class="norm-warn"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-warning"/></svg> i0 and bstop together double-count the incident flux (bstop ∝ I₀ · T). Use one.</div>
-        <details class="bl-eq"><summary>What each mode computes</summary>
-          <div class="norm-eq-block">
-            <div class="norm-eq-row eq-active" id="eq-none"><span class="eq-title">None</span>: raw integrated counts<br><code class="eq-formula">I(q) = counts(q)</code></div>
-            <div class="norm-eq-row" id="eq-bstop"><span class="eq-title">bstop</span>: incident flux and transmission at once<br><code class="eq-formula">I(q) = counts(q) / (bstop − d_bs · t)</code></div>
-            <div class="norm-eq-row" id="eq-i0"><span class="eq-title">i0</span>: incident flux only, the result still carries T<br><code class="eq-formula">I(q) = counts(q) / (i0 − d_i0 · t)</code></div>
-            <div class="norm-eq-row" id="eq-absolute"><span class="eq-title">bstop × d</span>: per thickness<br><code class="eq-formula">dΣ/dΩ (cm⁻¹) = K · counts(q) / (bstop · d_cm)</code></div>
-          </div></details>
-      </div>
+        <span class="hint" style="display:block;margin-top:4px">Absolute scale (per mass or per volume, Beer-Lambert, × K): step 8, after the background is subtracted.</span></div>
 
       <label>Diode dark</label>
       <div class="cell"><div class="ir"><select id="bl-diode-dark" style="width:440px" onchange="bl15Sync()">
@@ -278,41 +282,47 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
           <span class="hint">/s · bstop</span><input type="number" id="bl-bstop-dark-s" value="0" step="any" style="width:110px" /><span class="hint">/s</span></div></div>
         <div class="subopt" id="bl-dark-offsets"><div class="ir"><span class="hint">offsets per frame: i0</span><input type="number" id="cfg-i0-offset" value="0.0" step="0.001" style="width:110px" />
           <span class="hint">bstop</span><input type="number" id="cfg-bstop-offset" value="0.0" step="0.001" style="width:110px" /></div>
-          <span class="hint">Also used when no dark scan is found.</span></div>
-        <span class="fnote">Diode readings with the shutter closed scale with the count time: subtracted as dark/s × t (about 9 % of i0 at BL 1-5).</span></div>
+          <span class="hint">also used when no dark scan is found</span></div>
+        <span class="fnote">Shutter-closed readings scale with the count time: subtracted as dark/s × t.</span></div>
 
       <label>Transmission</label>
-      <div class="cell"><span class="eq">T = [(bstop − d_bs·t) / (i0 − d_i0·t)] ÷ [the same for the empty beam]</span>
-        <div class="ir" style="margin-top:6px"><select id="bl-tref" style="width:440px" onchange="bl15Sync()">
-          <option value="near" selected>empty beam: the scan nearest in time (default)</option>
-          <option value="first">empty beam: the first of the run</option>
-          <option value="off">empty beam: typed values below</option></select></div>
+      <div class="cell"><div class="ir"><select id="bl-tref" style="width:440px" onchange="bl15Sync()">
+          <option value="near" selected>against the empty beam nearest in time (default)</option>
+          <option value="first">against the first empty beam of the run</option>
+          <option value="off">against typed empty-beam values</option></select></div>
+        <div class="subopt"><code class="eq-formula">T = [(bstop − d_bs·t) / (i0 − d_i0·t)] ÷ [the same for the empty beam]</code></div>
         <div class="subopt" id="bl-air"><div class="ir"><span class="hint">empty beam i0</span><input type="number" id="cfg-i0-air" value="0.0" step="0.001" style="width:110px" />
           <span class="hint">bstop</span><input type="number" id="cfg-bstop-air" value="0.0" step="0.001" style="width:110px" /></div>
-          <span class="hint">Used when no empty-beam scan is found; 0 = none, then T is only the ratio of two diodes and is not used for any correction.</span></div></div>
+          <span class="hint">used when no empty-beam scan is found; 0 = none: T is then only the diode ratio and no correction uses it</span></div></div>
 
-      <label>Per-pixel factors</label>
-      <div class="cell"><div class="sp-chk">
-          <label><input type="checkbox" id="cfg-solid-angle" checked><span>solid angle ΔΩ</span></label>
-          <label><input type="checkbox" id="bl-sa-abs" checked><span>per steradian (ΔΩ = pixel area / distance² · cos³; one scale for SAXS and WAXS)</span></label>
-          <label><input type="checkbox" id="bl-sensor-eff" checked><span>sensor efficiency η (Si, thickness from step 1)</span></label>
-          <label><input type="checkbox" id="bl-self-abs" checked><span>self-absorption A, flat sample (needs T)</span></label></div>
-        <div class="ir" style="margin-top:6px"><span class="hint">polarisation p</span><input type="number" id="cfg-polarization" value="0.95" step="0.01" min="-1" max="1" style="width:90px" />
-          <button class="btn btn-ghost btn-xs" type="button" onclick="document.getElementById('cfg-polarization').value=''">Clear (off)</button>
-          <span class="hint">+1 horizontal; about 0.95 to 0.99 at a synchrotron</span></div>
-        <div class="ir"><span class="hint">flat field: SAXS</span><input type="text" id="cfg-saxs-flat" placeholder="blank = none" style="width:200px" />
-          <span class="hint">WAXS</span><input type="text" id="cfg-waxs-flat" placeholder="blank = none" style="width:200px" /></div>
-        <div class="ir"><span class="hint">sample shape</span><select id="bl-sa-geo" style="width:300px">
-            <option value="flat" selected>flat plate normal to the beam (default)</option><option value="cap">vertical capillary, beam through its centre</option></select></div>
-        <div class="ir"><span class="hint">air path in front of the detector: SAXS</span><input type="number" id="bl-air-saxs" value="0" min="0" step="1" style="width:80px" />
-          <span class="hint">mm · WAXS</span><input type="number" id="bl-air-waxs" value="0" min="0" step="1" style="width:80px" /><span class="hint">mm (0 = in vacuum)</span></div>
-        <span class="fnote">Each changes WAXS by up to a few % (see the Guide).</span></div>
+      <label>Transmission check</label>
+      <div class="cell"><span class="fnote" style="padding-top:8px;display:block">T above 1 by more than 2 % is flagged (a wrong dark or empty beam); a change of bstop / i0 within a scan: step 3, sample moved.</span></div>
+
+      <label>Detector efficiency</label>
+      <div class="cell"><label class="inline" style="gap:6px"><input type="checkbox" id="bl-sensor-eff" checked onchange="bl15Sync()"><span>correct for the sensor absorption (Si, thickness in step 1)</span></label>
+        <div class="subopt" id="bl-eff-box"><span class="hint">absorbed fraction 1 − exp(−µ·d/cos α) relative to normal incidence: 0.88 at 12 keV for 450 µm; up to +1.3 % on the tilted WAXS detector</span></div></div>
+
+      <label>Self-absorption</label>
+      <div class="cell"><label class="inline" style="gap:6px"><input type="checkbox" id="bl-self-abs" checked onchange="bl15Sync()"><span>correct</span></label>
+        <div class="subopt" id="bl-sa-box"><div class="ir"><span class="hint">above 2θ =</span><input type="number" id="bl-sa-min" value="0" min="0" step="1" style="width:70px" /><span class="hint">°</span>
+            <select id="bl-sa-geo" style="width:260px"><option value="flat" selected>flat sample (plate normal to the beam)</option><option value="cap">vertical capillary, beam through its centre</option></select></div>
+          <span class="hint">longer path through the sample at large angles; needs a true T (an empty beam), else skipped with a note; matters for WAXS</span></div></div>
+
+      <label>Air path</label>
+      <div class="cell"><div class="ir"><span class="hint">air in front of the detector: SAXS</span><input type="number" id="bl-air-saxs" value="0" min="0" step="1" style="width:80px" />
+          <span class="hint">mm · WAXS</span><input type="number" id="bl-air-waxs" value="0" min="0" step="1" style="width:80px" /><span class="hint">mm (0 = in vacuum)</span></div></div>
+
+      <label>Polarisation</label>
+      <div class="cell"><div class="ir"><select id="bl-pol-mode" onchange="bl15Sync()">
+          <option value="p" selected>Synchrotron, factor p (default)</option><option value="off">Off</option></select></div>
+        <div class="subopt" id="bl-pol-box"><div class="ir"><span class="hint">p</span><input type="number" id="cfg-polarization" value="0.95" step="0.01" min="-1" max="1" style="width:90px" />
+          <span class="hint">(+1 horizontal, −1 vertical, 0 unpolarised; about 0.95 at a bending magnet)</span></div></div></div>
 
       <label>Thickness (one for all)</label>
       <div class="cell"><div class="ir"><span class="hint">compound</span><input type="text" id="cfg-compound" value="C2H4" style="width:120px" />
           <span class="hint">density</span><input type="number" id="cfg-density" value="0.92" step="0.01" min="0.001" style="width:90px" /><span class="hint">g/cm³</span>
           <span class="hint">thickness</span><input type="text" id="cfg-thickness" placeholder="blank = from T" style="width:120px" /><span class="hint">m</span></div>
-        <span class="fnote">For the thickness in the manifest (Beer-Lambert from T) and bstop × d only. Per sample composition, density and thickness: step 8.</span></div>
+        <span class="fnote">Only for the manifest's thickness and bstop × d; per sample: step 8.</span></div>
     </div>
     <div class="cguide" hidden>
       <div class="gsec"><h4>What it does</h4><p>Puts every frame on one scale, counts per transmitted photon, and gives the true transmission against the empty beam.</p></div>
@@ -599,6 +609,7 @@ function bl15Figures(){   // the integration-type figures of the SAXSpoint 700 s
   });
 }
 function bl15Sync(){
+  var ck0=function(id){var e=document.getElementById(id); return !!(e&&e.checked);};
   var v=function(id){return document.getElementById(id).value;}, show=function(id,on){var e=document.getElementById(id); if(e) e.style.display=on?'':'none';};
   show('bl-dark-fixed', v('bl-diode-dark')==='fixed');
   document.getElementById('cfg-npt').disabled = v('bl-npt-mode')!=='fixed';
@@ -610,6 +621,7 @@ function bl15Sync(){
   show('bl-qr-box', ck('bl-qr-on')); show('bl-chr-box', ck('bl-chr-on')); show('bl-fitcopy-box', ck('bl-fitcopy'));
   document.querySelectorAll('#blc6 .bl-it-opt').forEach(function(e){e.style.display = ck(e.dataset.for) ? '' : 'none';});
   show('bl-geo-box', v('bl-geo-mode')==='date');
+  show('bl-eff-box', ck0('bl-sensor-eff')); show('bl-sa-box', ck0('bl-self-abs')); show('bl-pol-box', v('bl-pol-mode')!=='off');
   document.querySelectorAll('#tab-setup .bl-merge-row').forEach(function(e){e.style.display = v('bl-merge')==='one' ? '' : 'none';});
   document.getElementById('bl-log-points').disabled = v('bl-npt-mode')!=='log';
   var u=(document.querySelector('#bl-units .norm-pill.active')||{dataset:{u:'relative'}}).dataset.u;
@@ -635,7 +647,7 @@ function bl15GetConfig(){
     solid_angle_absolute: ch('bl-sa-abs'), count_rate_limit: f('bl-rate',1e6),
     transmission_ref: g('bl-tref'), sensor_efficiency: ch('bl-sensor-eff'), self_absorption: ch('bl-self-abs'),
     npt_mode: g('bl-npt-mode'),
-    self_absorption_geometry: g('bl-sa-geo'), air_path_mm: {saxs: f('bl-air-saxs',0), waxs: f('bl-air-waxs',0)},
+    self_absorption_geometry: g('bl-sa-geo'), self_absorption_min_deg: f('bl-sa-min',0), air_path_mm: {saxs: f('bl-air-saxs',0), waxs: f('bl-air-waxs',0)},
     geometry_by_date: g('bl-geo-mode')==='date' ? bl15GeoRows(g('bl-geo-table')) : [],
     integration: {method: g('bl-method'), curve_ends: f('bl-ends',0.05), statistic: g('bl-stat'),
       clip_sigma: f('bl-clip-sigma',3), clip_iter: f('bl-clip-iter',5), percentile: f('bl-percentile',50),
@@ -679,7 +691,7 @@ function bl15SetConfig(c){
   s('bl-diode-dark', b.diode_dark); s('bl-i0-dark-s', b.i0_dark_per_s); s('bl-bstop-dark-s', b.bstop_dark_per_s);
   s('bl-tref', b.transmission_ref); k('bl-sensor-eff', b.sensor_efficiency!==false); k('bl-self-abs', b.self_absorption!==false);
   s('bl-npt-mode', b.npt_mode||'fixed');
-  s('bl-sa-geo', b.self_absorption_geometry||'flat');
+  s('bl-sa-geo', b.self_absorption_geometry||'flat'); s('bl-sa-min', b.self_absorption_min_deg||0);
   k('bl-sa-abs', b.solid_angle_absolute!==false); s('bl-rate', b.count_rate_limit==null?1e6:b.count_rate_limit);
   var ap=b.air_path_mm||{}; s('bl-air-saxs', ap.saxs||0); s('bl-air-waxs', ap.waxs||0);
   var gd=b.geometry_by_date||[]; s('bl-geo-mode', gd.length?'date':'one');

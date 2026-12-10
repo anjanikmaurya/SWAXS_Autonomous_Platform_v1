@@ -592,7 +592,8 @@ function getConfig() {
   const chiMin = lim('bl-chr-on') ? nv('cfg-chi-min') : null, chiMax = lim('bl-chr-on') ? nv('cfg-chi-max') : null;
   // Polarization: empty field → null (skip correction)
   const polRaw = g('cfg-polarization');
-  const polVal = polRaw !== '' ? parseFloat(polRaw) : null;
+  const polOff = (document.getElementById('bl-pol-mode') || {}).value === 'off';   // step 5, Polarisation: Off
+  const polVal = (!polOff && polRaw !== '') ? parseFloat(polRaw) : null;
 
   return {
     data_directory:       g('cfg-data-dir'),
@@ -682,6 +683,7 @@ function setConfig(c) {
   if (c.correct_solid_angle !== undefined)
     document.getElementById('cfg-solid-angle').checked = !!c.correct_solid_angle;
   s('cfg-polarization', c.polarization_factor != null ? c.polarization_factor : '');
+  { const pm = document.getElementById('bl-pol-mode'); if (pm) pm.value = c.polarization_factor == null ? 'off' : 'p'; }
   s('cfg-q-min',    c.radial_range_min  != null ? c.radial_range_min  : '');
   s('cfg-q-max',    c.radial_range_max  != null ? c.radial_range_max  : '');
   s('cfg-chi-min',  c.azimuth_range_min != null ? c.azimuth_range_min : '');

@@ -51,13 +51,15 @@ names in `config.yml`; the new settings are under `bl15:`.
    energy check against the .pdi LAMBDA (0.1 %), **Run the q check** on the
    reduced standards (0.5 %); geometry per run (one .poni, or the .poni valid
    from a given time: `bl15.geometry_by_date`).
-5. **Normalisation and transmission**: pills None / bstop (default) / i0 only /
-   bstop × d (K); diode dark (from the dark scan per second, default; nearest
-   dark scan; fixed per second; fixed offsets as before); transmission against
-   the empty beam (nearest scan, default; first; typed i0 / bstop values);
-   per-pixel factors (solid angle, sensor efficiency, self-absorption,
-   polarisation p = 0.95, flat field); sample shape (flat plate or vertical
-   capillary); air path in front of each detector (mm); compound, density, thickness.
+5. **Normalisation and transmission** (the SAXSpoint 700 step 5 layout): **Normalise by**
+   (pills None / I₀ · T · t from bstop, default / I₀ · t from i0 / bstop × d legacy, the active
+   mode's formula under them, ÷ solid angle and per steradian); **Diode dark** (from the dark
+   scan per second, default; nearest dark scan; fixed per second; fixed offsets as before);
+   **Transmission** against the empty beam (nearest, default; first; typed values);
+   **Transmission check** (T above 1 by more than 2 % flagged); **Detector efficiency**;
+   **Self-absorption** (above 2θ, flat plate or capillary, needs a true T); **Air path**;
+   **Polarisation** (factor p, default 0.95, or off); **Thickness (one for all)**. The flat
+   field files are in step 2.
 6. **Integration** (the same rows, order and figures as the SAXSpoint 700 step 6; the figures
    are the SAXSpoint panel's own, copied in the page): number of points (automatic = radial pixels ÷ 2, fixed, or
    log-spaced bins), unit, q range, χ range, pixel splitting (bbox as before /
