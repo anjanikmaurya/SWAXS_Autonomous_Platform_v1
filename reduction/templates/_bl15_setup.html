@@ -16,6 +16,7 @@
 .cguide ul{margin:0 0 6px;padding-left:20px}.cguide p{margin:0 0 6px}
 .cguide .gsec:first-child{grid-column:1/-1}.cguide .gref{font-size:13px;color:var(--muted)}.cguide a{color:var(--accent)}
 .bl-step.closed .fg,.bl-step.closed .ctabs,.bl-step.closed .cguide{display:none!important}
+.bl-step .cguide[hidden]{display:none!important}   /* .cguide sets display:grid, which beat the hidden attribute: the Guide showed under the Settings */
 .bl-step .card-hd{cursor:pointer}
 .subopt{margin:6px 0 2px 4px;padding:6px 10px;border-left:2px solid var(--accent);display:flex;flex-direction:column;gap:6px;background:rgba(127,127,127,.04);border-radius:0 6px 6px 0}
 .sp-tbl{width:100%;border-collapse:collapse;font-size:14px}
@@ -578,10 +579,10 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
   document.querySelectorAll('#tab-setup .bl-step').forEach(function(k){
     var hd=k.querySelector('.card-hd'), fg=k.querySelector('.fg'), g=k.querySelector('.cguide'), bar=document.createElement('div');
     bar.className='ctabs'; bar.innerHTML='<button type="button" class="ctab on" data-v="set">Settings</button><button type="button" class="ctab" data-v="guide">Guide</button>';
-    hd.after(bar);
+    hd.after(bar); g.style.display='none';   // inline: the .cguide display:grid rule beat the hidden attribute
     bar.querySelectorAll('.ctab').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();
       bar.querySelectorAll('.ctab').forEach(function(x){x.classList.toggle('on',x===b);});
-      var gd=b.dataset.v==='guide'; g.hidden=!gd; fg.style.display=gd?'none':''; k.classList.remove('closed');};});
+      var gd=b.dataset.v==='guide'; g.hidden=!gd; g.style.display=gd?'':'none'; fg.style.display=gd?'none':''; k.classList.remove('closed');};});
     hd.onclick=function(){k.classList.toggle('closed');};
     if(k.id!=='blc1') k.classList.add('closed');
   });
