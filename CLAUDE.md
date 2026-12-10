@@ -79,7 +79,7 @@ SWAXS_Autonomous_Platform_v1/
 │   │                           #     · correct · integrate · pixels · rebin · merge · panorama · calib_fit · export
 │   │                           #     · protocol · extras · pipeline · preview · settings · images · display · absolute (step 8 units) · sample_table (step 8 CSV/Excel)
 │   │                           #     · inspect (the Inspect tab) · tiles (tiles left out))
-│   │                           #   · bl15/ (SSRL BL 1-5 steps: scans · pixels · qcheck · extras (integration types, exports, images) · post (steps 7-9)
+│   │                           #   · bl15/ (SSRL BL 1-5 steps: scans · pixels · qcheck · extras (integration types, exports, images) · post (steps 7-9) · abscheck (K)
 │   │                           #     · inspect (the BL 1-5 Inspect tab))
 │   ├── utils/read_dat_metadata.py   # .dat parser (q, I, sigma + metadata footer)
 │   ├── background/core.py      # subtraction maths, truncate_rebin
