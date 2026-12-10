@@ -1,23 +1,4 @@
 {# SAXSpoint 700 Inspect tab (hand-written; data from /api/saxspoint/inspect*, src/reduction/saxspoint/inspect.py) #}
-<style>
-#tab-sp-inspect .spi-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px}
-#tab-sp-inspect .spi-bar select{min-width:260px}
-#tab-sp-inspect .spi-opts{display:flex;flex-wrap:wrap;gap:14px;font-size:13px}
-#tab-sp-inspect table.spi{border-collapse:collapse;width:100%;font-size:12.5px}
-#tab-sp-inspect table.spi th,#tab-sp-inspect table.spi td{border-bottom:1px solid var(--border);padding:4px 8px;text-align:left;vertical-align:top}
-#tab-sp-inspect table.spi th{color:var(--muted);font-weight:600;white-space:nowrap}
-#tab-sp-inspect .spi-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px}
-#tab-sp-inspect .spi-grid figure{margin:0}
-#tab-sp-inspect .spi-grid img{width:100%;border:1px solid var(--border);border-radius:6px;background:#fff}
-#tab-sp-inspect figcaption{font-size:12px;color:var(--muted);margin-top:3px}
-#tab-sp-inspect .spi-legend{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;margin-top:6px}
-#tab-sp-inspect .spi-legend span{display:inline-flex;align-items:center;gap:5px;cursor:pointer;user-select:none}
-#tab-sp-inspect .spi-legend i{display:inline-block;width:18px;height:3px;border-radius:2px}
-#tab-sp-inspect .spi-legend .off{opacity:.35}
-#tab-sp-inspect .warn{color:var(--warn,#d97706)}
-#tab-sp-inspect .beam img{width:120px;height:120px;image-rendering:pixelated;border:1px solid var(--border);border-radius:4px}
-#tab-sp-inspect canvas{width:100%;height:420px;border:1px solid var(--border);border-radius:8px}
-</style>
 <div class="tab-panel" id="tab-sp-inspect">
  <div class="card">
   <div class="card-hd">Inspect a reduced sample</div>
@@ -155,41 +136,9 @@ function spiSeries() {
 }
 function spiPlotNow() {
   const cv = $sp('spi-plot'); if (!cv || !SPI.view) return;
-  const g = cv.getContext('2d'), W = cv.width, H = cv.height, m = {l: 84, r: 14, t: 12, b: 40};
-  g.clearRect(0, 0, W, H);
-  const logx = $sp('spi-c-x').value === 'log', q0 = parseFloat($sp('spi-c-q0').value), q1 = parseFloat($sp('spi-c-q1').value);
-  const ser = spiSeries().filter(s => !SPI.hidden[s.name]);
-  const fx = x => logx ? Math.log10(x) : x;
-  let xs = [], ys = [];
-  ser.forEach(s => s.d.q.forEach((x, i) => { const y = s.d.I[i]; if (x > 0 && y > 0 && (isNaN(q0) || x >= q0) && (isNaN(q1) || x <= q1)) { xs.push(fx(x)); ys.push(Math.log10(y)); } }));
-  const css = getComputedStyle(document.body), mut = css.getPropertyValue('--muted') || '#888';
-  g.font = '13px system-ui'; g.fillStyle = mut; g.strokeStyle = mut;
-  if (!xs.length) { g.fillText('nothing to show', W / 2 - 40, H / 2); spiLegend([]); return; }
-  const ysd = ys.slice().sort((a, b) => a - b), x0 = Math.min(...xs), x1 = Math.max(...xs), y1 = Math.max(...ys);
-  const y0 = Math.max(ysd.at(Math.floor(ysd.length * 0.002)) - 0.2, y1 - 11);   // every curve shown: lowest 0.2 % of points may sit on the floor
-  const X = v => m.l + (v - x0) / (x1 - x0 || 1) * (W - m.l - m.r), Y = v => m.t + (1 - (v - y0) / (y1 - y0 || 1)) * (H - m.t - m.b);
-  g.globalAlpha = .25; g.lineWidth = 1;
-  for (let k = Math.ceil(y0); k <= Math.floor(y1); k++) { g.beginPath(); g.moveTo(m.l, Y(k)); g.lineTo(W - m.r, Y(k)); g.stroke(); }
-  g.globalAlpha = 1;
-  g.textAlign = 'right'; for (let k = Math.ceil(y0); k <= Math.floor(y1); k++) g.fillText('1e' + k, m.l - 8, Y(k) + 4); g.textAlign = 'left';
-  if (logx) { for (let k = Math.ceil(x0); k <= Math.floor(x1); k++) for (const f of [1, 2, 5]) { const v = k + Math.log10(f); if (v < x0 || v > x1) continue;
-      g.fillText(String(+(f * Math.pow(10, k)).toPrecision(2)), X(v) - 8, H - m.b + 18); } }
-  else { const step = Math.pow(10, Math.floor(Math.log10((x1 - x0) / 6 || 1))); for (let v = Math.ceil(x0 / step) * step; v <= x1; v += step * (x1 - x0 > 30 * step ? 5 : 1)) g.fillText(+v.toPrecision(3) + '', X(v) - 8, H - m.b + 18); }
-  g.fillText('q (nm⁻¹)', W / 2 - 20, H - 6); g.save(); g.translate(18, H / 2); g.rotate(-Math.PI / 2); g.textAlign = 'center'; g.fillText('I (log scale; units in the legend)', 0, 0); g.restore(); g.textAlign = 'left';
-  const err = $sp('spi-c-err').checked;
-  ser.forEach(s => { g.strokeStyle = s.col; g.lineWidth = s.w || 1.2; g.setLineDash(s.dash ? [6, 4] : []); g.beginPath(); let on = false;
-    s.d.q.forEach((x, i) => { const y = s.d.I[i]; if (!(x > 0 && y > 0) || (!isNaN(q0) && x < q0) || (!isNaN(q1) && x > q1)) { on = false; return; }
-      const px = X(fx(x)), py = Y(Math.max(Math.log10(y), y0)); on ? g.lineTo(px, py) : g.moveTo(px, py); on = true; });
-    g.stroke();
-    if (err) { g.globalAlpha = .35; g.setLineDash([]); s.d.q.forEach((x, i) => { const y = s.d.I[i], e = s.d.sigma[i]; if (!(x > 0 && y > 0 && e > 0)) return;
-      if ((!isNaN(q0) && x < q0) || (!isNaN(q1) && x > q1)) return; const px = X(fx(x));
-      g.beginPath(); g.moveTo(px, Y(Math.max(Math.log10(Math.max(y - e, y * 1e-3)), y0))); g.lineTo(px, Y(Math.max(Math.log10(y + e), y0))); g.stroke(); }); g.globalAlpha = 1; } });
-  g.setLineDash([]);
-  spiLegend(spiSeries());
-}
-function spiLegend(all) {
-  $sp('spi-legend').innerHTML = all.map(s => `<span class="${SPI.hidden[s.name] ? 'off' : ''}" data-n="${s.name.replace(/"/g, '&quot;')}"><i style="background:${s.col};${s.dash ? 'background:repeating-linear-gradient(90deg,' + s.col + ' 0 5px,transparent 5px 8px)' : ''}"></i>${s.name}</span>`).join('');
-  $sp('spi-legend').querySelectorAll('span').forEach(e => e.onclick = () => { SPI.hidden[e.dataset.n] = !SPI.hidden[e.dataset.n]; spiPlotNow(); });
+  inspPlot(cv, $sp('spi-legend'), spiSeries(), SPI.hidden,
+           {logx: $sp('spi-c-x').value === 'log', q0: parseFloat($sp('spi-c-q0').value), q1: parseFloat($sp('spi-c-q1').value),
+            err: $sp('spi-c-err').checked}, spiPlotNow);
 }
 function spiMerge(v) {
   const blk = (lst, title) => lst.map(m => `<tr><td>${title}</td><td class="mono">${m.file}</td><td>${(m.used || '').split(';').map(x => x.trim()).filter(Boolean).join('<br>')}${m.units ? '<br><span class="hint">Units: ' + m.units + '</span>' : ''}</td><td>${m.flags && m.flags !== 'none' ? '<span class="warn">' + m.flags + '</span>' : '<span class="st-done">none</span>'}</td></tr>`).join('');

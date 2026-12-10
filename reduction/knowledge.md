@@ -86,6 +86,26 @@ loads with a fixed number of points, as before.
 The form is the config: every Run or Watch sends the current form values, so
 edits apply without saving (save them to keep them).
 
+### Inspect tab (BL 1-5)
+The same layout as the SAXSpoint 700 Inspect tab (styles and the 1D plot are shared,
+`templates/_inspect_plot.html`), for one measurement (one sample name: all its
+positions, scans and frames; `src/reduction/bl15/inspect.py`):
+- **What was used, per detector**: .poni, distance, tilt, beam centre, energy,
+  pixel and its solid angle, frames and positions (with those step 7 left out and
+  why), frames without a .dat (step 3: no beam), the dark and empty-beam scans,
+  T over the frames, normalisation and units, masks, corrections, error model and
+  points, the highest count rate (first frame of each scan), flags.
+- **Frames**: every frame with t, i0 and bstop per second (darks subtracted), T and
+  its level against the median curve of its position on each detector. Untick
+  frames, **Preview** (nothing saved), **Leave them out of steps 7 to 9** (both
+  detectors: one exposure; `.swaxs_state/bl15_exclusions.json`, read on every
+  pass), **Use all frames again**. The per-frame .dat files are not touched.
+- **1D curves**: each frame, the combined curve as steps 7 to 9 would make it (also
+  when they are off), the Combined / Subtracted / SWAXS files, the background.
+- **Diodes and T per frame**, and the **2D images** the reduction wrote.
+Routes: `POST /api/bl15/inspect` (list), `/api/bl15/inspect/sample` (`{config,
+sample, exclude}`), `/api/bl15/inspect/exclude`, `GET /api/bl15/inspect/file?rel=`.
+
 ### Run & monitor tab
 - **Run now**: reduces, one at a time, every frame not yet reduced in this app
   session (SAXS first, then WAXS). It does not check for an existing `.dat`, so

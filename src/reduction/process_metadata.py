@@ -64,8 +64,26 @@ def _csv_stem_matches(csv_stem: str, raw_stem_no_idx: str) -> bool:
     "..._scan1" must not match "..._scan10" (Q4)."""
     if not csv_stem:
         return False
-    return re.search(rf"(?:^|_){re.escape(csv_stem)}(?:_|$)",
-                     raw_stem_no_idx) is not None
+    # the same as re.search(rf"(?:^|_){re.escape(csv_stem)}(?:_|$)", ...), without compiling a pattern
+    # per CSV and frame (a beamtime folder holds hundreds of CSVs)
+    return f"_{csv_stem}_" in f"_{raw_stem_no_idx}_"
+
+
+_CSV_CACHE: dict = {}
+
+
+def _read_csv_cached(csv_file: Path):
+    """The scan CSV, read once per change (path, mtime, size): every frame of a scan reads the same file.
+    A CSV still being written changes size or time, so it is read again."""
+    st = csv_file.stat()
+    key = (str(csv_file), st.st_mtime_ns, st.st_size)
+    df = _CSV_CACHE.get(key)
+    if df is None:
+        df = pd.read_csv(csv_file)
+        if len(_CSV_CACHE) >= 64:
+            _CSV_CACHE.pop(next(iter(_CSV_CACHE)))
+        _CSV_CACHE[key] = df
+    return df
 
 
 def process_csv_metadata(raw_file_path: Path) -> dict:
@@ -116,7 +134,7 @@ def process_csv_metadata(raw_file_path: Path) -> dict:
             f"({n_csvs} CSV(s) present in {csv_dir})"
         )
 
-    df = pd.read_csv(csv_file)
+    df = _read_csv_cached(csv_file)
     row_index = find_row_number_to_read(raw_file_path)
 
     if row_index >= len(df):

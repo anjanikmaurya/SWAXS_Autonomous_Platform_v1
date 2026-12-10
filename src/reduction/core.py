@@ -813,12 +813,21 @@ class Experiment:
         corrections["masked_pixels"] = int(np.count_nonzero(mask)) if mask is not None else 0
         return mask, flat, npt
 
+    def units_label(self) -> str:
+        """What the .dat intensities are, from the settings (the manifest and the Inspect tab)."""
+        sr = self.correct_solid_angle and self.bl.get("solid_angle_absolute", True)
+        return (("per sr, " if sr else "per pixel, ")
+                + {"bstop": "per transmitted beam (bstop)", "i0": "per incident beam (i0)",
+                   "absolute": "x K per bstop per cm"}.get("+".join(self.normalization), "raw counts"))
+
     def frame_corrections(self, raw_file_path: Path, det: str) -> dict | None:
         """The corrections of one frame without reducing it and without log lines (steps 7-9)."""
         log, self._log = self._log, (lambda *a, **k: None)
+        self.last_frame_error = ""
         try:
             return self._compute_corrections(self._read_metadata(raw_file_path, det.upper()), raw_file_path)
-        except Exception:                                              # noqa: BLE001  (rejected, missing CSV row ...)
+        except Exception as exc:                                       # noqa: BLE001  (rejected, missing CSV row ...)
+            self.last_frame_error = str(exc)
             return None
         finally:
             self._log = log
@@ -909,10 +918,7 @@ class Experiment:
                 omega0 = float(ai.detector.pixel1 * ai.detector.pixel2 / ai.dist ** 2)
                 nf = nf * omega0
                 corrections["solid_angle_sr"] = omega0
-            corrections["intensity_units"] = (
-                ("per sr, " if corrections.get("solid_angle_sr") else "per pixel, ")
-                + {"bstop": "per transmitted beam (bstop)", "i0": "per incident beam (i0)",
-                   "absolute": "x K per bstop per cm"}.get("+".join(self.normalization), "raw counts"))
+            corrections["intensity_units"] = self.units_label()
             # step 3: Pilatus count-rate linearity (Trueb 2012: rate-corrected to about 1e6 counts/s/pixel)
             lim = float(self.bl.get("count_rate_limit") or 0)
             t_s = corrections.get("count_time_s")

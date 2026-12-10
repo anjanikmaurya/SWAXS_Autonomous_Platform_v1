@@ -7,6 +7,18 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### Reduction page: layout audit and a BL 1-5 Inspect tab
+
+- Duplicate ids: the BL 1-5 and SAXSpoint step cards were both `c1`-`c8`, so the SAXSpoint step chips scrolled to
+  the hidden BL 1-5 cards; the BL 1-5 cards are now `blc1`-`blc9` (a test checks the page for any repeated id).
+- BL 1-5 Setup: "Error bars" in steps 3 and 7 renamed (step 7: combined error bars); step 4 geometry per run next to
+  the geometry; the legacy bstop × d pill and its K say what step 8 does instead; "Reliable end" only with a merge.
+- Inspect tab for BL 1-5 as for the SAXSpoint 700 (`src/reduction/bl15/inspect.py`, `templates/_bl15_inspect.html`):
+  what was used per detector, every frame with diodes, T and level, frames left out of steps 7-9 by hand (preview
+  first), 1D curves, diodes per frame, 2D images. One plot and style block for both tabs (`_inspect_plot.html`; the
+  SAXSpoint tab's own copy removed).
+- Scan CSVs read once per change and matched without a regular expression per CSV: metadata 8 × faster per frame.
+
 ### BL 1-5: correction audit against the literature (`docs/audits/BL15_REDUCTION_AUDIT_2026_12.md`)
 
 - **Intensity per steradian** (`bl15.solid_angle_absolute`, on): pyFAI's solid-angle correction is relative to the

@@ -44,7 +44,7 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
   </div>
 
   <!-- ── 1 ───────────────────────────────────────────────────────────────── -->
-  <div class="card bl-step" id="c1">
+  <div class="card bl-step" id="blc1">
     <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-folder"/></svg> <span class="stepno">1</span>Files, metadata and scan roles<span class="where w2d">on 2D</span></div>
     <div class="fg">
       <label>Data directory (2D)</label>
@@ -72,7 +72,7 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
             <td><input type="number" id="bl-waxs-sensor" value="450" min="1" /></td></tr></table>
         <span class="fnote">Defaults for BL 1-5. The prefix is taken off the output name. The sensor thickness is for the efficiency correction (step 5).</span></div>
 
-      <label>Detectors used</label>
+      <label>Reduce</label>
       <div class="cell"><div class="ir"><select id="cfg-mode" style="width:300px">
         <option value="SWAXS" selected>SAXS and WAXS</option><option value="SAXS">SAXS only</option><option value="WAXS">WAXS only</option></select></div></div>
 
@@ -116,7 +116,7 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
   </div>
 
   <!-- ── 2 ───────────────────────────────────────────────────────────────── -->
-  <div class="card bl-step" id="c2">
+  <div class="card bl-step" id="blc2">
     <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-calibration"/></svg> <span class="stepno">2</span>Masks<span class="where w2d">on 2D</span></div>
     <div class="fg">
       <label>Detector gaps</label>
@@ -153,7 +153,7 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
   </div>
 
   <!-- ── 3 ───────────────────────────────────────────────────────────────── -->
-  <div class="card bl-step" id="c3">
+  <div class="card bl-step" id="blc3">
     <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-settings"/></svg> <span class="stepno">3</span>Frames and error bars<span class="where w2d">on 2D</span></div>
     <div class="fg">
       <label>One frame</label>
@@ -195,13 +195,21 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
   </div>
 
   <!-- ── 4 ───────────────────────────────────────────────────────────────── -->
-  <div class="card bl-step" id="c4">
+  <div class="card bl-step" id="blc4">
     <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-calibration"/></svg> <span class="stepno">4</span>Geometry, energy and q calibration<span class="where w2d">on 2D</span></div>
     <div class="fg">
       <label>Geometry</label>
       <div class="cell"><div class="ir"><span class="hint">SAXS</span><input type="text" id="cfg-saxs-poni" placeholder="SAXS.poni" style="width:220px" />
         <span class="hint">WAXS</span><input type="text" id="cfg-waxs-poni" placeholder="WAXS.poni" style="width:220px" /></div>
         <span class="fnote">pyFAI .poni per detector from the Calibration app, in the PONI directory: distance, beam centre, tilt, wavelength.</span></div>
+
+      <label>Geometry per run</label>
+      <div class="cell"><div class="ir"><select id="bl-geo-mode" style="width:420px" onchange="bl15Sync()">
+          <option value="one" selected>one .poni per detector for the whole run (default)</option>
+          <option value="date">the .poni valid at the time of the frame</option></select></div>
+        <div class="subopt" id="bl-geo-box"><textarea id="bl-geo-table" rows="3" style="width:100%;font-family:var(--mono);font-size:13px" placeholder="one per line: from = SAXS .poni, WAXS .poni&#10;e.g. 2026-12-02 14:30 = SAXS_after_move.poni, WAXS_after_move.poni"></textarea>
+          <span class="hint">From that time on (file time of the frame), in the PONI directory; before the first line the .poni above. A blank file name keeps the one above for that detector.</span></div>
+        <span class="fnote">When the detector or the energy moved during the run.</span></div>
 
       <label>Energy</label>
       <div class="cell"><div class="ir"><input type="number" id="cfg-energy" value="12" step="0.1" min="1" style="width:100px" /><span class="hint">keV, for the absorption of the compound in step 5</span></div></div>
@@ -217,14 +225,6 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
         <button class="btn btn-ghost btn-sm" type="button" onclick="bl15QCheck()">Run the q check</button></div>
         <span class="fnote">AgBeh on the SAXS detector, LaB₆ or Si on the WAXS detector, reduced like samples (run them first).</span>
         <div id="bl-qcheck-out" class="bl-out"></div></div>
-
-      <label>Geometry per run</label>
-      <div class="cell"><div class="ir"><select id="bl-geo-mode" style="width:420px" onchange="bl15Sync()">
-          <option value="one" selected>one .poni per detector for the whole run (default)</option>
-          <option value="date">the .poni valid at the time of the frame</option></select></div>
-        <div class="subopt" id="bl-geo-box"><textarea id="bl-geo-table" rows="3" style="width:100%;font-family:var(--mono);font-size:13px" placeholder="one per line: from = SAXS .poni, WAXS .poni&#10;e.g. 2026-12-02 14:30 = SAXS_after_move.poni, WAXS_after_move.poni"></textarea>
-          <span class="hint">From that time on (file time of the frame), in the PONI directory; before the first line the .poni above. A blank file name keeps the one above for that detector.</span></div>
-        <span class="fnote">When the detector or the energy moved during the run.</span></div>
     </div>
     <div class="cguide" hidden>
       <div class="gsec"><h4>What it does</h4><p>Turns pixels into q with the .poni of each detector and checks it on the standards of the run.</p></div>
@@ -236,7 +236,7 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
   </div>
 
   <!-- ── 5 ───────────────────────────────────────────────────────────────── -->
-  <div class="card bl-step" id="c5">
+  <div class="card bl-step" id="blc5">
     <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-settings"/></svg> <span class="stepno">5</span>Normalisation and transmission<span class="where w2d">on 2D</span></div>
     <div class="fg">
       <label>Normalise by</label>
@@ -245,13 +245,13 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
           <button type="button" class="norm-pill none-pill" data-norm="" title="No normalisation: raw integrated counts">None</button>
           <button type="button" class="norm-pill active" data-norm="bstop" title="Divide by bstop (transmitted flux). Standard at SSRL.">bstop (I₀ · T, default)</button>
           <button type="button" class="norm-pill" data-norm="i0" title="Divide by i0 (incident flux) only">i0 only</button>
-          <button type="button" class="norm-pill" data-norm="absolute" title="Divide by bstop × d (cm)">bstop × d (cm⁻¹ with K)</button>
+          <button type="button" class="norm-pill" data-norm="absolute" title="Divide by bstop × d (cm)">bstop × d (per thickness, legacy)</button>
         </div>
         <div class="subopt"><span class="eq">I = (counts / ΔΩ / P / η / A) / (bstop − d_bs · t)</span>
           <span class="hint">bstop is the transmitted flux integrated over the count time t, so it carries I₀, T and t at once. Per mass or volume units: step 8.</span></div>
         <div id="abs-calib-panel" style="display:none; margin-top:10px;" class="subopt">
           <div class="ir"><span class="hint">K</span><input type="number" id="cfg-abs-calib" value="1.0" step="any" min="0" style="width:140px" />
-            <span class="hint">dΣ/dΩ (cm⁻¹) = K · counts / (bstop · d_cm); d from the thickness below or from T</span></div></div>
+            <span class="hint">dΣ/dΩ (cm⁻¹) = K · counts / (bstop · ΔΩ · d_cm), one d for every sample (below). Per sample, per mass or per volume with the sample table: step 8.</span></div></div>
         <div id="norm-warn" class="norm-warn"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-warning"/></svg> i0 and bstop together double-count the incident flux (bstop ∝ I₀ · T). Use one.</div>
         <details class="bl-eq"><summary>What each mode computes</summary>
           <div class="norm-eq-block">
@@ -302,11 +302,11 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
           <span class="hint">mm · WAXS</span><input type="number" id="bl-air-waxs" value="0" min="0" step="1" style="width:80px" /><span class="hint">mm (0 = in vacuum)</span></div>
         <span class="fnote">Sensor efficiency and self-absorption change WAXS by a few % (up to about 10 % at 2θ = 40° for T = 0.45). Air: exp(−µ d (1/cos α − 1)), dry air at 20 °C.</span></div>
 
-      <label>Sample (thickness)</label>
+      <label>Thickness (one for all)</label>
       <div class="cell"><div class="ir"><span class="hint">compound</span><input type="text" id="cfg-compound" value="C2H4" style="width:120px" />
           <span class="hint">density</span><input type="number" id="cfg-density" value="0.92" step="0.01" min="0.001" style="width:90px" /><span class="hint">g/cm³</span>
           <span class="hint">thickness</span><input type="text" id="cfg-thickness" placeholder="blank = from T" style="width:120px" /><span class="hint">m</span></div>
-        <span class="fnote">For the thickness in the manifest (Beer-Lambert from T) and bstop × d. Per sample: step 8.</span></div>
+        <span class="fnote">For the thickness in the manifest (Beer-Lambert from T) and bstop × d only. Per sample composition, density and thickness: step 8.</span></div>
     </div>
     <div class="cguide" hidden>
       <div class="gsec"><h4>What it does</h4><p>Puts every frame on one scale, counts per transmitted photon, and gives the true transmission against the empty beam.</p></div>
@@ -318,7 +318,7 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
   </div>
 
   <!-- ── 6 ───────────────────────────────────────────────────────────────── -->
-  <div class="card bl-step" id="c6">
+  <div class="card bl-step" id="blc6">
     <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-ruler"/></svg> <span class="stepno">6</span>Integration<span class="where w2d">2D → 1D</span></div>
     <div class="fg">
       <label>Number of points</label>
@@ -402,7 +402,7 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
   </div>
 
   <!-- ── 7 ───────────────────────────────────────────────────────────────── -->
-  <div class="card bl-step" id="c7">
+  <div class="card bl-step" id="blc7">
     <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-ruler"/></svg> <span class="stepno">7</span>Positions, scans and repeats<span class="where w2d">2D → 1D</span></div>
     <div class="fg">
       <label class="keep">Steps 7 to 9</label>
@@ -421,7 +421,7 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
           <input type="number" id="bl-outlier-min" value="3" min="0" step="0.5" style="width:70px" /><span class="hint">% off in level</span></div>
         <span class="fnote">Level (median ratio to the median curve) and shape (rms of the normalised residual, above twice the counting noise). 3 or more to compare.</span></div>
 
-      <label>Error bars</label>
+      <label>Combined error bars</label>
       <div class="cell"><div class="ir"><select id="bl-post-error" style="width:460px">
           <option value="poisson" selected>counting errors, propagated (default)</option>
           <option value="max">larger of the counting errors and the frame spread (5 or more frames)</option></select></div></div>
@@ -440,7 +440,7 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
   </div>
 
   <!-- ── 8 ───────────────────────────────────────────────────────────────── -->
-  <div class="card bl-step bl-post" id="c8">
+  <div class="card bl-step bl-post" id="blc8">
     <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-settings"/></svg> <span class="stepno">8</span>Background and absolute scale<span class="where w1d">on 1D</span></div>
     <div class="fg">
       <label>Background</label>
@@ -476,7 +476,7 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
   </div>
 
   <!-- ── 9 ───────────────────────────────────────────────────────────────── -->
-  <div class="card bl-step bl-post" id="c9">
+  <div class="card bl-step bl-post" id="blc9">
     <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-settings"/></svg> <span class="stepno">9</span>Merge and output<span class="where w1d">on 1D</span></div>
     <div class="fg">
       <label>SAXS + WAXS</label>
@@ -484,8 +484,8 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
           <option value="separate" selected>separate files (default)</option><option value="one">also one merged curve</option></select></div>
         <span class="fnote">Merge rules as on the SAXSpoint: SAXS to its reliable end, then WAXS; never rescaled (an overlap ratio off 1 is logged). On the usual BL 1-5 layout the detectors do not overlap, so the curve has a gap.</span></div>
 
-      <label>Reliable end</label>
-      <div class="cell"><div class="ir"><span class="hint">outer</span><input type="number" id="bl-endtrim" value="3" min="0" step="1" style="width:70px" />
+      <label class="bl-merge-row">Reliable end</label>
+      <div class="cell bl-merge-row"><div class="ir"><span class="hint">outer</span><input type="number" id="bl-endtrim" value="3" min="0" step="1" style="width:70px" />
           <span class="hint">% of a range left to the other detector; noisy tail above</span><input type="number" id="bl-reliable" value="15" min="0" step="1" style="width:70px" /><span class="hint">% relative error</span></div></div>
 
       <label>Output</label>
@@ -567,7 +567,7 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
   var S=['Files, roles','Masks','Frames, errors','Geometry, q','Normalise, T','Integrate','Positions, repeats','Background, units','Merge, output'];
   var c=document.getElementById('blChain');
   S.forEach(function(s,i){var e=document.createElement('span'); e.className='chip'; e.innerHTML='<span class="n">'+(i+1)+'</span>'+s;
-    e.onclick=function(){var k=document.getElementById('c'+(i+1)); k.classList.remove('closed'); k.scrollIntoView({behavior:'smooth',block:'start'});}; c.appendChild(e);});
+    e.onclick=function(){var k=document.getElementById('blc'+(i+1)); k.classList.remove('closed'); k.scrollIntoView({behavior:'smooth',block:'start'});}; c.appendChild(e);});
   document.querySelectorAll('#tab-setup .bl-step').forEach(function(k){
     var hd=k.querySelector('.card-hd'), fg=k.querySelector('.fg'), g=k.querySelector('.cguide'), bar=document.createElement('div');
     bar.className='ctabs'; bar.innerHTML='<button type="button" class="ctab on" data-v="set">Settings</button><button type="button" class="ctab" data-v="guide">Guide</button>';
@@ -576,7 +576,7 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
       bar.querySelectorAll('.ctab').forEach(function(x){x.classList.toggle('on',x===b);});
       var gd=b.dataset.v==='guide'; g.hidden=!gd; fg.style.display=gd?'none':''; k.classList.remove('closed');};});
     hd.onclick=function(){k.classList.toggle('closed');};
-    if(k.id!=='c1') k.classList.add('closed');
+    if(k.id!=='blc1') k.classList.add('closed');
   });
   document.querySelectorAll('#bl-units .norm-pill').forEach(function(b){b.onclick=function(){
     document.querySelectorAll('#bl-units .norm-pill').forEach(function(x){x.classList.toggle('active',x===b);}); bl15Sync();};});
@@ -588,11 +588,12 @@ function bl15Sync(){
   document.getElementById('cfg-npt').disabled = v('bl-npt-mode')!=='fixed';
   show('bl-bg-table-box', v('bl-bg')==='table');
   show('bl-geo-box', v('bl-geo-mode')==='date');
+  document.querySelectorAll('#tab-setup .bl-merge-row').forEach(function(e){e.style.display = v('bl-merge')==='one' ? '' : 'none';});
   document.getElementById('bl-log-points').disabled = v('bl-npt-mode')!=='log';
   var u=(document.querySelector('#bl-units .norm-pill.active')||{dataset:{u:'relative'}}).dataset.u;
   show('bl-units-box', u!=='relative');
   var on=document.getElementById('bl-post-on').checked;
-  ['c7','c8','c9'].forEach(function(id){document.getElementById(id).classList.toggle('bl-off',!on);});
+  ['blc7','blc8','blc9'].forEach(function(id){document.getElementById(id).classList.toggle('bl-off',!on);});
 }
 
 function bl15GetConfig(){

@@ -905,6 +905,58 @@ def api_bl15_scans():
     return jsonify({"ok": True, "counts": counts, "scans": rows[:500], "n": len(rows)})
 
 
+@app.route("/api/bl15/inspect", methods=["POST"])
+def api_bl15_inspect():
+    """The BL 1-5 Inspect tab: every measurement with reduced frames. Body: the page's config."""
+    from src.reduction.bl15 import inspect as bl15_inspect
+    try:
+        exp = _get_experiment(request.get_json(force=True) or {})
+        return jsonify({"ok": True, "samples": bl15_inspect.index(exp)})
+    except Exception as exc:                                           # noqa: BLE001
+        return jsonify({"ok": False, "error": str(exc)})
+
+
+@app.route("/api/bl15/inspect/sample", methods=["POST"])
+def api_bl15_inspect_sample():
+    """Everything about one measurement. Body {config, sample, exclude (optional: a preview without
+    these frames)}."""
+    from src.reduction.bl15 import inspect as bl15_inspect
+    try:
+        b = request.get_json(force=True) or {}
+        exp = _get_experiment(b.get("config") or {})
+        return jsonify({"ok": True, **bl15_inspect.sample_view(exp, Path(exp.data_directory).parent, b["sample"],
+                                                                exclude=b.get("exclude"))})
+    except Exception as exc:                                           # noqa: BLE001
+        return jsonify({"ok": False, "error": str(exc)})
+
+
+@app.route("/api/bl15/inspect/exclude", methods=["POST"])
+def api_bl15_inspect_exclude():
+    """Leave frames of one measurement out of steps 7-9 (an empty list uses them all again).
+    Body {config, sample, frames: [...], reason}."""
+    from src.reduction.bl15 import inspect as bl15_inspect
+    try:
+        b = request.get_json(force=True) or {}
+        exp = _get_experiment(b.get("config") or {})
+        d = bl15_inspect.set_exclusions(Path(exp.data_directory).parent, b["sample"], b.get("frames") or [], b.get("reason", ""))
+        return jsonify({"ok": True, "exclusions": d.get(b["sample"]) or {}})
+    except Exception as exc:                                           # noqa: BLE001
+        return jsonify({"ok": False, "error": str(exc)})
+
+
+@app.route("/api/bl15/inspect/file")
+def api_bl15_inspect_file():
+    """An image the BL 1-5 reduction wrote, inside its output folder only."""
+    exp = _cached_exp
+    if exp is None:
+        return jsonify({"ok": False, "error": "no reduction loaded"}), 404
+    root = Path(exp.output_dir_1d).resolve()
+    p = (root / request.args.get("rel", "")).resolve()
+    if root not in p.parents or p.suffix.lower() not in (".png", ".jpg", ".jpeg", ".svg") or not p.is_file():
+        return jsonify({"ok": False, "error": "not found"}), 404
+    return send_file(str(p))
+
+
 @app.route("/api/bl15/qcheck", methods=["POST"])
 def api_bl15_qcheck():
     """Step 4: the ring positions of every measured standard (AgBeh, LaB6, Si) against their known q."""

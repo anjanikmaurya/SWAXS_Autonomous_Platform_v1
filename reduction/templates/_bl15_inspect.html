@@ -1,0 +1,183 @@
+{# SSRL BL 1-5 Inspect tab, laid out as the SAXSpoint 700 one (data: /api/bl15/inspect*, src/reduction/bl15/inspect.py;
+   the styles and the 1D plot: _inspect_plot.html, shared with the SAXSpoint tab). #}
+<style>
+#tab-bl-inspect .bli-frames{max-height:420px;overflow:auto}
+#tab-bl-inspect .bli-frames tr.ex td{opacity:.5}
+</style>
+<div class="tab-panel" id="tab-bl-inspect">
+ <div class="card">
+  <div class="card-hd">Inspect a reduced measurement (SSRL BL 1-5)</div>
+  <div class="spi-bar">
+   <span class="hint">measurement</span><select id="bli-sample" onchange="bliLoad()"></select>
+   <button class="btn btn-ghost btn-sm" type="button" onclick="bliIndex()">Reload list</button>
+   <span id="bli-status" class="hint"></span>
+  </div>
+  <div class="spi-opts">
+   <label class="inline" style="gap:6px"><input type="checkbox" id="bli-o-sum" checked onchange="bliRender()"><span>what was used</span></label>
+   <label class="inline" style="gap:6px"><input type="checkbox" id="bli-o-fr" checked onchange="bliRender()"><span>frames</span></label>
+   <label class="inline" style="gap:6px"><input type="checkbox" id="bli-o-1d" checked onchange="bliRender()"><span>1D curves</span></label>
+   <label class="inline" style="gap:6px"><input type="checkbox" id="bli-o-di" onchange="bliRender()"><span>diodes and T per frame</span></label>
+   <label class="inline" style="gap:6px"><input type="checkbox" id="bli-o-2d" checked onchange="bliRender()"><span>2D images (detector, q-map, cake)</span></label>
+  </div>
+  <span class="fnote">Everything the reduction used and wrote for one measurement (one sample name: all its positions, scans and
+  frames), per detector: to check it before the data go on. Reads the reduction's own files and the scan CSVs; only "Leave them out"
+  writes (the frames left out of steps 7 to 9). Measurements appear here after Run &amp; monitor.</span>
+ </div>
+ <div class="card" id="bli-card-sum"><div class="card-hd">What was used, per detector</div><div id="bli-sum" style="overflow-x:auto"></div></div>
+ <div class="card" id="bli-card-fr"><div class="card-hd">Frames: each frame against the others</div>
+  <div id="bli-fr" class="bli-frames"></div>
+  <div class="spi-bar" style="margin-top:8px">
+   <button class="btn btn-ghost btn-sm" type="button" onclick="bliLoad(true)">Preview without the unticked frames</button>
+   <span class="hint">reason</span><input type="text" id="bli-reason" style="width:260px" placeholder="e.g. bubble in the beam">
+   <button class="btn btn-ghost btn-sm" type="button" onclick="bliSave()">Leave them out of steps 7 to 9</button>
+   <button class="btn btn-ghost btn-sm" type="button" onclick="bliSave(true)">Use all frames again</button>
+   <span id="bli-f-status" class="hint"></span>
+  </div>
+  <span class="fnote">Level: median ratio of the frame's curve to the median curve of its position (1 = they agree). Step 7 leaves frames
+  out by itself when they are 5 × MAD and 3 % off (its reason is shown). Untick a frame, Preview (the combined curve in the plot below is
+  then without it), then leave it out: one exposure, so on both detectors; the next pass of steps 7 to 9 uses it. The per-frame .dat files
+  are not touched.</span>
+ </div>
+ <div class="card" id="bli-card-1d"><div class="card-hd">1D curves</div>
+  <div class="spi-opts" style="margin-bottom:6px">
+   <label class="inline" style="gap:6px"><input type="checkbox" id="bli-c-fr" onchange="bliPlotNow()"><span>each frame</span></label>
+   <label class="inline" style="gap:6px"><input type="checkbox" id="bli-c-pre" checked onchange="bliPlotNow()"><span>combined (as steps 7 to 9)</span></label>
+   <label class="inline" style="gap:6px"><input type="checkbox" id="bli-c-file" checked onchange="bliPlotNow()"><span>Combined / SWAXS files</span></label>
+   <label class="inline" style="gap:6px"><input type="checkbox" id="bli-c-sub" onchange="bliPlotNow()"><span>after background</span></label>
+   <label class="inline" style="gap:6px"><input type="checkbox" id="bli-c-bg" onchange="bliPlotNow()"><span>background (dashed)</span></label>
+   <label class="inline" style="gap:6px"><input type="checkbox" id="bli-c-err" onchange="bliPlotNow()"><span>error bars</span></label>
+   <span class="hint">q axis</span><select id="bli-c-x" onchange="bliPlotNow()" style="width:90px"><option value="log">log</option><option value="lin">linear</option></select>
+   <span class="hint">q from</span><input type="number" id="bli-c-q0" step="0.1" style="width:70px" onchange="bliPlotNow()" placeholder="min">
+   <span class="hint">to</span><input type="number" id="bli-c-q1" step="0.1" style="width:70px" onchange="bliPlotNow()" placeholder="max">
+  </div>
+  <canvas id="bli-plot" width="1200" height="520"></canvas>
+  <div class="spi-legend" id="bli-legend"></div>
+  <div id="bli-files" style="margin-top:8px"></div>
+ </div>
+ <div class="card" id="bli-card-di"><div class="card-hd">Diodes and transmission per frame</div>
+  <canvas id="bli-diodes" width="1200" height="360"></canvas>
+  <div class="spi-legend" id="bli-dlegend"></div>
+  <span class="fnote">i0 and bstop per second with their darks subtracted, and T against the empty beam, in the order of the frames. A step
+  means the beam or the sample changed; a frame without beam is not here (step 3 left it out, see What was used).</span>
+ </div>
+ <div class="card" id="bli-card-2d"><div class="card-hd">2D images the reduction wrote</div><div id="bli-2d" class="spi-grid"></div></div>
+</div>
+<script>
+const BLI = { list: [], view: null, hidden: {}, dhidden: {} };
+const BLI_COL = { SAXS: '#2563eb', WAXS: '#16a34a' };
+const bliF = (v, d = 4) => v == null || (typeof v === 'number' && !isFinite(v)) ? '-' : (typeof v === 'number' ? (Math.abs(v) >= 1e5 || (v !== 0 && Math.abs(v) < 1e-3) ? v.toExponential(3) : v.toFixed(d)) : v);
+const bliE = x => String(x == null ? '' : x).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
+async function bliPost(url, body) { return (await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})).json(); }
+
+async function bliIndex() {
+  const sel = $sp('bli-sample'); $sp('bli-status').textContent = 'loading…';
+  const d = await bliPost('/api/bl15/inspect', getConfig());
+  if (!d.ok) { $sp('bli-status').textContent = d.error; return; }
+  BLI.list = d.samples; const cur = sel.value; sel.innerHTML = '';
+  d.samples.forEach((r, i) => { const o = document.createElement('option'); o.value = i;
+    o.textContent = `${r.sample} · ${Object.entries(r.frames).map(([k, n]) => k + ' ' + n).join(', ')} frames · ${r.positions} position(s)${r.role !== 'sample' ? '  (' + r.role.replace('_', ' ') + ')' : ''}`;
+    sel.appendChild(o); });
+  $sp('bli-status').textContent = d.samples.length ? '' : 'nothing reduced yet: Run & monitor first';
+  if (cur && +cur < d.samples.length) sel.value = cur;
+  if (d.samples.length) bliLoad();
+}
+async function bliLoad(preview) {
+  const r = BLI.list[+$sp('bli-sample').value]; if (!r) return;
+  const body = {config: getConfig(), sample: r.sample};
+  if (preview) body.exclude = [...document.querySelectorAll('#bli-fr input[data-frame]')].filter(e => !e.checked).map(e => e.dataset.frame);
+  $sp('bli-status').textContent = 'loading…';
+  const d = await bliPost('/api/bl15/inspect/sample', body);
+  if (!d.ok) { $sp('bli-status').textContent = d.error; return; }
+  BLI.view = d; $sp('bli-status').textContent = d.preview ? 'preview without ' + (body.exclude.length ? body.exclude.length + ' frame(s)' : 'any frame') + ': nothing saved' : '';
+  bliRender();
+}
+function bliRender() {
+  const v = BLI.view; if (!v) return;
+  [['sum', bliSummary], ['fr', bliFrames], ['1d', v => { bliPlotNow(); bliFiles(v); }], ['di', bliDiodes], ['2d', bli2D]].forEach(([k, f]) => {
+    const on = $sp('bli-o-' + k).checked; $sp('bli-card-' + k).style.display = on ? '' : 'none'; if (on) f(v); });
+}
+function bliSummary(v) {
+  const ds = v.detectors, S = d => d.summary;
+  const rows = [
+    ['Geometry (.poni)', d => bliE(S(d).poni), d => `${bliF(S(d).distance_mm, 1)} mm · tilt ${bliF(S(d).tilt_deg, 2)}° · beam centre ${(S(d).beam_centre_px || []).map(x => bliF(x, 1)).join(', ')} px`],
+    ['Energy · wavelength', d => `${bliF(S(d).energy_keV, 3)} keV · ${bliF(S(d).wavelength_nm, 5)} nm`],
+    ['Pixel · solid angle at the PONI', d => `${bliF(S(d).pixel_um, 0)} µm · ${bliF(S(d).solid_angle_sr)} sr`],
+    ['Frames · positions', d => `${S(d).frames}${S(d).frames_excluded ? ' (' + S(d).frames_excluded + ' left out by hand)' : ''} · ${S(d).positions}`,
+      d => (S(d).frames_auto_out || []).length ? 'step 7 left out: ' + S(d).frames_auto_out.map(([f, w]) => bliE(f) + ' (' + bliE(w) + ')').join('; ') : ''],
+    ['Frames without a .dat', d => (S(d).frames_missing || []).length ? '<span class="warn">' + S(d).frames_missing.length + '</span>' : 'none',
+      d => (S(d).frames_missing || []).slice(0, 6).map(m => bliE(m.frame) + ': ' + bliE(m.why)).join('<br>')],
+    ['Diode dark from', d => (S(d).dark_from || []).map(bliE).join('<br>') || '<span class="warn">offsets (no dark scan)</span>'],
+    ['Empty beam (T reference)', d => (S(d).empty_from || []).map(bliE).join('<br>') || '<span class="warn">none: T is only the diode ratio</span>'],
+    ['T over the frames', d => S(d).T_mean == null ? '-' : bliF(S(d).T_mean) + (S(d).T_sd != null ? ' ± ' + bliF(S(d).T_sd) : '')],
+    ['Normalisation · units', d => `${bliE(S(d).normalisation)} · ${bliE(S(d).units)}`],
+    ['Masks', d => (S(d).mask_file ? bliE(S(d).mask_file) : 'no mask file') + (S(d).gap_mask ? ' + gap mask' : '')],
+    ['Corrections', d => (S(d).corrections || []).map(bliE).join(', ')],
+    ['Error bars · points', d => `${bliE(S(d).error_model)} · ${S(d).npt} (${bliE(S(d).npt_mode)}, ${bliE(S(d).unit)})`],
+    ['Highest count rate', d => S(d).max_count_rate == null ? '-' : (S(d).max_count_rate > (S(d).count_rate_limit || Infinity) ? '<span class="warn">' : '<span>') + bliF(S(d).max_count_rate, 0) + ' counts/s</span>', () => 'first frame of each scan; linear up to about 1e6'],
+    ['Flags', d => (S(d).flags || []).length ? '<span class="warn">' + S(d).flags.map(bliE).join('<br>') + '</span>' : '<span class="st-done">none</span>'],
+  ];
+  $sp('bli-sum').innerHTML = '<table class="spi"><tr><th></th>' + ds.map(d => `<th style="color:${BLI_COL[d.det]}">${d.det}</th>`).join('') + '</tr>' +
+    rows.map(([lab, f, sub]) => '<tr><th>' + lab + '</th>' + ds.map(d => `<td>${f(d)}${sub && sub(d) ? '<br><span class="hint">' + sub(d) + '</span>' : ''}</td>`).join('') + '</tr>').join('') + '</table>' +
+    (v.post_enabled ? '' : '<span class="fnote">Steps 7 to 9 are off (Setup, step 7): the combined curve here is a preview of what they would write.</span>');
+}
+function bliFrames(v) {
+  const dets = v.detectors.map(d => d.det);
+  const lev = (x, d) => { const l = (x.level || {})[d]; if (l == null) return '-'; const bad = Math.abs(l - 1) > 0.03; return `<span class="${bad ? 'warn' : ''}">${l.toFixed(3)}</span>`; };
+  const rows = v.frames.map(x => {
+    const auto = dets.map(d => (x.auto_out || {})[d]).filter(Boolean);
+    return `<tr class="${x.excluded ? 'ex' : ''}"><td><input type="checkbox" data-frame="${bliE(x.frame)}"${x.excluded ? '' : ' checked'}></td>
+      <td class="mono">${bliE(x.frame)}</td><td>${bliE(x.position)}</td><td>${bliF(x.count_time_s, 1)}</td>
+      <td>${bliF(x.i0_per_s)}</td><td>${bliF(x.bstop_per_s)}</td><td>${bliF(x.T)}${x.T_true ? '' : ' <span class="hint">(ratio)</span>'}</td>
+      ${dets.map(d => '<td>' + lev(x, d) + '</td>').join('')}
+      <td>${(x.flags || []).map(bliE).join('<br>')}${auto.length ? '<br><span class="warn">step 7: ' + auto.map(bliE).join('; ') + '</span>' : ''}</td></tr>`; }).join('');
+  $sp('bli-fr').innerHTML = '<table class="spi"><tr><th>use</th><th>Frame</th><th>Position</th><th>t (s)</th><th>i0 /s</th><th>bstop /s</th><th>T</th>' +
+    dets.map(d => `<th style="color:${BLI_COL[d]}">level ${d}</th>`).join('') + '<th>Flags</th></tr>' + rows + '</table>';
+}
+function bliSeries() {
+  const v = BLI.view, out = [];
+  v.detectors.forEach(d => {
+    const c = BLI_COL[d.det];
+    if ($sp('bli-c-fr').checked) d.frames.forEach(f => out.push({name: `${d.det} ${f.name}${f.excluded ? ' (left out)' : ''}`, col: c, d: f.curve, w: .8, alpha: .35}));
+    if ($sp('bli-c-pre').checked && d.combined_preview) out.push({name: `${d.det} combined${v.preview ? ' (preview)' : ''}`, col: c, d: d.combined_preview, w: 1.8});
+    if ($sp('bli-c-file').checked && d.files.combined) out.push({name: `${d.det} ${d.files.combined.file}`, col: d.det === 'SAXS' ? '#111827' : '#6b7280', d: d.files.combined.curve, w: 1.2, dash: true});
+    if ($sp('bli-c-sub').checked && d.files.subtracted) out.push({name: `${d.det} after background (${(d.files.subtracted.footer || {}).units || 'relative'})`, col: d.det === 'SAXS' ? '#b91c1c' : '#f97316', d: d.files.subtracted.curve, w: 1.8});
+    if ($sp('bli-c-bg').checked && d.files.background) out.push({name: `${d.det} background ${d.files.background.name}`, col: c, d: d.files.background.curve, dash: true});
+  });
+  if ($sp('bli-c-file').checked && v.swaxs.swaxs) out.push({name: 'SAXS + WAXS ' + v.swaxs.swaxs.file, col: '#7c3aed', d: v.swaxs.swaxs.curve, w: 1.4});
+  if ($sp('bli-c-sub').checked && v.swaxs.swaxs_sub) out.push({name: 'SAXS + WAXS after background', col: '#db2777', d: v.swaxs.swaxs_sub.curve, w: 1.4});
+  return out;
+}
+function bliPlotNow() {
+  const cv = $sp('bli-plot'); if (!cv || !BLI.view) return;
+  inspPlot(cv, $sp('bli-legend'), bliSeries(), BLI.hidden,
+           {logx: $sp('bli-c-x').value === 'log', q0: parseFloat($sp('bli-c-q0').value), q1: parseFloat($sp('bli-c-q1').value),
+            err: $sp('bli-c-err').checked, ylabel: 'I (log scale; ' + ((BLI.view.detectors[0] || {}).summary || {}).units + ')'}, bliPlotNow);
+}
+function bliFiles(v) {
+  const rows = [];
+  v.detectors.forEach(d => Object.entries(d.files).forEach(([k, f]) => rows.push(`<tr><td>${d.det} ${k}</td><td class="mono">${bliE(f.file)}</td><td>${f.footer ? Object.entries(f.footer).filter(([a]) => /left_out|positions|transmission|background|units|T_sample|note/.test(a)).map(([a, b]) => bliE(a) + ': ' + bliE(b)).join('<br>') : ''}</td></tr>`)));
+  Object.entries(v.swaxs).forEach(([k, f]) => rows.push(`<tr><td>${k}</td><td class="mono">${bliE(f.file)}</td><td>${bliE((f.footer || {}).overlap_ratios || '')}</td></tr>`));
+  $sp('bli-files').innerHTML = rows.length ? '<table class="spi"><tr><th></th><th>File</th><th>What it says</th></tr>' + rows.join('') + '</table>'
+    : '<span class="hint">no Combined / Subtracted file yet (Setup, step 7: steps 7 to 9 on)</span>';
+}
+function bliDiodes(v) {
+  const fr = v.frames, mk = (key, name, col) => ({name, col, w: 1.4, d: {q: fr.map((_, i) => i + 1), I: fr.map(x => x[key] > 0 ? x[key] : null), sigma: null}});
+  inspPlot($sp('bli-diodes'), $sp('bli-dlegend'), [mk('i0_per_s', 'i0 per s', '#2563eb'), mk('bstop_per_s', 'bstop per s', '#16a34a'), mk('T', 'T', '#b91c1c')],
+           BLI.dhidden, {logx: false, xlabel: 'frame (in the order of the table)', ylabel: 'value (log scale)'}, () => bliDiodes(BLI.view));
+}
+function bli2D(v) {
+  const figs = [];
+  v.detectors.forEach(d => d.images.forEach(im => figs.push(`<figure><img loading="lazy" src="/api/bl15/inspect/file?rel=${encodeURIComponent(im.rel)}"><figcaption>${d.det} ${bliE(im.frame)}: ${({qmap: 'q-map (q_x, q_y)', cake: 'cake: q vs χ', detector: 'detector (pixels)'})[im.kind]}</figcaption></figure>`)));
+  $sp('bli-2d').innerHTML = figs.length ? figs.join('') : '<div class="hint" style="padding:30px;border:1px dashed var(--border);border-radius:6px">no 2D images for this measurement (Setup, step 9, 2D images; then Reprocess)</div>';
+}
+async function bliSave(clear) {
+  const v = BLI.view; if (!v) return;
+  const frames = clear ? [] : [...document.querySelectorAll('#bli-fr input[data-frame]')].filter(e => !e.checked).map(e => e.dataset.frame);
+  if (!clear && !frames.length) { $sp('bli-f-status').textContent = 'untick a frame first'; return; }
+  const d = await bliPost('/api/bl15/inspect/exclude', {config: getConfig(), sample: v.sample, frames, reason: $sp('bli-reason').value});
+  if (!d.ok) { $sp('bli-f-status').innerHTML = '<span class="st-rev">' + bliE(d.error) + '</span>'; return; }
+  $sp('bli-f-status').innerHTML = '<span class="st-done">' + (frames.length ? frames.length + ' frame(s) left out of ' + bliE(v.sample) : 'all frames used again for ' + bliE(v.sample)) +
+    '</span> · the next pass of steps 7 to 9 uses it';
+  bliLoad();
+}
+</script>

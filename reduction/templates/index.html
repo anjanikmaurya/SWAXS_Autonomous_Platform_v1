@@ -467,7 +467,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{
   <div class="toptabbar">
     <button class="toptab active" data-tab="setup" onclick="switchTab('setup')">Setup</button>
     <button class="toptab" data-tab="run" onclick="switchTab('run')">Run &amp; monitor</button>
-    <button class="toptab" data-tab="inspect" id="sp-inspect-tab" style="display:none" onclick="switchTab('inspect')">Inspect</button>
+    <button class="toptab" data-tab="inspect" id="sp-inspect-tab" onclick="switchTab('inspect')">Inspect</button>
     <span id="instNote" style="margin-left:auto;align-self:center;font-size:13px;color:var(--muted)">SSRL BL 1-5</span>
   </div>
   
@@ -528,7 +528,9 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{
 
 
 {% include "_saxspoint_panel.html" %}
+{% include "_inspect_plot.html" %}
 {% include "_saxspoint_inspect.html" %}
+{% include "_bl15_inspect.html" %}
 </div><!-- /main -->
 </div><!-- /app -->
 

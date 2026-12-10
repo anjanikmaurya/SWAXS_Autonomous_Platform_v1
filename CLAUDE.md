@@ -79,7 +79,8 @@ SWAXS_Autonomous_Platform_v1/
 │   │                           #     · correct · integrate · pixels · rebin · merge · panorama · calib_fit · export
 │   │                           #     · protocol · extras · pipeline · preview · settings · images · display · absolute (step 8 units) · sample_table (step 8 CSV/Excel)
 │   │                           #     · inspect (the Inspect tab) · tiles (tiles left out))
-│   │                           #   · bl15/ (SSRL BL 1-5 steps: scans · pixels · qcheck · extras (integration types, exports, images) · post (steps 7-9))
+│   │                           #   · bl15/ (SSRL BL 1-5 steps: scans · pixels · qcheck · extras (integration types, exports, images) · post (steps 7-9)
+│   │                           #     · inspect (the BL 1-5 Inspect tab))
 │   ├── utils/read_dat_metadata.py   # .dat parser (q, I, sigma + metadata footer)
 │   ├── background/core.py      # subtraction maths, truncate_rebin
 │   ├── quality/core.py         # grade_profile, score_metrics
@@ -163,7 +164,7 @@ Every app also imports `src.favicon`, every app but calibration imports `src.eve
 | App | Imports |
 |---|---|
 | `calibration` | `src.preprocess` (calib, raw_convert, sftp_sync) |
-| `reduction` | `src.reduction.core` (Experiment, run_pipeline, find_new_raw_files, FrameRejected), `src.reduction.bl15` (post, qcheck, scans), `src.reduction.saxspoint` (settings, geometry; SAXSpoint 700), `src.reduction.csv_wait`, `src.backlog`, `src.operator_id`, `src.manifest` |
+| `reduction` | `src.reduction.core` (Experiment, run_pipeline, find_new_raw_files, FrameRejected), `src.reduction.bl15` (post, qcheck, scans, inspect), `src.reduction.saxspoint` (settings, geometry; SAXSpoint 700), `src.reduction.csv_wait`, `src.backlog`, `src.operator_id`, `src.manifest` |
 | `average` | `src.plot_reduction` (read_folder, average_and_save, average_batch), `src.backlog`, `src.utils.read_dat_metadata`, `src.loop_naming`, `src.manifest`, `src.reactor.load_config` |
 | `background` | `src.background.core` (subtraction maths), `src.backlog`, `src.manifest`, `src.utils.read_dat_metadata`, `src.reactor.intake` (decide_intake), `src.loop_naming` |
 | `quality` | `src.quality` (grade_profile, score_metrics), `src.manifest`, `src.utils.read_dat_metadata` |

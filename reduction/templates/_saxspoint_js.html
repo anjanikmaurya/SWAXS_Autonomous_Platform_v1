@@ -9,9 +9,10 @@ function $sp(id) { return document.getElementById(id); }
 
 // ── instrument and tabs ──────────────────────────────────────────────────────
 function spShow() {
-  if (SP.tab === 'inspect' && SP.inst !== 'saxspoint') SP.tab = 'setup';           // Inspect is SAXSpoint only
-  const id = SP.tab === 'inspect' ? 'tab-sp-inspect' : ((SP.inst === 'bl15' || SP.tab === 'run') ? ('tab-' + SP.tab) : 'tab-sp-setup');
-  const it = $sp('sp-inspect-tab'); if (it) it.style.display = SP.inst === 'saxspoint' ? '' : 'none';
+  // Inspect has a tab per instrument (SAXSpoint 700: tab-sp-inspect, BL 1-5: tab-bl-inspect)
+  const id = SP.tab === 'inspect' ? (SP.inst === 'saxspoint' ? 'tab-sp-inspect' : 'tab-bl-inspect')
+           : ((SP.inst === 'bl15' || SP.tab === 'run') ? ('tab-' + SP.tab) : 'tab-sp-setup');
+  const it = $sp('sp-inspect-tab'); if (it) it.style.display = '';
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === id));
   document.querySelectorAll('.toptab').forEach(b => b.classList.toggle('active', b.dataset.tab === SP.tab));
   document.querySelectorAll('.inst-btn').forEach(b => b.classList.toggle('active', b.dataset.inst === SP.inst));
@@ -20,15 +21,20 @@ function spShow() {
   const rt = $sp('btn-retry'); if (rt) rt.style.display = SP.inst === 'saxspoint' ? 'none' : '';   // BL 1-5 only (strike counts)
 }
 async function spSetInstrument(inst, save) {
-  SP.inst = inst; spShow();
+  const was = SP.inst; SP.inst = inst; spShow();
+  if (SP.tab === 'inspect' && was !== inst) spInspectIndex();
   if (save) { try { await fetch('/api/instrument', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({instrument: inst})}); } catch (e) {} }
   if (inst === 'saxspoint' && !SP.settings) await spLoad();
 }
 (function () {   // the page's own switchTab (used by its buttons and code) follows the top tabs
   const orig = window.switchTab;
   window.switchTab = function (name) { SP.tab = name; try { orig(name); } catch (e) {} spShow(); if (name === 'run' && !S.sse) connectSSE();
-    if (name === 'inspect' && typeof spiIndex === 'function') spiIndex(); };
+    if (name === 'inspect') spInspectIndex(); };
 })();
+function spInspectIndex() {   // the list of the Inspect tab of the instrument shown
+  if (SP.inst === 'saxspoint') { if (typeof spiIndex === 'function') spiIndex(); }
+  else if (typeof bliIndex === 'function') bliIndex();
+}
 
 // ── the mockup's behaviour: order strip, pills, show/hide, summaries, Guide tabs ─
 (function () {

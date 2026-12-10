@@ -236,6 +236,36 @@ def _state_path(project: Path) -> Path:
     return project / ".swaxs_state" / "bl15_post.json"
 
 
+EXCLUSIONS = "bl15_exclusions.json"
+
+
+def exclusions_path(project: Path) -> Path:
+    return Path(project) / ".swaxs_state" / EXCLUSIONS
+
+
+def load_exclusions(project: Path) -> dict:
+    """{sample: {"frames": [frame stems], "reason": str}}: frames left out by hand in the Inspect tab
+    (both detectors: one exposure). Read again on every pass."""
+    try:
+        d = json.loads(exclusions_path(project).read_text())
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_exclusions(project: Path, d: dict) -> None:
+    p = exclusions_path(project)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(p.name + ".part")
+    tmp.write_text(json.dumps(d, indent=1, sort_keys=True))
+    tmp.replace(p)
+
+
+def frame_stem(f: Path, det: str) -> str:
+    """The frame's name without the detector tag: the same for its SAXS and WAXS files."""
+    return f.name[: -len(f"_{det}.dat")] if f.name.endswith(f"_{det}.dat") else f.stem
+
+
 def run(experiment, project_root: Path, log=lambda m, t="info": None, force: bool = False) -> dict:
     """Steps 7-9 for every complete measurement. ``experiment``: the reduction's Experiment (its scan
     index, settings and per-frame transmission). Cheap when nothing changed: only fingerprints are
@@ -258,6 +288,7 @@ def run(experiment, project_root: Path, log=lambda m, t="info": None, force: boo
         sc = index.scan_of(bl15_scans.parse_frame(r, "", experiment.data_format).stem)
         if sc is not None:
             raw_count[(det_, sc.name.stem)] = raw_count.get((det_, sc.name.stem), 0) + 1
+    excl = load_exclusions(Path(project_root))
     fopts = {**{k: v for k, v in opt.items() if k != "enabled"}, "exports": experiment.bl.get("exports")}
 
     # 1. the complete measurements and their fingerprints (no curves read)
@@ -279,7 +310,7 @@ def run(experiment, project_root: Path, log=lambda m, t="info": None, force: boo
             if not force and n_raw < n_rows and now - max(f.stat().st_mtime for f in fl) < 60 * float(opt["wait_min"]):
                 continue                       # still being measured
             m = Measurement(sample, det, role=items[0][1].role, mtime=min(sc.mtime for sc in uniq),
-                            fp=_fingerprint(fl, fopts))
+                            fp=_fingerprint(fl, {**fopts, "excluded": excl.get(sample)}))
             m.items = items
             by_det.setdefault(det, {})[sample] = m
 
@@ -295,11 +326,19 @@ def run(experiment, project_root: Path, log=lambda m, t="info": None, force: boo
 
     def load(m: Measurement) -> Measurement:
         if m.I is None:
+            ex = excl.get(m.sample) or {}
+            out = set(ex.get("frames") or [])
             for f, sc in m.items:
+                if frame_stem(f, m.det) in out:
+                    m.left_out.append((f.name, "left out by hand" + (f": {ex['reason']}" if ex.get("reason") else "")))
+                    continue
                 q, I, s = read_dat(f)
                 m.frames.append(Frame(f, q, I, s, _frame_T(experiment, raws.get((m.det, f.name)), m.det),
                                       sc.name.position_key))
-            combine(m, float(opt["outlier_k"]), float(opt["outlier_min"]), bool(opt["positions"]), str(opt.get("error", "poisson")))
+            if m.frames:
+                combine(m, float(opt["outlier_k"]), float(opt["outlier_min"]), bool(opt["positions"]), str(opt.get("error", "poisson")))
+            else:                                                       # every frame left out by hand
+                m.q = m.I = m.s = np.array([])
         return m
 
     # 3. steps 7 and 8 for what changed
@@ -308,7 +347,7 @@ def run(experiment, project_root: Path, log=lambda m, t="info": None, force: boo
     for m in sorted(todo, key=lambda x: (x.det, x.sample)):
         load(m)
         det, sample = m.det, m.sample
-        base = {"sample": sample, "detector": det, "frames": len(m.frames) - len(m.left_out),
+        base = {"sample": sample, "detector": det, "frames": len(m.frames) - sum(1 for _, why in m.left_out if not why.startswith("left out by hand")),
                 "frames_left_out": "; ".join(f"{a} ({b})" for a, b in m.left_out) or "none",
                 "positions": m.positions, "positions_left_out": "; ".join(m.positions_left_out) or "none",
                 "transmission": "" if m.T is None else f"{m.T:.5f}"}

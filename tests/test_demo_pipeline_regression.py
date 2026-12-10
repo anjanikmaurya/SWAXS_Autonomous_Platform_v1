@@ -511,3 +511,33 @@ def test_bl15_curve_ends_drop_the_beamstop_edge(tmp_path):
     run_pipeline(config2, experiment=Experiment(config2))
     b = np.loadtxt(project2 / "1D" / "SAXS" / "Reduction" / f"{SAMPLE_KW}_0000_SAXS.dat", comments="#")
     assert b.shape[0] > a.shape[0]
+
+
+def test_bl15_inspect_view_and_frames_left_out_by_hand(tmp_path):
+    """The BL 1-5 Inspect tab: what was used per detector, every frame with its diodes, a preview without a
+    frame, and a frame left out by hand is left out of steps 7-9 on both detectors."""
+    from src.reduction.core import Experiment, run_pipeline
+    from src.reduction.bl15 import inspect as bl15_inspect, post
+    project = _build_project(tmp_path)
+    config = _build_config(project)
+    config["bl15"] = {"post": {"enabled": True}}
+    exp = Experiment(config)
+    run_pipeline(config, experiment=exp)
+    names = [r["sample"] for r in bl15_inspect.index(exp)]
+    assert "Run1_12CE_TMC_013_c_PES_support" in names and not any("dark" in n for n in names)
+    v = bl15_inspect.sample_view(exp, project, "Run1_12CE_TMC_013_c_PES_support")
+    assert [d["det"] for d in v["detectors"]] == ["SAXS", "WAXS"] and len(v["frames"]) == 3
+    s = v["detectors"][0]["summary"]
+    assert s["dark_from"] == [DARK_KW] and s["solid_angle_sr"] == pytest.approx(3.6e-9, rel=0.02)
+    assert v["frames"][0]["i0_per_s"] == pytest.approx((21.6784 - 1.88306) / 30, rel=1e-3)   # dark per s x t subtracted
+    first = v["frames"][0]["frame"]
+    pv = bl15_inspect.sample_view(exp, project, "Run1_12CE_TMC_013_c_PES_support", exclude=[first])
+    assert pv["preview"] and pv["detectors"][0]["summary"]["frames_excluded"] == 1
+    assert not post.load_exclusions(project)                             # a preview saves nothing
+    bl15_inspect.set_exclusions(project, "Run1_12CE_TMC_013_c_PES_support", [first], "bubble")
+    post.run(exp, project, force=True)
+    for det in ("SAXS", "WAXS"):
+        foot = (project / "1D" / det / "Combined" / f"Run1_12CE_TMC_013_c_PES_support_{det}.dat").read_text()
+        assert "frames: 2" in foot and "left out by hand: bubble" in foot
+    bl15_inspect.set_exclusions(project, "Run1_12CE_TMC_013_c_PES_support", [])
+    assert not post.load_exclusions(project)

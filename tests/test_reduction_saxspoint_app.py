@@ -268,12 +268,14 @@ def test_inspect_tab_shows_a_reduced_sample(client):
     assert not c.post("/api/saxspoint/inspect/sample", json={"sample": "nope", "idx": 1}).get_json()["ok"]
 
 
-def test_inspect_tab_is_saxspoint_only_and_after_run_and_monitor(client):
+def test_inspect_tab_per_instrument_and_after_run_and_monitor(client):
+    """December 2026: an Inspect tab for each instrument (SAXSpoint 700 and BL 1-5), sharing styles and the plot."""
     c, _, _ = client
     html = c.get("/").get_data(as_text=True)
-    assert html.index('data-tab="run"') < html.index('data-tab="inspect"') and 'id="tab-sp-inspect"' in html
+    assert html.index('data-tab="run"') < html.index('data-tab="inspect"')
+    assert 'id="tab-sp-inspect"' in html and 'id="tab-bl-inspect"' in html and html.count("function inspPlot(") == 1
     js = (Path(__file__).resolve().parents[1] / "reduction" / "templates" / "_saxspoint_js.html").read_text()
-    assert "Inspect is SAXSpoint only" in js
+    assert "'tab-sp-inspect' : 'tab-bl-inspect'" in js
 
 
 def test_inspect_tiles_check_preview_and_exclude(client):
@@ -313,3 +315,14 @@ def test_sample_table_check_uses_and_keeps_the_path_in_the_box(client):
     r = c.get("/api/saxspoint/sample_table", query_string={"path": str(tmp / "proj" / "t.csv")}).get_json()
     assert r["ok"] and r["missing"] == [] and r["sample_table"] == "t.csv"      # absolute inside the project: relative
     assert c.get("/api/saxspoint/settings").get_json()["settings"]["sample_table"] == "t.csv"
+
+
+def test_reduction_page_has_no_duplicate_ids(client):
+    """Both instruments' panels are on one page: a repeated id (the BL 1-5 and SAXSpoint step cards were both
+    c1-c8) made the SAXSpoint step chips open the hidden BL 1-5 cards."""
+    import collections
+    import re
+    c, _, _ = client
+    html = c.get("/").get_data(as_text=True)
+    dup = {k: n for k, n in collections.Counter(re.findall(r'\sid="([^"]+)"', html)).items() if n > 1}
+    assert not dup, dup
