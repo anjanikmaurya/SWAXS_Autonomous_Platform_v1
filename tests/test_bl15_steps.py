@@ -189,3 +189,14 @@ def test_pdi_scan_index_groups_frames_and_finds_partners(tmp_path):
     _pdi(d / "sone_Run1_S_x1_y2_ctr0_scan1_0003.raw.pdi", 21.6, 8.8)       # a new frame: the scan grows
     idx._listed = -1e18
     assert len(idx.scan_of("sone_Run1_S_x1_y2_ctr0_scan1").i0) == 4
+
+
+def test_detector_prefixes_found_from_the_files(tmp_path):
+    from src.reduction import core
+    for d, pre in (("SAXS", "sone_"), ("WAXS", "b_tassone_")):
+        (tmp_path / d).mkdir()
+        for k in range(2):
+            (tmp_path / d / f"{pre}Run1_PVP50_x1_y2_ctr0_scan1_{k:04d}.raw").write_bytes(b"")
+    assert core.detect_prefixes(tmp_path) == ("sone_", "b_tassone_")
+    assert core.effective_prefixes({"data_directory": str(tmp_path)}) == ("sone_", "b_tassone_")
+    assert core.effective_prefixes({"data_directory": str(tmp_path), "saxs_filename_prefix": "x_"}) == ("x_", "")

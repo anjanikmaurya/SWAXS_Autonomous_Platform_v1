@@ -289,7 +289,7 @@ delta_dummy: null
 dark_files: null                   # dark-frame correction
 flat_files: null                   # flat-field correction
 output_directory: null             # default: <project>/1D
-saxs_filename_prefix: ""
+saxs_filename_prefix: ""           # blank = found from the files (src/reduction/core.py detect_prefixes)
 waxs_filename_prefix: ""
 
 # Normalization — choose ONE mode (terms overlap; combos collapse w/ a warning)

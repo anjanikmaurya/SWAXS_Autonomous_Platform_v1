@@ -63,14 +63,15 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
 
       <label>Detectors</label>
       <div class="cell">
-        <table class="sp-tbl"><tr><th>Detector</th><th>File prefix</th><th>Rows</th><th>Columns</th><th>Sensor (µm Si)</th></tr>
-          <tr><td>SAXS (Pilatus 1M)</td><td><input type="text" id="cfg-saxs-prefix" placeholder="e.g. sone_" /></td>
+        <table class="sp-tbl"><tr><th>Detector</th><th>Rows</th><th>Columns</th><th>Sensor (µm Si)</th></tr>
+          <tr><td>SAXS (Pilatus 1M)</td>
             <td><input type="number" id="cfg-saxs-rows" value="1043" min="1" /></td><td><input type="number" id="cfg-saxs-cols" value="981" min="1" /></td>
             <td><input type="number" id="bl-saxs-sensor" value="450" min="1" /></td></tr>
-          <tr><td>WAXS (Pilatus 100K)</td><td><input type="text" id="cfg-waxs-prefix" placeholder="e.g. b_tassone_" /></td>
+          <tr><td>WAXS (Pilatus 100K)</td>
             <td><input type="number" id="cfg-waxs-rows" value="195" min="1" /></td><td><input type="number" id="cfg-waxs-cols" value="487" min="1" /></td>
             <td><input type="number" id="bl-waxs-sensor" value="450" min="1" /></td></tr></table>
-        <span class="fnote">Defaults for BL 1-5. The prefix is taken off the output name. The sensor thickness is for the efficiency correction (step 5).</span></div>
+        <input type="hidden" id="cfg-saxs-prefix" /><input type="hidden" id="cfg-waxs-prefix" />
+        <span class="fnote">Defaults for BL 1-5. The detector file prefixes (sone_, b_tassone_) are found from the files and taken off the output names.</span></div>
 
       <label>Reduce</label>
       <div class="cell"><div class="ir"><select id="cfg-mode" style="width:300px">

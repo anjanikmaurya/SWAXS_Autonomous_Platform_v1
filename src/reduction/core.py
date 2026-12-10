@@ -73,6 +73,55 @@ BL15_DEFAULTS = {
 }
 
 
+_PREFIX_CACHE: dict = {}
+
+
+def detect_prefixes(data_directory, data_format: str = ".raw") -> tuple[str, str]:
+    """The detectors' file prefixes (BL 1-5: ``sone_`` and ``b_tassone_``), from the files themselves: one
+    exposure is written by both detectors with the same name after a detector prefix, so the prefix is
+    what is left before the longest run of ``_``-separated words a SAXS and a WAXS name share at their end.
+    ("", "") when there is only one detector or no pair."""
+    d = Path(data_directory)
+    key = str(d)
+    if key in _PREFIX_CACHE:
+        return _PREFIX_CACHE[key]
+    import os                                                          # noqa: PLC0415
+
+    def names(sub):
+        try:
+            return sorted(e.name for e in os.scandir(d / sub) if e.name.endswith(data_format))[:200]
+        except OSError:
+            return []
+    sx, wx = names("SAXS"), names("WAXS")
+    out = ("", "")
+    if sx and wx:
+        best = None
+        for a in sx[:20]:
+            ta = a.split("_")
+            for b in wx:
+                tb = b.split("_")
+                k = 0
+                while k < min(len(ta), len(tb)) and ta[-1 - k] == tb[-1 - k]:
+                    k += 1
+                if k >= 2 and (best is None or k > best[0]):
+                    best = (k, "_".join(ta[:-k]), "_".join(tb[:-k]))
+        if best:
+            out = (best[1] + "_" if best[1] else "", best[2] + "_" if best[2] else "")
+    if sx or wx:                                                       # an empty folder: look again next time
+        _PREFIX_CACHE[key] = out
+    return out
+
+
+def effective_prefixes(config: dict) -> tuple[str, str]:
+    """The prefixes typed in config.yml, else the ones the files show (``detect_prefixes``)."""
+    s = config.get("saxs_filename_prefix") or ""
+    w = config.get("waxs_filename_prefix") or ""
+    if s or w or not config.get("data_directory"):
+        return s, w
+    fmt = "." + (config.get("beamline") or {}).get("data_format", "raw")
+    return detect_prefixes(config["data_directory"], fmt)
+
+
 def bl15_settings(config: dict) -> dict:
     """config.yml ``bl15:`` over the defaults (nested dicts merged one level)."""
     user = config.get("bl15") or {}
@@ -226,8 +275,7 @@ class Experiment:
         # Both must be > 0 for air normalisation to be applied.
         self.i0_air           = float(config.get("i0_air",    0.0))
         self.bstop_air        = float(config.get("bstop_air", 0.0))
-        self.saxs_prefix      = config.get("saxs_filename_prefix", "")
-        self.waxs_prefix      = config.get("waxs_filename_prefix", "")
+        self.saxs_prefix, self.waxs_prefix = effective_prefixes(config)   # typed, or found from the files
         beamline              = config.get("beamline", {"data_format": "raw"})
         self.data_format      = "." + beamline["data_format"]
 
@@ -265,6 +313,9 @@ class Experiment:
         self.output_dir_1d = Path(_out) if _out else self.data_directory.parent / "1D"
         self.output_dir_1d.mkdir(parents=True, exist_ok=True)
         self._log(f"  Output directory: {self.output_dir_1d}", "info")
+        if self.saxs_prefix or self.waxs_prefix:
+            self._log(f"  File prefixes:    SAXS '{self.saxs_prefix}', WAXS '{self.waxs_prefix}'"
+                      + ("" if config.get("saxs_filename_prefix") or config.get("waxs_filename_prefix") else " (found from the files)"), "info")
 
         _norm_display = {
             "bstop": "Bstop", "i0": "I₀", "absolute": "Absolute (Bstop×d)"

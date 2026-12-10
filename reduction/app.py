@@ -464,8 +464,7 @@ def _seed_processed_from_disk(config, out_root, *, now=None) -> str:
 
     Returns the one-line operator note, or "" when there was nothing to skip.
     """
-    prefixes = (config.get("saxs_filename_prefix", "") or "",
-                config.get("waxs_filename_prefix", "") or "")
+    prefixes = reduction_core.effective_prefixes(config)
     try:
         saxs_all, waxs_all = reduction_core.find_new_raw_files(config, set())
     except Exception as exc:
@@ -1140,8 +1139,7 @@ def monitor_start():
                 # already newer on disk. `_already_reduced` existed and was unit-tested
                 # but was never wired into the live pipeline.
                 _out_root = experiment.output_dir_1d
-                _prefixes = (config.get("saxs_filename_prefix", "") or "",
-                             config.get("waxs_filename_prefix", "") or "")
+                _prefixes = (experiment.saxs_prefix, experiment.waxs_prefix)
                 _n_before = len(saxs_new) + len(waxs_new)
                 # …unless the operator explicitly asked to redo the folder, in
                 # which case a newer .dat is exactly what they want overwritten.

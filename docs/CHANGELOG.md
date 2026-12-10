@@ -7,6 +7,13 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### BL 1-5: detector file prefixes found from the files
+
+- The File prefix column is gone from Setup, step 1. With `saxs_filename_prefix` / `waxs_filename_prefix` blank,
+  `core.detect_prefixes` takes them from the names a SAXS and a WAXS file of one exposure share (`sone_`,
+  `b_tassone_`); typed prefixes in an older config.yml still win. The reduction and the watcher's "already reduced"
+  check use the same prefixes.
+
 ### BL 1-5 Setup: step 6 as on the SAXSpoint 700; explanations in the Guide tabs
 
 - Step 6 Integration has the SAXSpoint 700 rows, order and wording (integration types first, each with its
