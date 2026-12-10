@@ -29,6 +29,12 @@ folder once (**Run now**) or watch it and reduce frames as they land
 The sidebar has two tabs: **Setup** and **Run & monitor**.
 
 ### Setup tab
+Both Setup panels (SAXSpoint 700 and BL 1-5) show a choice of 2 to 4 options as pills (tab buttons),
+with the chosen option's full wording under them (`templates/_choice_pills.html`); longer lists
+(geometry source, output mode, coarser 2D grid) stay drop-downs. Rows doing the same job have the
+same name on both: Mask, Detector mask, Counting error, Combine frames, Reject outlier frames,
+Error bar, Geometry from, Normalise by, Detector efficiency, Self-absorption, Polarisation,
+Integration types ... Curve ends, Output files, File names, Also export, 2D images.
 When the hub sets a project, the folder fields fill in automatically
 (`<project>/2D`, `<project>/poni`, `<project>/1D`, `<project>/config.yml`).
 Since December 2026 the BL 1-5 Setup is the same nine steps as the SAXSpoint 700

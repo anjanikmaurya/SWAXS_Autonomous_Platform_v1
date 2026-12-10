@@ -1,0 +1,55 @@
+{# Both Setup panels (SAXSpoint 700 and BL 1-5): a choice of 2 to 4 options is shown as pills (tab buttons),
+   with the chosen option's full wording under them, instead of a drop-down menu. The <select> stays in the page,
+   hidden, with its id and value, so every setting, save and show/hide rule works on it as before; a click sets its
+   value and sends its 'change' event; a value set by code (loading a config) moves the pills on the next sync
+   (choicePillsSync(), called after loading, and twice a second).
+   Longer lists (geometry source, output mode, coarser grid ...) and selects in tables stay drop-downs. #}
+<style>
+.sel-pills{display:inline-flex;flex-wrap:wrap;gap:6px;padding-top:2px}
+.sel-pills .norm-pill{font-size:13px}
+.sel-pill-note{display:block;margin-top:3px}
+.sel-pill-note:empty{display:none}
+</style>
+<script>
+(function () {
+  const SYNCS = [];
+  function short(t) {
+    t = t.replace(/\s+/g, ' ').trim();
+    let k = t.indexOf(':');
+    if (k > 0 && k <= 38) return t.slice(0, k);
+    k = t.indexOf(' (');
+    return k > 0 ? t.slice(0, k) : t;
+  }
+  function pillify(sel) {
+    if (sel.dataset.pills === 'no' || sel.dataset.pillified || sel.multiple) return;
+    const n = sel.options.length;
+    if (n < 2 || n > 4 || sel.closest('table')) return;
+    sel.dataset.pillified = '1';
+    const box = document.createElement('div'); box.className = 'norm-pills sel-pills';
+    const note = document.createElement('span'); note.className = 'hint sel-pill-note';
+    const btns = [...sel.options].map(o => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'norm-pill';
+      b.textContent = o.dataset.pill || short(o.textContent); b.title = o.textContent.trim();
+      b.onclick = () => { sel.value = o.value; sync(); sel.dispatchEvent(new Event('change', {bubbles: true})); };
+      box.appendChild(b); return [b, o];
+    });
+    function sync() {
+      const v = sel.value;
+      let full = '';
+      btns.forEach(([b, o]) => { const on = o.value === v; b.classList.toggle('active', on); b.disabled = sel.disabled;
+        if (on && b.textContent !== o.textContent.trim()) full = o.textContent.trim(); });
+      note.textContent = full;
+    }
+    SYNCS.push(sync);
+    sel.addEventListener('change', sync);
+    sel.style.display = 'none';
+    sel.after(box); box.after(note);
+    sync();
+  }
+  window.choicePills = function (root) {
+    (root || document).querySelectorAll('#tab-setup select, #tab-sp-setup select').forEach(pillify);
+  };
+  window.choicePillsSync = () => SYNCS.forEach(f => f());
+  document.addEventListener('DOMContentLoaded', () => { window.choicePills(); setInterval(window.choicePillsSync, 500); });
+})();
+</script>

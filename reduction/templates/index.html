@@ -700,6 +700,7 @@ function setConfig(c) {
   // Operator + monitoring interval
   if (c.monitor_interval != null) s('mon-interval', c.monitor_interval);
   bl15SetConfig(c);
+  if (window.choicePillsSync) choicePillsSync();
 }
 
 async function saveConfig() {
@@ -1081,5 +1082,6 @@ window.addEventListener('DOMContentLoaded', () => {
  ap(d);window.toggleTheme=function(){d=!d;localStorage.setItem(K,d?'dark':'light');ap(d);};})();
 </script>
 {% include "_saxspoint_js.html" %}
+{% include "_choice_pills.html" %}
 </body>
 </html>

@@ -48,7 +48,7 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
 
   <!-- ── 1 ───────────────────────────────────────────────────────────────── -->
   <div class="card bl-step" id="blc1">
-    <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-folder"/></svg> <span class="stepno">1</span>Files, metadata and scan roles<span class="where w2d">on 2D</span></div>
+    <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-folder"/></svg> <span class="stepno">1</span>Directories, files and scan roles<span class="where w2d">on 2D</span></div>
     <div class="fg">
       <label>Data directory (2D)</label>
       <div class="cell"><div class="ir"><input type="text" id="cfg-data-dir" placeholder="/path/to/experiment/2D" />
@@ -82,7 +82,7 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
 
       <label>Metadata</label>
       <div class="cell"><div class="ir"><select id="cfg-meta" style="width:420px">
-        <option value="csv" selected>scan CSV: one row per frame, row = file index (default)</option><option value="pdi">.pdi next to each image</option></select></div>
+        <option value="csv" selected data-pill="Scan CSV">scan CSV: one row per frame, row = file index (default)</option><option value="pdi" data-pill=".pdi files">.pdi next to each image</option></select></div>
         <span class="fnote">Either works for every step (see the Guide).</span></div>
 
       <label>Columns</label>
@@ -127,11 +127,11 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
   <div class="card bl-step" id="blc2">
     <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-calibration"/></svg> <span class="stepno">2</span>Masks<span class="where w2d">on 2D</span></div>
     <div class="fg">
-      <label>Detector gaps</label>
+      <label>Detector mask</label>
       <div class="cell"><div class="sp-chk"><label><input type="checkbox" id="bl-mask-negative" checked><span>mask every pixel below 0 (Pilatus gaps −1, bad pixels −2)</span></label></div>
         <span class="fnote">Read from each frame, so a new dead module is masked without a new mask file.</span></div>
 
-      <label>Mask files</label>
+      <label>Mask</label>
       <div class="cell"><div class="ir"><span class="hint">SAXS</span><input type="text" id="cfg-saxs-mask" placeholder=".edf, blank = none" style="width:220px" />
         <span class="hint">WAXS</span><input type="text" id="cfg-waxs-mask" placeholder=".edf, blank = none" style="width:220px" /></div>
         <span class="fnote">In the PONI directory: the beamstop, its arm and shadows. Added to the gap mask.</span></div>
@@ -192,10 +192,10 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
         <input type="number" id="bl-rate" value="1000000" min="0" step="100000" style="width:120px" /><span class="hint">counts/s (0 = off)</span></div>
         <span class="fnote">Beyond about 10⁶ counts/s per pixel a Pilatus is no longer linear (Trueb 2012): a leaking direct beam or a strong Bragg spot reads low.</span></div>
 
-      <label>Error bars</label>
+      <label>Counting error</label>
       <div class="cell"><div class="ir"><select id="cfg-error-model" style="width:420px">
-        <option value="poisson" selected>Poisson from the counts, σ² = counts (default)</option>
-        <option value="azimuthal">spread around each ring (azimuthal)</option></select></div>
+        <option value="poisson" selected>Counting error (Poisson): σ² = counts (default)</option>
+        <option value="azimuthal">Spread within each ring (azimuthal)</option></select></div>
         <span class="fnote">Set on the raw counts and carried through every step.</span></div>
     </div>
     <div class="cguide" hidden>
@@ -211,15 +211,15 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
   <div class="card bl-step" id="blc4">
     <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-calibration"/></svg> <span class="stepno">4</span>Geometry, energy and q calibration<span class="where w2d">on 2D</span></div>
     <div class="fg">
-      <label>Geometry</label>
+      <label>Geometry from</label>
       <div class="cell"><div class="ir"><span class="hint">SAXS</span><input type="text" id="cfg-saxs-poni" placeholder="SAXS.poni" style="width:220px" />
         <span class="hint">WAXS</span><input type="text" id="cfg-waxs-poni" placeholder="WAXS.poni" style="width:220px" /></div>
         <span class="fnote">pyFAI .poni per detector from the Calibration app, in the PONI directory: distance, beam centre, tilt, wavelength.</span></div>
 
       <label>Geometry per run</label>
       <div class="cell"><div class="ir"><select id="bl-geo-mode" style="width:420px" onchange="bl15Sync()">
-          <option value="one" selected>one .poni per detector for the whole run (default)</option>
-          <option value="date">the .poni valid at the time of the frame</option></select></div>
+          <option value="one" selected data-pill="One .poni per detector">one .poni per detector for the whole run (default)</option>
+          <option value="date" data-pill=".poni by date">the .poni valid at the time of the frame</option></select></div>
         <div class="subopt" id="bl-geo-box"><textarea id="bl-geo-table" rows="3" style="width:100%;font-family:var(--mono);font-size:13px" placeholder="one per line: from = SAXS .poni, WAXS .poni&#10;e.g. 2026-12-02 14:30 = SAXS_after_move.poni, WAXS_after_move.poni"></textarea>
           <span class="hint">From that time on (file time of the frame), in the PONI directory; before the first line the .poni above. A blank file name keeps the one above for that detector.</span></div>
         <span class="fnote">When the detector or the energy moved during the run.</span></div>
@@ -274,10 +274,10 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
 
       <label>Diode dark</label>
       <div class="cell"><div class="ir"><select id="bl-diode-dark" style="width:440px" onchange="bl15Sync()">
-          <option value="scan" selected>per second from the sample's dark scan (default)</option>
-          <option value="near">per second from the nearest dark scan in time</option>
-          <option value="fixed">fixed values per second</option>
-          <option value="off">fixed offsets per frame (as before)</option></select></div>
+          <option value="scan" selected data-pill="Its dark scan">per second from the sample's dark scan (default)</option>
+          <option value="near" data-pill="Nearest dark scan">per second from the nearest dark scan in time</option>
+          <option value="fixed" data-pill="Fixed per second">fixed values per second</option>
+          <option value="off" data-pill="Offsets per frame">fixed offsets per frame (as before)</option></select></div>
         <div class="subopt" id="bl-dark-fixed"><div class="ir"><span class="hint">i0</span><input type="number" id="bl-i0-dark-s" value="0" step="any" style="width:110px" />
           <span class="hint">/s · bstop</span><input type="number" id="bl-bstop-dark-s" value="0" step="any" style="width:110px" /><span class="hint">/s</span></div></div>
         <div class="subopt" id="bl-dark-offsets"><div class="ir"><span class="hint">offsets per frame: i0</span><input type="number" id="cfg-i0-offset" value="0.0" step="0.001" style="width:110px" />
@@ -287,9 +287,9 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
 
       <label>Transmission</label>
       <div class="cell"><div class="ir"><select id="bl-tref" style="width:440px" onchange="bl15Sync()">
-          <option value="near" selected>against the empty beam nearest in time (default)</option>
-          <option value="first">against the first empty beam of the run</option>
-          <option value="off">against typed empty-beam values</option></select></div>
+          <option value="near" selected data-pill="Nearest empty beam">against the empty beam nearest in time (default)</option>
+          <option value="first" data-pill="First empty beam">against the first empty beam of the run</option>
+          <option value="off" data-pill="Typed values">against typed empty-beam values</option></select></div>
         <div class="subopt"><code class="eq-formula">T = [(bstop − d_bs·t) / (i0 − d_i0·t)] ÷ [the same for the empty beam]</code></div>
         <div class="subopt" id="bl-air"><div class="ir"><span class="hint">empty beam i0</span><input type="number" id="cfg-i0-air" value="0.0" step="0.001" style="width:110px" />
           <span class="hint">bstop</span><input type="number" id="cfg-bstop-air" value="0.0" step="0.001" style="width:110px" /></div>
@@ -305,7 +305,7 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
       <label>Self-absorption</label>
       <div class="cell"><label class="inline" style="gap:6px"><input type="checkbox" id="bl-self-abs" checked onchange="bl15Sync()"><span>correct</span></label>
         <div class="subopt" id="bl-sa-box"><div class="ir"><span class="hint">above 2θ =</span><input type="number" id="bl-sa-min" value="0" min="0" step="1" style="width:70px" /><span class="hint">°</span>
-            <select id="bl-sa-geo" style="width:260px"><option value="flat" selected>flat sample (plate normal to the beam)</option><option value="cap">vertical capillary, beam through its centre</option></select></div>
+            <select id="bl-sa-geo" style="width:260px"><option value="flat" selected data-pill="Flat sample">flat sample (plate normal to the beam)</option><option value="cap" data-pill="Capillary">vertical capillary, beam through its centre</option></select></div>
           <span class="hint">longer path through the sample at large angles; needs a true T (an empty beam), else skipped with a note; matters for WAXS</span></div></div>
 
       <label>Air path</label>
@@ -427,22 +427,22 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
       <div class="cell keep"><div class="sp-chk"><label><input type="checkbox" id="bl-post-on" onchange="bl15Sync()"><span>combine each measurement into one curve here (steps 7 to 9)</span></label></div>
         <span class="fnote">Off: one .dat per frame, as before (see the Guide).</span></div>
 
-      <label>One measurement</label>
+      <label>Combine frames</label>
       <div class="cell"><div class="ir"><select id="bl-positions" style="width:460px">
-          <option value="1" selected>all frames, positions and scans with one sample name (default)</option>
-          <option value="0">all frames and scans of a sample, positions not compared</option></select></div>
+          <option value="1" selected data-pill="Frames, then positions">all frames, positions and scans with one sample name (default)</option>
+          <option value="0" data-pill="All frames together">all frames and scans of a sample, positions not compared</option></select></div>
         <span class="fnote">Sample name = scan name without position (x, y, dy), scan and index: sone_Run1_FAU_x-12.3_y4.5_scan1_0003 → Run1_FAU.</span></div>
 
-      <label>Outliers</label>
+      <label>Reject outlier frames</label>
       <div class="cell"><div class="ir"><span class="hint">leave out frames, then positions, further than</span>
           <input type="number" id="bl-outlier-k" value="5" min="1" step="0.5" style="width:70px" /><span class="hint">× MAD from the others, and at least</span>
           <input type="number" id="bl-outlier-min" value="3" min="0" step="0.5" style="width:70px" /><span class="hint">% off in level</span></div>
         <span class="fnote">Level (median ratio to the median curve) and shape (rms of the normalised residual, above twice the counting noise). 3 or more to compare.</span></div>
 
-      <label>Combined error bars</label>
+      <label>Error bar</label>
       <div class="cell"><div class="ir"><select id="bl-post-error" style="width:460px">
-          <option value="poisson" selected>counting errors, propagated (default)</option>
-          <option value="max">larger of the counting errors and the frame spread (5 or more frames)</option></select></div></div>
+          <option value="poisson" selected>Counting error, propagated (default)</option>
+          <option value="max">Larger of counting error and frame spread (5 or more frames)</option></select></div></div>
 
       <label>Complete</label>
       <div class="cell"><div class="ir"><span class="hint">when every frame of its scans is reduced, or</span>
@@ -463,10 +463,10 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
     <div class="fg">
       <label>Background</label>
       <div class="cell"><div class="ir"><select id="bl-bg" style="width:440px" onchange="bl15Sync()">
-          <option value="app" selected>in the Background app (as before)</option>
-          <option value="role">here: the background role of step 1, nearest in time</option>
-          <option value="table">here: by sample name (table)</option>
-          <option value="empty">here: the empty beam</option></select></div>
+          <option value="app" selected data-pill="Background app">in the Background app (as before)</option>
+          <option value="role" data-pill="Background scan">here: the background role of step 1, nearest in time</option>
+          <option value="table" data-pill="By sample name">here: by sample name (table)</option>
+          <option value="empty" data-pill="Empty beam">here: the empty beam</option></select></div>
         <div class="subopt" id="bl-bg-table-box"><textarea id="bl-bg-table" rows="3" style="width:100%;font-family:var(--mono);font-size:13px" placeholder="one per line: sample name contains = background name contains&#10;e.g. _NP_ = buffer"></textarea></div>
         <span class="fnote">Scale 1: both are already counts per transmitted photon (step 5). The sample's own T = T / T background.</span></div>
 
@@ -497,16 +497,16 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
   <div class="card bl-step bl-post" id="blc9">
     <div class="card-hd"><svg class="ico" aria-hidden="true"><use href="#swaxs-ui-settings"/></svg> <span class="stepno">9</span>Merge and output<span class="where w1d">on 1D</span></div>
     <div class="fg">
-      <label>SAXS + WAXS</label>
+      <label>Output files</label>
       <div class="cell"><div class="ir"><select id="bl-merge" style="width:340px" onchange="bl15Sync()">
-          <option value="separate" selected>separate files (default)</option><option value="one">also one merged curve</option></select></div>
+          <option value="separate" selected>SAXS and WAXS separate (default)</option><option value="one">Also one merged curve</option></select></div>
         <span class="fnote">As on the SAXSpoint, never rescaled (see the Guide).</span></div>
 
       <label class="bl-merge-row">Reliable end</label>
       <div class="cell bl-merge-row"><div class="ir"><span class="hint">outer</span><input type="number" id="bl-endtrim" value="3" min="0" step="1" style="width:70px" />
           <span class="hint">% of a range left to the other detector; noisy tail above</span><input type="number" id="bl-reliable" value="15" min="0" step="1" style="width:70px" /><span class="hint">% relative error</span></div></div>
 
-      <label>Output</label>
+      <label>File names</label>
       <div class="cell"><span class="fromfile">1D/&lt;det&gt;/Reduction/&lt;stem&gt;_&lt;det&gt;.dat · per frame, always</span>
         <span class="fromfile" style="margin-top:4px">1D/&lt;det&gt;/Combined/&lt;sample&gt;_&lt;det&gt;.dat · Subtracted/&lt;sample&gt;_&lt;det&gt;_sub.dat · SAXS/…/&lt;sample&gt;_SWAXS.dat · 1D/bl15_report.csv</span>
         <span class="fnote">A measurement is redone only when one of its frames, its background or a setting changed.</span></div>
@@ -520,8 +520,8 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
           <label><input type="checkbox" id="bl-ex-nexus"><span>NXcanSAS</span></label>
           <label><input type="checkbox" id="bl-ex-zip" checked><span>zipped (.h5z)</span></label></div>
         <div class="ir"><span class="hint">of</span><select id="bl-ex-level" style="width:360px">
-            <option value="frame" selected>every frame (default)</option><option value="measurement">each combined / subtracted curve (steps 7 to 9)</option>
-            <option value="both">both</option></select></div>
+            <option value="frame" selected data-pill="Every frame">every frame (default)</option><option value="measurement" data-pill="Each combined curve">each combined / subtracted curve (steps 7 to 9)</option>
+            <option value="both" data-pill="Both">both</option></select></div>
         <div class="ir"><span class="hint">name from</span>
           <span class="sp-chk"><label><input type="checkbox" class="bl-ex-part" value="file" checked><span>file</span></label>
             <label><input type="checkbox" class="bl-ex-part" value="sample"><span>sample</span></label>
@@ -550,7 +550,7 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
             <label><input type="checkbox" class="bl-im-data" value="tif"><span>32-bit tif</span></label>
             <label><input type="checkbox" class="bl-im-data" value="edf"><span>edf</span></label></span></div>
         <div class="ir"><span class="hint">for</span><select id="bl-im-every" style="width:300px">
-            <option value="scan" selected>the first frame of each scan (default)</option><option value="frame">every frame</option></select></div>
+            <option value="scan" selected data-pill="First frame of each scan">the first frame of each scan (default)</option><option value="frame">every frame</option></select></div>
         <span class="fnote">Counts per pixel, gaps and mask white, in …/Reduction/2D/.</span></div>
     </div>
     <div class="cguide" hidden>

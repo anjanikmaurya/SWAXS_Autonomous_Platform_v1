@@ -7,6 +7,14 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### Reduction Setup: pills instead of drop-downs; one wording for both instruments
+
+- Every choice of 2 to 4 options in both Setup panels is a row of pills with the chosen option's full wording under
+  it (61 choices: 21 BL 1-5, 40 SAXSpoint); its sub-settings change with the pill. Seven longer or dynamic lists stay
+  drop-downs. The hidden `<select>` keeps its id, value and events, so saving and loading are unchanged.
+- BL 1-5 row names follow the SAXSpoint panel: Directories, files and scan roles; Mask; Detector mask; Counting error;
+  Combine frames; Reject outlier frames; Error bar; Geometry from; Output files; File names.
+
 ### BL 1-5 step 5 in the SAXSpoint 700 layout
 
 - Normalisation and transmission rows as on the SAXSpoint: Normalise by (pills, the active mode's formula only, ÷ ΔΩ

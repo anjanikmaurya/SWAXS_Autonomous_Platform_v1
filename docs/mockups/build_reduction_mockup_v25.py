@@ -347,7 +347,7 @@ def main() -> None:
         html = html.replace('{%% include "%s" %%}' % name, part(name))
     html = html.replace('{% include "_icon_helpers.html" %}', FAKE + part("_icon_helpers.html"), 1)
     for name in ("_saxspoint_panel.html", "_saxspoint_inspect.html", "_saxspoint_js.html",    # the SAXSpoint side and
-                 "_inspect_plot.html", "_bl15_inspect.html"):                              #   the Inspect tabs are built
+                 "_inspect_plot.html", "_bl15_inspect.html", "_choice_pills.html"):                              #   the Inspect tabs are built
         html = html.replace('{%% include "%s" %%}' % name, "")
     # the BL 1-5 Setup: the nine step cards of this mockup (the app now includes its built version)
     html = html.replace('{% include "_bl15_setup.html" %}', SETUP, 1)
