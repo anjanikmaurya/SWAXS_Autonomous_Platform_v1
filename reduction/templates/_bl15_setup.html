@@ -94,13 +94,13 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
       <label>Scan roles</label>
       <div class="cell">
         <table class="sp-tbl"><tr><th>Role</th><th>Scan name contains (words, comma separated)</th><th>Name the scan like</th><th>Used in</th></tr>
-          <tr><td>Sample</td><td class="hint">none of the words below</td><td class="mono">Run1_PVP50</td><td>steps 1 to 9</td></tr>
-          <tr><td>Dark (shutter closed)</td><td><input type="text" id="bl-role-dark" value="_dark" /></td><td class="mono">Run1_PVP50_dark</td><td>step 5: diode dark per second; not reduced</td></tr>
-          <tr><td>Empty beam</td><td><input type="text" id="bl-role-empty" value="Air, empty beam, emptybeam, EB" /></td><td class="mono">Run1_air</td><td>step 5: transmission; step 8</td></tr>
-          <tr><td>Background</td><td><input type="text" id="bl-role-background" value="empty capi, empty capillary, empty cell" placeholder="e.g. buffer, substrate" /></td><td class="mono">Run1_empty_capi</td><td>step 8</td></tr>
-          <tr><td>q standards</td><td><input type="text" id="bl-role-q_standards" value="AgBeh, LaB6, Si" /></td><td class="mono">Run1_AgBeh</td><td>step 4: q check</td></tr>
-          <tr><td>Absolute standard</td><td><input type="text" id="bl-role-absolute" value="GC, glassy, water" /></td><td class="mono">Run1_GC</td><td>reduced as a sample, flagged</td></tr>
-          <tr><td>Not combined</td><td><input type="text" id="bl-role-skip" placeholder="e.g. test, align" /></td><td class="mono">Run1_align</td><td>left out of steps 7 to 9</td></tr></table>
+          <tr><td>Sample<br><span class="hint">what you measure</span></td><td class="hint">none of the words below</td><td class="mono">Run1_PVP50</td><td>steps 1 to 9</td></tr>
+          <tr><td>Dark<br><span class="hint">shutter closed, nothing reaches the detector</span></td><td><input type="text" id="bl-role-dark" value="_dark" /></td><td class="mono">Run1_PVP50_dark</td><td>step 5: diode dark per second; not reduced</td></tr>
+          <tr><td>Empty beam<br><span class="hint">nothing in the beam: no sample, no holder</span></td><td><input type="text" id="bl-role-empty" value="Air, empty beam, emptybeam, EB" /></td><td class="mono">Run1_air</td><td>step 5: transmission; step 8</td></tr>
+          <tr><td>Background<br><span class="hint">the empty holder or the solvent alone</span></td><td><input type="text" id="bl-role-background" value="empty capi, empty capillary, empty cell" placeholder="e.g. buffer, substrate" /></td><td class="mono">Run1_empty_capi</td><td>step 8</td></tr>
+          <tr><td>q standards<br><span class="hint">calibrants with known ring positions</span></td><td><input type="text" id="bl-role-q_standards" value="AgBeh, LaB6, Si" /></td><td class="mono">Run1_AgBeh</td><td>step 4: q check</td></tr>
+          <tr><td>Absolute standard<br><span class="hint">known absolute intensity</span></td><td><input type="text" id="bl-role-absolute" value="GC, glassy, water" /></td><td class="mono">Run1_GC</td><td>reduced as a sample, flagged</td></tr>
+          <tr><td>Not combined<br><span class="hint">tests, alignment</span></td><td><input type="text" id="bl-role-skip" placeholder="e.g. test, align" /></td><td class="mono">Run1_align</td><td>left out of steps 7 to 9</td></tr></table>
 
         <div class="sp-chk" style="margin-top:6px"><label><input type="checkbox" id="bl-reduce-darks"><span>reduce the dark scans too (for checking only)</span></label></div>
         <span class="fnote">Whole words of the scan name, any case. How to name each scan: see the Guide.</span>
