@@ -291,3 +291,20 @@ def test_absolute_scale_kept_but_factor_reported_and_flagged():
 
 def test_old_overlap_setting_reads_as_fit():
     assert MergeOptions(match_over="overlap").match_over == "fit"
+
+
+def test_fit_width_limits_the_fit_to_round_the_join():
+    """fit_width: the fit only within ± that fraction of q round the join (0 = the whole overlap), so a level that
+    changes across the overlap is matched where the curves meet."""
+    qa = np.linspace(2, 16, 800)
+    qb = np.linspace(5, 40, 700)
+    Ia = 1 / qa ** 2
+    Ib = 1 / qb ** 2 / (1 + 0.03 * (qb - 15))          # the ratio drifts across the overlap: 1 at q = 15
+    A = Part("WAXS", "Cu", Curve(qa, Ia, Ia * 0.002, {}), {"sdd_stored_mm": 478})
+    B = Part("ExtremeWAXS", "Cu", Curve(qb, Ib, Ib * 0.002, {}), {"sdd_stored_mm": 59})
+    kw = dict(use_to_end=("*",), end_trim=0.0, reliable_rel=0.0, scale="match", match_over="fit", join_q=(15.0,))
+    near = combine([A, B], fit_width=0.05, **kw)[1]["joins"][0]
+    whole = combine([A, B], fit_width=0.0, **kw)[1]["joins"][0]
+    assert abs(near["scale"] - 1) < abs(whole["scale"] - 1), (near, whole)
+    assert "±5 %" in near["how"] and "whole overlap" in whole["how"]
+    assert MergeOptions().fit_width == 0.20

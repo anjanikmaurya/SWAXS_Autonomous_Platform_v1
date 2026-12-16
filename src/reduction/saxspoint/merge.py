@@ -78,6 +78,9 @@ class MergeOptions:
                                    #   2026, an integrated ratio) is read as "fit"
     fit_background: bool = False   # fit: also a flat background (offset) of the next configuration, as Irena does: for a
                                    #   leftover constant (air, fluorescence) a scale alone cannot remove
+    fit_width: float = 0.20        # fit: only within ± this fraction of q round each join (0.20 = ±20 %, default); 0 = the
+                                   #   whole reliable overlap. Widened (x1.5, up to 3 times) when too few points. On
+                                   #   Ozge_Anjani ±20 % gave 5.4 / 5.9 / 5.6 % median steps, the whole overlap 6.7 / 8.3 / 8.4 %
     min_overlap: float = 1.0       # warn when two configurations share less than this q range (nm^-1; 0.1 A^-1, the
                                    #   usual minimum for a reliable match)
     join_q: tuple = ()             # the operator's joins (nm^-1), in q order, up to 5 (e.g. 4.5, 15, 35): each replaces the
@@ -405,18 +408,26 @@ def _overlap_integral_ratio(a: Curve, b: Curve, min_pts: int = 8) -> float | Non
 
 
 def _overlap_fit(a: Curve, b: Curve, background: bool = False, min_pts: int = 8,
-                 a_whole: Curve | None = None, b_whole: Curve | None = None) -> dict | None:
+                 a_whole: Curve | None = None, b_whole: Curve | None = None,
+                 q_join: float | None = None, width: float = 0.0) -> dict | None:
     """Least-squares fit of a ≈ s·b (+ c) over the q range both cover, weighted by both errors
     (w = 1 / (σa² + s²σb²), refitted twice): Irena's "Optimize Overlap" (scale of one curve, a flat
     background) and NIST's auto-scale. Fitted on b's points, a interpolated onto them. Points on a peak of
     either curve are left out when enough remain (two resolutions draw a peak differently; a pointwise fit
     would follow the shape, not the level). a_whole / b_whole: the uncut curves, for the peak flags.
     Returns {s, c, q_lo, q_hi, width, n, chi2} or None (no overlap, too few points, s outside 0.2-5)."""
-    lo, hi = max(a.q.min(), b.q.min()), min(a.q.max(), b.q.max())
-    if hi <= lo:
+    lo0, hi0 = max(a.q.min(), b.q.min()), min(a.q.max(), b.q.max())
+    if hi0 <= lo0:
         return None
-    sb = (b.q >= lo) & (b.q <= hi) & np.isfinite(b.I) & (b.sigma > 0)
-    if sb.sum() < min_pts or ((a.q >= lo) & (a.q <= hi)).sum() < min_pts:
+    lo, hi = lo0, hi0
+    tries = [width * 1.5 ** k for k in range(4)] if (width and width > 0 and q_join) else [0.0]
+    for w_ in tries:                                                   # ± width round the join, widened when too few points
+        if w_:
+            lo, hi = max(lo0, q_join / (1 + w_)), min(hi0, q_join * (1 + w_))
+        sb = (b.q >= lo) & (b.q <= hi) & np.isfinite(b.I) & (b.sigma > 0)
+        if hi > lo and sb.sum() >= min_pts and ((a.q >= lo) & (a.q <= hi)).sum() >= min_pts:
+            break
+    else:
         return None
     q = b.q[sb]
     yb, eb = b.I[sb], b.sigma[sb]
@@ -447,12 +458,12 @@ def _overlap_fit(a: Curve, b: Curve, background: bool = False, min_pts: int = 8,
         return None
     w = 1.0 / (ea ** 2 + (s * eb) ** 2)
     chi2 = float(np.sum(w * (ya - s * yb - c) ** 2) / max(q.size - (2 if background else 1), 1))
-    return {"s": s, "c": c, "q_lo": float(lo), "q_hi": float(hi), "width": float(hi - lo), "n": int(q.size), "chi2": chi2}
+    return {"s": s, "c": c, "q_lo": float(lo), "q_hi": float(hi), "width": float(hi0 - lo0), "n": int(q.size), "chi2": chi2}
 
 
 def _join_factors(parts: list[Part], chosen: np.ndarray, g: np.ndarray, ref: list[Part] | None = None,
                   mode: str = "join", background: bool = False, whole: list[Part] | None = None,
-                  report: list | None = None) -> dict[int, tuple[float, float]]:
+                  report: list | None = None, fit_width: float = 0.0) -> dict[int, tuple[float, float]]:
     """scale: match. The first configuration used keeps its level; each next one is matched to the one
     before it at its hand-over, chained. mode "fit" (December 2026, the literature's way: Irena, NIST): a
     weighted least-squares fit of the scale (and with ``background`` a flat offset) over the whole reliable
@@ -483,9 +494,12 @@ def _join_factors(parts: list[Part], chosen: np.ndarray, g: np.ndarray, ref: lis
         r, c, how, fit = None, 0.0, "", None
         if mode == "fit":                                              # over the whole reliable overlap
             fit = _overlap_fit(rc[k_prev].curve, rc[k].curve, background=background,
-                               a_whole=(whole or rc)[k_prev].curve, b_whole=(whole or rc)[k].curve)
+                               a_whole=(whole or rc)[k_prev].curve, b_whole=(whole or rc)[k].curve,
+                               q_join=qj, width=fit_width)
             if fit:
-                r, c, how = fit["s"], fit["c"], "fit over the overlap" + (" (scale + flat background)" if background else "")
+                r, c = fit["s"], fit["c"]
+                how = (f"fit over q {fit['q_lo']:.3g}-{fit['q_hi']:.3g}" + (f" (±{100 * fit_width:.0f} % round the join)" if fit_width else " (whole overlap)")
+                       + (", scale + flat background" if background else ""))
         if r is None:                                                  # at the join (or no overlap to fit on)
             # on the finer one's reliable range: its noisy end (corner bins) never sets the level, also when the
             # operator's join uses it
@@ -515,7 +529,7 @@ def combine(parts: list[Part], q_lo: float = -np.inf, q_hi: float = np.inf, weig
             overlap: str = "crossover", prefer_finer: float = 1.5, trim: float = 2.0,
             smooth_only: bool = True, min_run: int = 12, fill_holes: bool = True,
             scale: str = "none", end_trim: float = 0.0, use_to_end=(), reliable_rel: float = 0.0,
-            join_q=(), match_over: str = "join", fit_background: bool = False) -> tuple[Curve, dict]:
+            join_q=(), match_over: str = "join", fit_background: bool = False, fit_width: float = 0.0) -> tuple[Curve, dict]:
     """Combine curves over [q_lo, q_hi), point by point (see the module notes). Every output point
     is a point of the configuration chosen there (no point is invented); with ``weighted`` the
     other configurations covering it are interpolated onto it and averaged."""
@@ -646,7 +660,7 @@ def combine(parts: list[Part], q_lo: float = -np.inf, q_hi: float = np.inf, weig
     report = []                              # each join: the match measured (applied only with scale "match")
     if len(parts) > 1 and overlap != "weighted" and g.size:
         f_of = _join_factors(parts, chosen, g, ref=reliable, mode=match_over, background=fit_background,
-                             whole=whole, report=report)              # at each hand-over, chained
+                             whole=whole, report=report, fit_width=fit_width)              # at each hand-over, chained
         if scale == "match":
             for k, (f, c) in f_of.items():
                 m = chosen == k
@@ -711,7 +725,8 @@ def merge_sample(parts: list[Part], opt: MergeOptions = MergeOptions()) -> dict[
                         smooth_only=opt.weighted_smooth_only, fill_holes=opt.fill_holes, scale=opt.scale,
                         end_trim=opt.end_trim, use_to_end=opt.use_to_end, reliable_rel=opt.reliable_rel,
                         join_q=tuple(getattr(opt, "join_q", ()) or ()), match_over=getattr(opt, "match_over", "join"),
-                        fit_background=bool(getattr(opt, "fit_background", False)), **k)
+                        fit_background=bool(getattr(opt, "fit_background", False)),
+                        fit_width=float(getattr(opt, "fit_width", 0) or 0), **k)
 
     def own_files():                          # one file per other source
         for src in sorted({p.source for p in mo}):

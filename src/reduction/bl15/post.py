@@ -67,6 +67,7 @@ DEFAULTS = {
     "levels": "absolute",          # step 9, SAXS vs WAXS level: absolute (keep, factor 1: both are per steradian) / match
     "match_by": "fit",             #   match: fit (least squares over the overlap) / join (ratio round the join)
     "fit_background": False,       #   fit: also a flat background of WAXS
+    "fit_width": 0.20,             #   fit: within ± this fraction of q round the join; 0 = the whole overlap
     "level_limit": 0.10,           # warn when SAXS and WAXS differ by more than this in the overlap
     "min_overlap": 1.0,            # warn when they share less q than this (nm^-1)
 }
@@ -492,7 +493,8 @@ def _merge_detectors(experiment, by_det, opt, out_root: Path, log, load, project
             c, info = mcombine(parts, overlap="crossover", end_trim=float(opt["end_trim"]),
                                reliable_rel=float(opt["reliable_rel"]), use_to_end=("*",), join_q=jq,
                                scale="match" if opt.get("levels") == "match" else "none",
-                               match_over=opt.get("match_by") or "fit", fit_background=bool(opt.get("fit_background")))
+                               match_over=opt.get("match_by") or "fit", fit_background=bool(opt.get("fit_background")),
+                               fit_width=float(opt.get("fit_width") if opt.get("fit_width") is not None else 0.2))
             ov = [f"{o['a']} / {o['b']} = {o['ratio']:.3f}" for o in info.get("overlaps", [])]
             jn = info.get("joins") or []
             hdr = {"sample": sample, "parts": "SAXS + WAXS", "units": units,

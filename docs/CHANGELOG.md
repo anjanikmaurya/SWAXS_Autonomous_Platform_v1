@@ -7,6 +7,15 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### Fit width round each join (SAXSpoint 700 and BL 1-5)
+
+- One box under *fit over the overlap*: **fit within ± % of q round each join** (`merge.fit_width`, BL `post.fit_width`;
+  default 20 %, 0 = the whole overlap; widened x1.5 up to 3 times when too few points). The range used is in the header.
+- Ozge_Anjani, joins 4.3 / 15 / 33 nm⁻¹, median step SAXS→WAXS / WAXS→Extreme / Cu→Mo: ±6 % 6.0 / 13.4 / 6.5 %;
+  ±10 % 5.7 / 12.4 / 6.4 %; ±20 % 5.4 / 5.9 / 5.6 %; whole 6.7 / 8.3 / 8.4 %; ratio round the join 5.2 / 3.5 / 5.2 %.
+  Narrow windows lose too many points to the peak exclusion near the Extreme WAXS join; with a flat background a
+  narrow window lets scale and offset trade off (level warnings doubled), so the background is best kept for wide fits.
+
 ### Level at the joins, the literature's way (SAXSpoint 700 and BL 1-5)
 
 - How Irena/Nika, NIST SANS (NSORT), BioXTAS RAW and the reviews stitch configurations: a least-squares scale
