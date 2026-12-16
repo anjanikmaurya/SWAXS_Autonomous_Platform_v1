@@ -670,3 +670,13 @@ was changed in both places nothing is saved and an orange banner offers *Use the
 page's settings (overwrite)*. The page checks the file every 10 s. BL 1-5 *Save as YAML* asks before overwriting a
 file that changed since it was loaded, or that the page never loaded.
 
+### X-ray fluorescence in the Mo data, and the join level near peaks (December 2026)
+Mo Kα (17.48 keV) excites Ni (K edge 8.33 keV) and elements up to Y; Cu Kα (8.05 keV) does not. A Ni sample's Mo
+curve therefore sits on a flat extra level (Ni Kα 7.5 keV counted by the EIGER2 unless its threshold is above it,
+about 9 keV; the files do not record the threshold) that the Blank does not hold. Setup step 8, **X-ray
+fluorescence** (`fluorescence`: auto / on / off; auto when the composition has such an element) subtracts the
+median of I(Mo) − I(Cu) over the upper part of their overlap (peaks left out, scale kept 1); the header lists it.
+Reference run: 10-29 % of the Mo level for the Ni samples; Cu → Mo ratio 1.00-1.08 afterwards. Join level: a typed
+join beyond the finer configuration's reliable end measures just below that end, and the whole-overlap ratio when the
+window is mostly on peaks (FAU 0.90 instead of 0.63). The settings' absolute levels agree within about ±10 %.
+

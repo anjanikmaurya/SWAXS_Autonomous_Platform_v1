@@ -123,7 +123,8 @@ def _units(s, kind: str, units: dict | None) -> tuple[str, str]:
     if kind == "reduced":
         return ("1/sr, per incident photon of the transmitted beam: counts / (t · I0 · T · dOmega); not yet per mass "
                 "(the _sub.dat files are)", "partial absolute: absolute per photon and steradian, still x the sample amount "
-                "(SAXSanalysis 8.1.1; no calibrant needed: I0 and T are counted by the same photon-counting detector)")
+                "(SAXSanalysis 8.1.1; no calibrant needed: I0 and T are counted by the same photon-counting detector); "
+                "between measurement settings within about +-10 %")
     u = units or {}
     if not u.get("divide"):
         return (f"1/sr, per incident photon of the transmitted beam, minus the Blank; not per mass ({u.get('note') or 'per-mass scale off'})",
@@ -132,7 +133,9 @@ def _units(s, kind: str, units: dict | None) -> tuple[str, str]:
         unit = "cm^2 g^-1 sr^-1 (per gram: I / areal mass)"
     else:
         unit = "cm^-1 sr^-1 (per volume: I / thickness)"
-    return unit, (SCALE_NOTE + (f"; x K = {u['K']:g} from the standard check" if u.get("K") else "; no standard applied (none needed)"))
+    return unit, (SCALE_NOTE + (f"; x K = {u['K']:g} from the standard check" if u.get("K") else "; no standard applied (none needed)")
+                  + "; between measurement settings the levels agree within about +-10 % (each setting sees its own spot "
+                  "of the sample; the measured ratios are in section 7)")
 
 
 def _error_text(meta: dict, kind: str, merged: bool = False) -> str:
@@ -206,6 +209,22 @@ def _corrections(s, meta: dict, kind: str, units: dict | None, q_max: float | No
     add("Azimuthal integration", True, f"{meta.get('npt')} points, statistic '{meta.get('statistic')}', rebin '{meta.get('rebin')}'",
         f"pyFAI MultiGeometry over {meta.get('tiles')} tile(s), pixel splitting {o.method[0] if o.method else ''}; each tile keeps its own geometry")
     add("Desmearing", bool(meta.get("desmeared")), meta.get("desmear") or "", "")
+    fl = meta.get("fluorescence")
+
+    def add_fluor():
+        if not fl:
+            return
+        if fl.get("applied"):
+            add("X-ray fluorescence background", True,
+                f"flat {fl['offset']:.4g} subtracted ({100 * fl['offset'] / fl['level_mo']:.0f} % of the level at q "
+                f"{fl['q_lo']:.3g}-{fl['q_hi']:.3g}), +- {fl['err']:.2g}" + (f"; {', '.join(fl['elements'])}" if fl.get("elements") else ""),
+                "median of I(this source) - I(Cu, same distance) over the upper overlap, peaks left out, scale kept 1; "
+                "the fluorescence is isotropic and flat in q, the Blank does not hold it, and the detector threshold "
+                "is not recorded")
+        else:
+            add("X-ray fluorescence background", False, fl.get("why", ""), f"Setup step 8: {fl.get('mode', 'auto')}")
+    if kind != "subtracted":
+        add_fluor()
     if kind == "subtracted":
         u = units or {}
         add("Blank subtraction", True, f"Blank {meta.get('blank') or u.get('blank') or '?'} (same setting and source), scale 1",
@@ -213,6 +232,7 @@ def _corrections(s, meta: dict, kind: str, units: dict | None, q_max: float | No
         add("Per-mass / per-volume scale", bool(u.get("divide")),
             (f"divided by the areal mass {_f(u.get('areal_mass_g_cm2'), '.5g')} g/cm^2 (section 4)" if u.get("areal_mass_g_cm2") and not u.get("thickness_cm")
              else f"divided by the thickness {_f((u.get('thickness_cm') or np.nan) * 10, '.4g')} mm" if u.get("thickness_cm") else u.get("note", "")), "")
+        add_fluor()
         add("Absolute scale", True, SCALE_NOTE + (f"; x K = {u['K']:g} from the water / glassy-carbon check" if u.get("K") else "; K not applied"),
             "the standard is only a cross-check here")
     return out

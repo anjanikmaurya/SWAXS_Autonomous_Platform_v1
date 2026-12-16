@@ -7,6 +7,22 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint: join level not taken from peaks, ±10 % stated, X-ray fluorescence correction for Mo
+
+- **Join level**: with a typed join beyond the finer configuration's reliable end the window was cut to its last
+  points (FAU at 15 nm^-1: 14.2-14.6, the flank of the 14.6 peak) and gave 0.63-0.75 for FAU and Ni/FAU against
+  about 0.9 from the whole overlap. Now (`merge.join_window_ok`) the window moves just below the reliable end, and when
+  it is mostly on peaks the whole-overlap ratio is used, said in the header. Extended-WAXS factors on the reference
+  run: 0.87-0.99 (FAU 0.90, Ni/FAU 0.89; SiO2 0.95), no longer 0.63.
+- **±10 %**: every header now says the absolute levels of the measurement settings agree within about ±10 % (each
+  sees its own spot of the sample), next to the measured ratios.
+- **X-ray fluorescence** (new, Setup step 8, `fluorescence: auto | on | off`, default auto;
+  `src/reduction/saxspoint/fluorescence.py`): Mo Kα excites Ni (and elements up to Y), Cu Kα does not; the flat glow
+  is not in the Blank. Auto applies it when the sample's composition has such an element: the median of
+  I(Mo) − I(Cu) over the upper part of their overlap (0.6 q_join to q_join, peaks left out, scale kept 1) is
+  subtracted from Mo, listed in the header's corrections. Reference run: 10-29 % of the Mo level for the Ni samples;
+  Cu → Mo ratio 1.00-1.08 afterwards (0.73-0.88 before; non-Ni samples 0.98-1.11).
+
 ### Reduction: project switch, stale config.yml, image rendering, manifest cost (O10, N14, O3)
 
 - **O10**: switching the hub project now stops a running BL 1-5 monitor (after its current file) with a log line; it

@@ -78,7 +78,7 @@ SWAXS_Autonomous_Platform_v1/
 │   │                           #   · saxspoint/ (SAXSpoint 700 .h5z: reader · naming · geometry
 │   │                           #     · correct · integrate · pixels · rebin · merge · panorama · calib_fit · export
 │   │                           #     · protocol · extras · pipeline · preview · settings · images · display · absolute (step 8 units) · sample_table (step 8 CSV/Excel)
-│   │                           #     · report_header (the 8-section report in every .dat header)
+│   │                           #     · report_header (the 8-section report in every .dat header) · fluorescence (Mo fluorescence offset)
 │   │                           #     · inspect (the Inspect tab) · tiles (tiles left out))
 │   │                           #   · bl15/ (SSRL BL 1-5 steps: scans · pixels · qcheck · extras (integration types, exports, images) · post (steps 7-9) · abscheck (K) · report (numbered corrections in each .dat header)
 │   │                           #     · inspect (the BL 1-5 Inspect tab))

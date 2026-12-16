@@ -359,6 +359,30 @@ def _agreement_end(a: Curve, b: Curve, limit: float = 0.3, f: float = 1.1) -> fl
     return end
 
 
+def join_window_ok(a: Curve, b: Curve, q_join: float, span: float = 1.06, a_whole: Curve | None = None,
+                   b_whole: Curve | None = None, min_cover: float = 0.75, max_peak: float = 0.5) -> tuple[bool, str]:
+    """Can the level be measured just round this join? Not when the finer curve (a, measured on its reliable
+    range) covers less than ``min_cover`` of the half-window below the join (its reliable range ends before an
+    operator's join: FAU at 15 nm^-1, where the window was cut to 14.2-14.6, the flank of its 14.6 peak, and gave
+    0.75 instead of about 0.9), nor when more than ``max_peak`` of the measured window is on peaks of either curve
+    (December 2026). An automatic join sits at the end of the finer curve, so its lower half-window is covered."""
+    lo0, hi0 = q_join / span, q_join * span
+    lo, hi = max(lo0, a.q.min(), b.q.min()), min(hi0, a.q.max(), b.q.max())
+    cover = max(min(q_join, a.q.max()) - lo, 0.0) / (q_join - lo0)
+    if cover < min_cover or hi <= lo:
+        return False, f"the finer curve covers only {100 * cover:.0f} % of the window below the join"
+    g = np.linspace(lo, hi, 200)
+    pk = np.zeros(g.size, bool)
+    for c in (a_whole or a, b_whole or b):
+        with np.errstate(divide="ignore", invalid="ignore"):
+            fk = _features(c.q, c.I, c.sigma / np.abs(c.I), dilate=3)
+        if fk.any():
+            pk |= fk[np.clip(np.searchsorted(c.q, g), 0, c.q.size - 1)] & (g >= c.q[0]) & (g <= c.q[-1])
+    if pk.mean() > max_peak:
+        return False, f"{100 * pk.mean():.0f} % of the window round the join is on peaks"
+    return True, ""
+
+
 def _local_ratio(a: Curve, b: Curve, q_join: float, span: float = 1.06, min_pts: int = 8) -> float | None:
     """a / b where a hands over to b at q_join: the ratio of their INTEGRATED intensities over the q
     range both cover within [q_join / span, q_join * span]. An integral does not change when a peak is
@@ -503,8 +527,19 @@ def _join_factors(parts: list[Part], chosen: np.ndarray, g: np.ndarray, ref: lis
         if r is None:                                                  # at the join (or no overlap to fit on)
             # on the finer one's reliable range: its noisy end (corner bins) never sets the level, also when the
             # operator's join uses it
-            r = _local_ratio(rc[k_prev].curve, parts[k].curve, qj)
-            how = "ratio round the join" if r is not None else ""
+            # an operator's join beyond the finer curve's reliable end: measure just below that end instead (a
+            # window cut to the last few points sat on FAU's 14.6 peak and gave 0.75 instead of about 0.9)
+            a_end = float(rc[k_prev].curve.q.max())
+            q_ref = qj if qj <= a_end else a_end / 1.06
+            ok, why = join_window_ok(rc[k_prev].curve, parts[k].curve, q_ref,
+                                     a_whole=(whole or rc)[k_prev].curve, b_whole=(whole or rc)[k].curve)
+            if ok:
+                r = _local_ratio(rc[k_prev].curve, parts[k].curve, q_ref)
+                how = ("ratio round the join" if q_ref == qj else
+                       f"ratio just below the finer curve's reliable end (q {q_ref / 1.06:.3g}-{a_end:.3g})") if r is not None else ""
+            else:                                                      # peaks or a cut-short window at the join
+                r = _overlap_integral_ratio(rc[k_prev].curve, rc[k].curve)
+                how = f"whole-overlap ratio ({why})" if r is not None else ""
         if r is None:
             r = overlap_ratio(parts[k_prev].curve, parts[k].curve)
             how = "median ratio in the overlap" if r is not None else ""

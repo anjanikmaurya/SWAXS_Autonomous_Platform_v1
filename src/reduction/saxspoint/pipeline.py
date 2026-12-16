@@ -43,7 +43,7 @@ from .absolute import check_sources, scale_for
 from .sample_table import match as table_match, read as read_table, resolve as resolve_table, tables as unit_tables
 
 UNIT_KEYS = ("normalise_to", "thickness_mm", "thickness_by_name", "thickness_source", "composition", "composition_by_name",
-             "density_g_cm3", "density_by_name", "units_skip", "absolute_factor", "sample_table")
+             "density_g_cm3", "density_by_name", "units_skip", "absolute_factor", "sample_table", "fluorescence")
 from .export import ExportOptions, compare_with_export, export_curve, find_saxsanalysis_export
 
 
@@ -174,6 +174,9 @@ class PipelineSettings:
     i0_drift_tol: float = 0.05                   # I0 vs the last file of the same source
     t_between_tol: float = 0.02                  # T of SAXS vs WAXS of one sample
     t_fail: str = "review"                       # review (flag) / stop (do not write)
+    # X-ray fluorescence in the Mo data (fluorescence.py): auto (when the sample's composition has an element Mo
+    # excites and Cu does not, e.g. Ni) / on / off. A flat offset from the Cu/Mo overlap is subtracted from Mo.
+    fluorescence: str = "auto"
     missing: str = "flag"                        # flag (refuse the file) / manual (use the values below)
     manual_i0: float | None = None
     manual_T: float | None = None
@@ -1074,6 +1077,7 @@ class SaxspointPipeline:
                 self.log(f"{sample} {idx:04d} (after background): {n}", "warn")
             if not parts:
                 return []
+        parts = self._fluorescence(sample, parts)
         written = []
         footer_src = sorted(parts, key=lambda p: p.step)[0]
         merged = merge_sample(parts, self.s.merge)
@@ -1186,6 +1190,54 @@ class SaxspointPipeline:
         if not after_background:
             self._report(sample, idx, parts)
         return written
+
+    def _fluorescence(self, sample: str, parts: list[Part]) -> list[Part]:
+        """Subtract the flat fluorescence offset from each Mo configuration that has a Cu partner at the same
+        distance (Setup step 8, Fluorescence). Records what was done in the part's meta (the header shows it)."""
+        from .fluorescence import excited_elements, flat_offset          # noqa: PLC0415
+        from .merge import _reliable_end                                  # noqa: PLC0415
+        mode = getattr(self.s, "fluorescence", "auto") or "auto"
+        out = list(parts)
+        for i, p in enumerate(parts):
+            if p.source == "Cu":
+                continue
+            cu = next((x for x in parts if x.config == p.config and x.source == "Cu"), None)
+            note = {"mode": mode, "applied": False}
+            if mode == "off":
+                note["why"] = "switched off (Setup, step 8)"
+            elif cu is None:
+                note["why"] = "no Cu measurement at this distance to compare with"
+            else:
+                els = []
+                if mode == "auto":
+                    us, _rows = self._unit_settings()
+                    from .absolute import by_name                         # noqa: PLC0415
+                    comp = (p.meta.get("units") or {}).get("composition") or by_name(sample, us.composition, us.composition_by_name)
+                    els = excited_elements(comp) if comp else []
+                    if not comp:
+                        note["why"] = "no composition for this sample: not checked"
+                    elif not els:
+                        note["why"] = f"{comp}: no element that {p.source} excites and Cu does not"
+                if mode == "on" or els:
+                    jq = sorted(float(x) for x in (self.s.merge.join_q or ()) if x)
+                    # the operator's Cu -> Mo join: the largest typed join both cover (not the first, which is SAXS -> WAXS)
+                    q_hi = max((x for x in jq if p.curve.q.min() < x <= cu.curve.q.max()), default=None)
+                    q_hi = q_hi or _reliable_end(cu.curve, self.s.merge.reliable_rel or 0.15)
+                    f = flat_offset(cu.curve, p.curve, q_hi=q_hi)
+                    if f is None:
+                        note["why"] = "too few points where Cu and Mo overlap"
+                    elif f["offset"] <= 2 * f["err"]:
+                        note.update(f, why="no significant extra level in Mo")
+                    else:
+                        c = Curve(p.curve.q, p.curve.I - f["offset"], np.sqrt(p.curve.sigma ** 2 + f["err"] ** 2), p.curve.meta)
+                        note.update(f, applied=True, elements=els)
+                        out[i] = Part(p.config, p.source, c, {**p.meta, "fluorescence": note})
+                        self.log(f"  {sample} {p.config} {p.source}: fluorescence offset {f['offset']:.4g} subtracted "
+                                 f"({100 * f['offset'] / f['level_mo']:.0f} % of the Mo level, from the Cu overlap q "
+                                 f"{f['q_lo']:.3g}-{f['q_hi']:.3g})" + (f"; {', '.join(els)}" if els else ""), "info")
+                        continue
+            out[i] = Part(p.config, p.source, p.curve, {**p.meta, "fluorescence": note})
+        return out
 
     def _t_between(self, parts: list[Part]) -> str:
         if not self.s.t_check:
