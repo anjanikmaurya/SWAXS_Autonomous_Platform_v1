@@ -7,6 +7,16 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint merge: the operator's joins; the level matched right at the join
+
+- Step 9, Overlaps: **join at q**, five fields (nm⁻¹, in q order; blank = automatic). Each replaces the automatic
+  hand-over between the two configurations that both cover it; the finer one is used up to it, also past its automatic
+  end (e.g. WAXS to 15 nm⁻¹ before Extreme WAXS), and the next one from it (`merge.join_q`). BL 1-5: one field for the
+  SAXS → WAXS join (`bl15.post.join_q`).
+- Scale match measures the ratio at a join over 6 % in q (was 15 %): where Extreme WAXS and WAXS differ in shape, the wider
+  window gave the level away from the join and left a step (SiO2 at 15 nm⁻¹). A given join keeps the next configuration's
+  points below it for that ratio.
+
 ### SAXSpoint merge: no join on a peak; Cu / Mo join without a step
 
 - A join on a Bragg peak drew half of it at each resolution (FAU: the 14.6 nm⁻¹ peak cut at its top, sharp WAXS on

@@ -232,3 +232,23 @@ def test_join_never_on_a_peak():
     join = info["used"][0]["q_to"]
     assert 8.2 < join < 9.85, join                    # in the valley between the 8 and 10 peaks, not on the 10 one
     assert info["used"][1]["part"] == "ExtremeWAXS Cu"
+
+
+def test_join_at_the_operators_q_without_a_step():
+    """merge.join_q: the hand-over is at the q the operator gives (the finer one used up to it, past its automatic
+    end), and with scale match the level is matched at that join (6 % window): no step."""
+    import numpy as np
+    from src.reduction.saxspoint.integrate import Curve
+    from src.reduction.saxspoint.merge import Part, combine
+    qa = np.linspace(2, 16, 800)
+    qb = np.linspace(5, 40, 700)
+    Ia = 1 / qa ** 2
+    Ib = 1.3 / qb ** 2 * (1 + 0.02 * (qb - 15))       # another level and a slightly other shape (Extreme WAXS)
+    A = Part("WAXS", "Cu", Curve(qa, Ia, Ia * 0.002, {}), {"sdd_stored_mm": 478})
+    B = Part("ExtremeWAXS", "Cu", Curve(qb, Ib, Ib * 0.002, {}), {"sdd_stored_mm": 59})
+    c, info = combine([A, B], use_to_end=("*",), end_trim=0.03, reliable_rel=0.15, scale="match", join_q=(15.0,))
+    assert info["used"][0]["q_to"] <= 15.0 < info["used"][1]["q_from"] and info["used"][0]["q_to"] > 14.9
+    assert info["joins_given"] == [15.0]
+    j = np.searchsorted(c.q, 15.0)
+    step = c.I[j] / c.I[j - 1] / ((c.q[j - 1] / c.q[j]) ** 2)
+    assert abs(step - 1) < 0.01, step                  # matched at the join

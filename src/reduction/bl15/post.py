@@ -63,6 +63,7 @@ DEFAULTS = {
     "error": "poisson",            # poisson / max (the larger of Poisson and the frame spread, 5 or more frames)
     "merge": "separate",           # separate / one
     "reliable_rel": 0.15, "end_trim": 0.03,
+    "join_q": None,                # step 9: the SAXS -> WAXS join (in the output unit); None = automatic
 }
 
 
@@ -482,8 +483,9 @@ def _merge_detectors(experiment, by_det, opt, out_root: Path, log, load, project
                 if folder == "Combined":
                     ok &= I > 0
                 parts.append(Part(det, "Cu", Curve(m.q[ok] * f, I[ok], sg[ok], {}), {"sdd_stored_mm": ai.dist * 1000}))
+            jq = (float(opt["join_q"]) * f,) if opt.get("join_q") else ()   # the operator's SAXS -> WAXS join (nm^-1)
             c, info = mcombine(parts, overlap="crossover", end_trim=float(opt["end_trim"]),
-                               reliable_rel=float(opt["reliable_rel"]), use_to_end=("*",))
+                               reliable_rel=float(opt["reliable_rel"]), use_to_end=("*",), join_q=jq)
             ov = [f"{o['a']} / {o['b']} = {o['ratio']:.3f}" for o in info.get("overlaps", [])]
             write_dat(out_root / "SAXS" / folder / f"{sample}_SWAXS{tag}.dat", c.q / f, c.I, c.sigma, experiment.unit,
                       {"sample": sample, "parts": "SAXS + WAXS", "units": units,

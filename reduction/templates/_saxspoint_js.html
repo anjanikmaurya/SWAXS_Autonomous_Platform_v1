@@ -215,6 +215,7 @@ function spReady(msg) { const e = $sp('sp-ready'); if (e) e.textContent = msg; e
 function spGet(o, path) { return path.split('.').reduce((a, k) => (a == null ? a : a[k]), o); }
 function spPut(o, path, v) { const ks = path.split('.'); let a = o;
   ks.slice(0, -1).forEach((k, i) => { if (a[k] == null) a[k] = /^\d+$/.test(ks[i + 1]) ? [] : {}; a = a[k]; }); a[ks[ks.length - 1]] = v; }
+const SP_JQ = ['sp-jq1', 'sp-jq2', 'sp-jq3', 'sp-jq4', 'sp-jq5'];   // step 9: the operator's joins (merge.join_q)
 function spFill(s) {
   SP.loading = true; SP.settings = s;
   SP_FIELDS.forEach(([id, path, kind]) => { const e = $sp(id); if (!e) return; let v = spGet(s, path);
@@ -236,6 +237,7 @@ function spFill(s) {
   $sp('c6-coarser-2d-grid-2d-outpu-0').value = cz; $sp('c6-coarser-2d-grid-2d-outpu-1').value = cz;
   if (s.integration.rebin === 'res') $sp('i_rb1').value = 'res';
   $sp('o_mode').value = s.merge.mode || 'split';
+  const jq = (s.merge.join_q || []).slice().sort((x, y) => x - y); SP_JQ.forEach((id, n) => { const e = $sp(id); if (e) e.value = jq[n] == null ? '' : jq[n]; });
   $sp('c8-output-files-2').value = (s.merge.sdd_ranges || []).map(r => r[0] + '-' + r[1]).join(', ');
   const parts = (s.exports && s.exports.parts) || ['file'];
   [['e_n1', 'file'], ['e_n2', 'frame'], ['e_n3', 'index'], ['e_n4', 'sample'], ['e_n5', 'sdd'], ['e_n6', 'temperature'], ['e_n7', 'xy']].forEach(([id, k]) => { if ($sp(id)) $sp(id).checked = parts.indexOf(k) >= 0; });
@@ -279,6 +281,7 @@ function spCollect() {
   if (rb === '2s' || rb === '4s') s.integration.coarse_sum = true; else if (rb === '2a') s.integration.coarse_sum = false;
   if ($sp('i_rb1').value === 'res') s.integration.rebin = 'res';
   s.merge.mode = $sp('o_mode').value;
+  s.merge.join_q = SP_JQ.map(id => parseFloat(($sp(id) || {}).value)).filter(x => x > 0).sort((x, y) => x - y);   // the operator's joins
   s.merge.sdd_ranges = $sp('c8-output-files-2').value.split(',').map(x => x.trim().split('-').map(Number)).filter(r => r.length === 2 && !r.some(isNaN));
   s.exports.parts = [['e_n1', 'file'], ['e_n2', 'frame'], ['e_n3', 'index'], ['e_n4', 'sample'], ['e_n5', 'sdd'], ['e_n6', 'temperature'], ['e_n7', 'xy']].filter(([id]) => $sp(id) && $sp(id).checked).map(([, k]) => k);
   ['images_2d', 'images_2d_formats', 'images_2d_data'].forEach(key => { s[key] = SP_IM.filter(([id, , k]) => k === key && $sp(id) && $sp(id).checked).map(([, v]) => v); });

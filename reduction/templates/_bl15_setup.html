@@ -520,6 +520,10 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
           <option value="separate" selected>SAXS and WAXS separate (default)</option><option value="one">Also one merged curve</option></select></div>
         <span class="fnote">As on the SAXSpoint, never rescaled (see the Guide).</span></div>
 
+      <label class="bl-merge-row">Join at q</label>
+      <div class="cell bl-merge-row"><div class="ir"><input type="number" id="bl-join-q" step="0.1" min="0" placeholder="auto" style="width:90px" />
+          <span class="hint">nm⁻¹ for the SAXS → WAXS hand-over (blank = automatic: in the valley before a peak)</span></div></div>
+
       <label class="bl-merge-row">Reliable end</label>
       <div class="cell bl-merge-row"><div class="ir"><span class="hint">outer</span><input type="number" id="bl-endtrim" value="3" min="0" step="1" style="width:70px" />
           <span class="hint">% of a range left to the other detector; noisy tail above</span><input type="number" id="bl-reliable" value="15" min="0" step="1" style="width:70px" /><span class="hint">% relative error</span></div></div>
@@ -573,7 +577,7 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
     </div>
     <div class="cguide" hidden>
       <div class="gsec"><h4>What it does</h4><p>Writes the per-measurement files and, when asked, SAXS and WAXS as one curve. Merge rules as on the SAXSpoint: SAXS to its reliable end, then WAXS; never rescaled (an overlap ratio off 1 is logged). On the usual BL 1-5 layout the detectors do not overlap, so the curve has a gap.</p></div>
-      <div class="gsec"><h4>Do</h4><ul><li>Keep separate files until the merge is checked on a few samples.</li></ul></div>
+      <div class="gsec"><h4>Do</h4><ul><li>Keep separate files until the merge is checked on a few samples.</li><li>Join at q: blank for the automatic join; type a q (nm⁻¹) to put the SAXS → WAXS join there instead, where both detectors have data.</li></ul></div>
       <div class="gsec"><h4>Watch out</h4><ul><li>A step at a join means a different illuminated spot or a T error, not a merge problem.</li>
         <li><b>Never join on a peak.</b> The two detectors resolve a peak differently; a join on its top or a flank draws half the peak at one resolution and half at the other. The merge moves each join back into the valley before the peak (up to 30 % in q), so every peak comes whole from one detector. On the usual BL 1-5 layout SAXS and WAXS do not overlap, so there is no choice of join; check the joins whenever they do.</li></ul></div>
       <div class="gsec"><h4>Check</h4><p>The overlap ratio in the file footer near 1 where the detectors overlap.</p></div>
@@ -692,7 +696,7 @@ function bl15GetConfig(){
            composition: g('bl-composition'), density_g_cm3: fn('bl-density'), thickness_mm: fn('bl-thickness'),
            absolute_factor: fn('bl-K'),
            abs_check: {kind: g('bl-abs-std'), water: g('bl-abs-w'), water_empty: g('bl-abs-we'), expected: fn('bl-abs-exp'), temp_C: fn('bl-abs-temp'),
-                       gc: g('bl-abs-g'), gc_empty: g('bl-abs-ge'), certified: g('bl-abs-cert'), thickness_mm: fn('bl-abs-d')}, merge: g('bl-merge'), reliable_rel: f('bl-reliable',15)/100, end_trim: f('bl-endtrim',3)/100}
+                       gc: g('bl-abs-g'), gc_empty: g('bl-abs-ge'), certified: g('bl-abs-cert'), thickness_mm: fn('bl-abs-d')}, merge: g('bl-merge'), join_q: fn('bl-join-q'), reliable_rel: f('bl-reliable',15)/100, end_trim: f('bl-endtrim',3)/100}
   };
 }
 
@@ -746,7 +750,7 @@ function bl15SetConfig(c){
   var ac=p.abs_check||{}; s('bl-abs-std', ac.kind||'none'); s('bl-abs-w', ac.water); s('bl-abs-we', ac.water_empty); s('bl-abs-exp', ac.expected==null?0.0163:ac.expected);
   s('bl-abs-temp', ac.temp_C==null?20:ac.temp_C); s('bl-abs-g', ac.gc); s('bl-abs-ge', ac.gc_empty); s('bl-abs-cert', ac.certified); s('bl-abs-d', ac.thickness_mm);
   s('bl-density', p.density_g_cm3); s('bl-thickness', p.thickness_mm); s('bl-K', p.absolute_factor);
-  s('bl-merge', p.merge); s('bl-reliable', pct(p.reliable_rel)); s('bl-endtrim', pct(p.end_trim));
+  s('bl-merge', p.merge); s('bl-join-q', p.join_q); s('bl-reliable', pct(p.reliable_rel)); s('bl-endtrim', pct(p.end_trim));
   bl15Sync();
 }
 
