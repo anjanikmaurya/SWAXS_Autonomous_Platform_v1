@@ -223,6 +223,14 @@ class Measurement_:
         return sorted([str(f.path), f.path.stat().st_size, round(f.path.stat().st_mtime, 3)] for f in self.files)
 
 
+_CFG_NAME = {"ExtremeWAXS": "Extreme WAXS"}
+
+
+def _nm(config: str, source: str) -> str:
+    """'Extreme WAXS Mo': how a configuration is named in the log."""
+    return f"{_CFG_NAME.get(config, config) or '(no configuration)'} {source}".strip()
+
+
 def write_dat(path: Path, curve: Curve, header: list[str], footer: dict, setting=None) -> None:
     """Beamline-style .dat: '#' header, q I sigma columns, numeric YML footer. Atomic. ``setting``: per point,
     the code of the measurement setting it comes from (merged files: a 4th integer column)."""
@@ -485,11 +493,16 @@ class SaxspointPipeline:
         summary = {"reduced": [], "waiting": [], "refused": [], "skipped": skipped, "written": [],
                    "found": len(ms), "unchanged": 0, "older_settings": 0, "stopped": False, "to_do": 0,
                    "data_directory": self.s.data_directory, "data_directory_exists": Path(self.s.data_directory).is_dir()}
+        t_start = time.time()
+        self._n_warn = 0
         if not summary["data_directory_exists"]:
             self.log(f"⛔ data directory not found: {self.s.data_directory}", "error")
         touched: set[tuple] = set(tuple(x) for x in self.state.get("to_merge", []))   # left by a stopped pass
         blank_T = self._blank_transmissions(ms)
         order = sorted(ms, key=lambda m: min(f.path.stat().st_mtime for f in m.files))
+        n_steps = 3 if self.s.merge.when == "after" else 2
+        if order:
+            self.log(f"── Step 1 of {n_steps} · 2D → 1D: each measurement ({len(order)} found; unchanged ones are skipped)", "header")
         for n_m, m in enumerate(order):
             if stop_asked():
                 summary["stopped"] = True
@@ -536,6 +549,8 @@ class SaxspointPipeline:
             self._n_left_out = sum(1 for f in m.files if (f.tile or "") in tx)
             if tx and any((f.tile or "") not in tx for f in m.files):         # tiles left out (rule / this measurement)
                 m = Measurement_(m.key, [f for f in m.files if (f.tile or "") not in tx])
+            self.log(f"… {n_m + 1}/{len(order)}  {m.sample} · {_nm(m.config, m.source)} · {m.sdd_mm} mm · "
+                     f"{len(m.files)} file(s): {m.files[0].path.name}" + (" …" if len(m.files) > 1 else ""), "info")
             try:                                  # one bad file must not stop the pass (long, unattended runs)
                 try:
                     tiles = [read_measurement(f.path) for f in m.files]
@@ -632,8 +647,10 @@ class SaxspointPipeline:
                 self.state["to_merge"] = sorted([list(t) for t in touched])
                 self._journal(k, sk, f"{m.config}_{m.source}")          # progress survives a stop, a crash or a kill
                 summary["reduced"].append(f"{m.sample} {m.config} {m.source} ({len(tiles)} tiles, {time.time() - t0:.1f} s)")
-                self.log(f"✓ {m.sample} {m.config} {m.source}: {len(tiles)} tiles, T = {tiles[0].transmittance:.3f}"
-                         + (f"  ⚠ {'; '.join(flags)}" if flags else ""), "warn" if flags else "ok")
+                self.log(f"✓ {m.sample} · {_nm(m.config, m.source)} · {len(tiles)} tile(s) · T {tiles[0].transmittance:.3f} · "
+                         f"{len(curve.q)} points · {time.time() - t0:.1f} s", "ok")
+                for fl in flags:
+                    self._warn(f"   ⚠ {fl}")
                 del tiles, curve
                 import gc                                                   # noqa: PLC0415
                 gc.collect()
@@ -652,6 +669,9 @@ class SaxspointPipeline:
             s_, i_ = json.loads(sk)
             touched.add((s_, i_))
         after: set[tuple] = set()
+        if touched:
+            self.log(f"── Step 2 of {n_steps} · merge each sample's configurations ({len(touched)} sample(s))"
+                     + (" · before background, kept for reference: use the Subtracted files" if n_steps == 3 else ""), "header")
         for sample, idx in sorted(touched):
             if self._should_wait(sample, idx, summary):
                 continue
@@ -667,12 +687,16 @@ class SaxspointPipeline:
             self._save_state()
         ufp = self.units_fingerprint()
         if self.s.merge.when == "after" and self.state.get("units_fp") not in (None, ufp):
-            self.log("↻ step 8 settings or the sample table changed: every sample merged after background again", "info")
+            self.log("↻ step-8 settings or the sample table changed: all samples are merged after background again", "info")
             after |= {tuple(json.loads(k)) for k in self.state.get("parts", {})}
         self.state["units_fp"] = ufp
         if after:                                                      # merge after background
             if any(self.is_blank(s_) for s_, _ in after):              # a new Blank: every sample again
                 after |= {tuple(json.loads(k)) for k in self.state.get("parts", {})}
+            todo = [t for t in sorted(after) if not self.is_blank(t[0])]
+            if todo:
+                self.log(f"── Step 3 of {n_steps} · subtract each configuration's Blank, scale per mass, merge "
+                         f"({len(todo)} sample(s)) → 1D/<det>/Subtracted/", "header")
             for sample, idx in sorted(after):
                 if not self.is_blank(sample):
                     try:
@@ -683,7 +707,13 @@ class SaxspointPipeline:
                                   {tuple(json.loads(k)) for k in self.state.get("pending", {})}]
         self._save_state(force=True)
         summary["memory_mb"] = _rss_mb()
+        summary["seconds"] = round(time.time() - t_start, 1)
+        summary["warnings"] = self._n_warn
         return summary
+
+    def _warn(self, msg: str) -> None:
+        self._n_warn = getattr(self, "_n_warn", 0) + 1
+        self.log(msg, "warn")
 
     # ── pieces ───────────────────────────────────────────────────────────────
     def _index(self, m: Measurement_) -> int:
@@ -850,7 +880,8 @@ class SaxspointPipeline:
             a = np.nansum(t0.direct_beam); b = np.nansum(t0.transmitted_beam)
             Tf = getattr(t0, "t_file", T)                                    # as in the file, before the Blank
             if a > 0 and abs(b / a - Tf) / max(Tf, 1e-9) > self.s.t_images_tol:
-                f.append(f"T from the beam images {b / a:.4f} vs file {Tf:.4f}")
+                f.append(f"transmission: file {Tf:.3f}, beam images {b / a:.3f} ({100 * abs(b / a - Tf) / max(Tf, 1e-9):.0f} % apart): "
+                         "the absolute level of this measurement is less certain")
         if self.s.t_spread_tol > 0:
             from .preview import transmission_checks                       # noqa: PLC0415
             tc = transmission_checks(t0)
@@ -859,7 +890,7 @@ class SaxspointPipeline:
                 f.append(f"T over the beam core varies {100 * sp:.1f} % ({tc['spot_min']:.3f} to {tc['spot_max']:.3f})")
         last = self.state.setdefault("last_i0", {}).get(m.source)
         if last and abs(t0.i0 / last - 1) > self.s.i0_drift_tol:
-            f.append(f"I0 changed {100 * (t0.i0 / last - 1):+.1f} % from the last {m.source} file")
+            f.append(f"incident beam (I0) {100 * (t0.i0 / last - 1):+.1f} % from the previous {m.source} measurement: source drift?")
         self.state["last_i0"][m.source] = float(t0.i0)
         if len(tiles) + getattr(self, '_n_left_out', 0) < self.expected_tiles(m) and m.is_panorama:
             f.append(f"{len(tiles) + getattr(self, '_n_left_out', 0)} of {self.expected_tiles(m)} tiles")
@@ -1071,11 +1102,14 @@ class SaxspointPipeline:
         if not parts:
             return []
         notes = []
+        self._lognotes = []                                   # shown under the sample's ✓ line, not before it
+        self._first_line = True
         if after_background:
             parts, notes = self._subtracted_parts(sample, parts)
-            for n in notes:
-                self.log(f"{sample} {idx:04d} (after background): {n}", "warn")
+            self._lognotes += [("⚠", n) for n in notes]
             if not parts:
+                for kind, n in self._lognotes:
+                    self._warn(f"   {sample}: {n}") if kind == "⚠" else self.log(f"   {sample}: {n}", "info")
                 return []
         parts = self._fluorescence(sample, parts)
         written = []
@@ -1184,11 +1218,20 @@ class SaxspointPipeline:
                           "sample": sample, "index": idx, "temperature_C": meta.get("temperature_C"),
                           "sample_x_mm": meta.get("sample_x_mm"), "sample_y_mm": meta.get("sample_y_mm")}
                 written += export_curve(self.s.out_root, path.stem, curve.q, curve.I, curve.sigma, meta_e, ex)   # *_sub after background
-            self.log(f"→ {path.relative_to(self.s.out_root.parent) if self.s.out_root.parent in path.parents else path}"
-                     + (f"  ⚠ {'; '.join(info['flags'])}" if info.get("flags") else ""),
-                     "warn" if info.get("flags") else "ok")
+            rel = path.relative_to(self.s.out_root.parent) if self.s.out_root.parent in path.parents else path
+            first, self._first_line = self._first_line, False
+            self.log((f"✓ {sample} → {rel}" if first else f"   also → {rel}"), "ok")
+            if first:
+                for kind, n in getattr(self, "_lognotes", []):
+                    self._warn(f"   ⚠ {n}") if kind == "⚠" else self.log(f"   • {n}", "info")
+            # the join levels before background include the holder and air: in the header only when the
+            # subtracted files are made too (they are the ones to use)
+            if after_background or self.s.merge.when != "after":
+                for fl in info.get("flags", []):
+                    self._warn(f"   ⚠ {fl}")
         if not after_background:
             self._report(sample, idx, parts)
+        self._lognotes = None
         return written
 
     def _fluorescence(self, sample: str, parts: list[Part]) -> list[Part]:
@@ -1232,9 +1275,13 @@ class SaxspointPipeline:
                         c = Curve(p.curve.q, p.curve.I - f["offset"], np.sqrt(p.curve.sigma ** 2 + f["err"] ** 2), p.curve.meta)
                         note.update(f, applied=True, elements=els)
                         out[i] = Part(p.config, p.source, c, {**p.meta, "fluorescence": note})
-                        self.log(f"  {sample} {p.config} {p.source}: fluorescence offset {f['offset']:.4g} subtracted "
-                                 f"({100 * f['offset'] / f['level_mo']:.0f} % of the Mo level, from the Cu overlap q "
-                                 f"{f['q_lo']:.3g}-{f['q_hi']:.3g})" + (f"; {', '.join(els)}" if els else ""), "info")
+                        msg = (f"X-ray fluorescence in {_nm(p.config, p.source)}: {100 * f['offset'] / f['level_mo']:.0f} % of its level "
+                               f"removed (flat {f['offset']:.3g}, from the Cu overlap at q {f['q_lo']:.3g}-{f['q_hi']:.3g} nm⁻¹)"
+                               + (f"; {els[0].split(' (')[0]}" + (" ..." if len(els) > 1 else "") if els else ""))
+                        if getattr(self, "_lognotes", None) is not None:
+                            self._lognotes.append(("•", msg))
+                        else:
+                            self.log("   • " + msg, "info")
                         continue
             out[i] = Part(p.config, p.source, p.curve, {**p.meta, "fluorescence": note})
         return out

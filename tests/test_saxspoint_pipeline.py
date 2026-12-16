@@ -496,3 +496,24 @@ def test_data_files_carry_the_full_report_and_each_setting_on_its_own(tmp_path, 
     o = own[0].read_text()
     assert "Blank subtraction: on" in o and "in the merged file this setting is used from q" in o
     assert "energy threshold" in o and "pressure: not recorded in the raw file" in o
+
+
+def test_the_log_says_which_step_and_which_file(tmp_path, monkeypatch):
+    """Readable log: a header per step, a line naming the file being reduced, one ✓ line per result, warnings
+    on their own indented lines, and the time and warning count in the summary."""
+    from src.reduction.saxspoint.merge import MergeOptions                 # noqa: PLC0415
+    monkeypatch.setenv("SWAXS_SLACK_WEBHOOK_URL", "")
+    data = tmp_path / "frames"
+    for name, T in (("FAU_C1", 0.37), ("Blank_C4", 0.9)):
+        _old(write_h5z(data / name / f"{name}_000_SAXS_CuSource" / _fn(100), dist_m=0.10, T=T))
+    proj = _project(tmp_path)
+    lines = []
+    s = SaxspointPipeline(_settings(data, proj, merge=MergeOptions(when="after")),
+                          log=lambda m, t="info": lines.append((t, m))).run_once()
+    text = [m for _, m in lines]
+    assert any(m.startswith("── Step 1 of 3") for m in text) and any(m.startswith("── Step 3 of 3") for m in text)
+    assert any(m.startswith("… 1/") and ".h5z" in m for m in text)              # which file is being reduced
+    assert any(m.startswith("✓ FAU_C1 · SAXS Cu") and " points · " in m for m in text)
+    assert any(m.startswith("✓ FAU_C1 → ") and "Subtracted" in m for m in text)
+    assert all(not m.startswith("→ ") for m in text)
+    assert "seconds" in s and "warnings" in s

@@ -7,6 +7,21 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint live log: steps, the file being reduced, one line per result
+
+- A header per step: "Step 1 of 3 · 2D → 1D", "Step 2 · merge (before background, for reference)", "Step 3 · subtract
+  the Blank, scale per mass, merge → Subtracted/".
+- Before each measurement: "… 12/54  FAU_C1 · WAXS Cu · 478 mm · 6 file(s): <first file name> …"; after it:
+  "✓ FAU_C1 · WAXS Cu · 6 tile(s) · T 0.369 · 977 points · 6.5 s".
+- Each merged sample: "✓ FAU_C1 → 1D/SAXS/Subtracted/FAU_C1_0001_SAXS_sub.dat", with its notes and warnings on
+  their own indented lines below it (fluorescence removed, mass per area Cu vs Mo, levels at a join). Join warnings of
+  the files before background (which still hold the holder and air) stay in their headers when the subtracted files
+  are made too.
+- Plain wording for the checks (transmission file vs beam images, incident-beam drift, mass per area), "Extreme WAXS"
+  instead of "ExtremeWAXS".
+- Summary: "── Done in 4 min 12 s: 54 of 54 measurement(s) reduced, 0 refused · 28 file(s) written · 6 warning(s)" and
+  which files to use.
+
 ### SAXSpoint: fewer, clearer warnings
 
 - The ratio of every pair of configurations over their whole shared range (e.g. SAXS against Extreme WAXS Mo,

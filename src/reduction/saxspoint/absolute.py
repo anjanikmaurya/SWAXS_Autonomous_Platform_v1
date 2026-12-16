@@ -126,6 +126,7 @@ def check_sources(scales: dict) -> list[str]:
             ref = vals[0][1]
             for src, v in vals[1:]:
                 if abs(v / ref - 1) > 0.05:
-                    flags.append(f"areal mass {cfg} {sdd} mm: {vals[0][0]} {ref:.4g} vs {src} {v:.4g} g/cm^2 "
-                                 f"({100 * (v / ref - 1):+.0f} %): composition, or another spot")
+                    flags.append(f"mass per area at {sdd} mm: {vals[0][0]} {ref:.4g}, {src} {v:.4g} g/cm² "
+                                 f"({100 * (v / ref - 1):+.0f} %): check the composition in the sample table, "
+                                 "or the two sources saw different spots")
     return flags
