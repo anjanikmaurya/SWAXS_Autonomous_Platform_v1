@@ -304,10 +304,12 @@ def _read_manifest() -> dict:
     if not _project_root:
         return {}
     try:
-        manifest_path = Path(_project_root) / "manifest.json"
-        if not manifest_path.is_file():
+        # the DB is the source of truth; manifest.json is an export written at most every ~20 s (O3)
+        from src.manifest import load_manifest, manifest_path_for          # noqa: PLC0415
+        mp = manifest_path_for(_project_root)
+        if not mp.is_file() and not (Path(_project_root) / "manifest.db").is_file():
             return {}
-        return json.loads(manifest_path.read_text())
+        return load_manifest(mp)
     except Exception as exc:
         _emit(f"manifest read error: {exc}", "warn")
         return {}

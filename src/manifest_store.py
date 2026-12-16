@@ -198,13 +198,37 @@ def save_dict(db_path: str | Path, m: dict, *, events_max: int = 100) -> None:
         con.close()
 
 
+def upsert_files(db_path: str | Path, files: dict, *, updated_at: str = "") -> None:
+    """Write only these file records (and updated_at), in one transaction, without touching the rest: the per-frame
+    path of reduction (O3). Same row layout as save_dict."""
+    con = connect(db_path)
+    try:
+        with con:
+            if updated_at:
+                con.execute("INSERT INTO meta(key,value) VALUES('updated_at',?) "
+                            "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (updated_at,))
+            con.executemany(
+                "INSERT INTO files(path,run,stage,detector,keyword,scan_idx,data) VALUES(?,?,?,?,?,?,?) "
+                "ON CONFLICT(path) DO UPDATE SET run=excluded.run, stage=excluded.stage, detector=excluded.detector, "
+                "keyword=excluded.keyword, scan_idx=excluded.scan_idx, data=excluded.data",
+                [(k, _run_tag(v.get("keyword", ""), v.get("path", k)), v.get("stage", ""), v.get("detector", ""),
+                  v.get("keyword", ""), int(v.get("scan_idx", 0) or 0), _dumps(v)) for k, v in files.items()])
+    finally:
+        con.close()
+
+
 def _sync_keyed(con, table, keys, rowfn, src, *, cols, nvals, idcol):
-    """Delete rows whose id is not in ``keys``, then upsert every present row."""
-    existing = {r[0] for r in con.execute(f"SELECT {idcol} FROM {table}")}
-    stale = existing - set(keys)
+    """Delete rows whose id is not in ``keys``, then upsert the rows that are new or changed (O3, December
+    2026: every row used to be rewritten on every save, so a save cost grew with the whole manifest)."""
+    existing = dict(con.execute(f"SELECT {idcol}, data FROM {table}"))
+    stale = set(existing) - set(keys)
     if stale:
         con.executemany(f"DELETE FROM {table} WHERE {idcol}=?", [(k,) for k in stale])
     if not src:
+        return
+    rows = [rowfn(k, v) for k, v in src.items()]
+    rows = [r for r in rows if existing.get(r[0]) != r[-1]]          # data is the last column of every table
+    if not rows:
         return
     placeholders = ",".join(["?"] * nvals)
     # upsert: on PK conflict, overwrite all non-id columns with the new row
@@ -212,7 +236,7 @@ def _sync_keyed(con, table, keys, rowfn, src, *, cols, nvals, idcol):
     setclause = ",".join(f"{c}=excluded.{c}" for c in collist if c != idcol)
     sql = (f"INSERT INTO {table}{cols} VALUES({placeholders}) "
            f"ON CONFLICT({idcol}) DO UPDATE SET {setclause}")
-    con.executemany(sql, [rowfn(k, v) for k, v in src.items()])
+    con.executemany(sql, rows)
 
 
 # ── load (DB -> dict) ─────────────────────────────────────────────────────────

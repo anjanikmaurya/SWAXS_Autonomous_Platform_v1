@@ -7,6 +7,19 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### Reduction: project switch, stale config.yml, image rendering, manifest cost (O10, N14, O3)
+
+- **O10**: switching the hub project now stops a running BL 1-5 monitor (after its current file) with a log line; it
+  used to keep writing into the old project. The SAXSpoint watch already stopped.
+- **Stale config.yml**: BL 1-5 runs now belong to the hub project: a blank `output_directory` means `<project>/1D`
+  (was `<data_directory>/../1D`), manifest, steps 7-9 state and run records go to the hub project, and a config whose
+  data or output folder is outside the project is said once in the log.
+- **N14**: images are rendered one at a time (`src.plot_lock.locked` on the reduction and average render functions).
+- **O3**: `src.manifest.put_file_entries` writes reduction's per-frame records as single rows (7.7 ms instead of
+  307 ms per frame with 20 000 entries; used by BL 1-5 and SAXSpoint); every full save now rewrites only rows that
+  changed; manifest.json is exported compact and, from the per-frame path, at most every 20 s
+  (`SWAXS_MANIFEST_JSON_EXPORT_S`); the watchdog reads the DB instead of the JSON copy.
+
 ### Reduction app audit (December 2026)
 
 - Checked: 310 reduction tests; static checks (pyflakes, ruff bug rules: no undefined names, two loop-closure warnings

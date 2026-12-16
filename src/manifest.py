@@ -470,6 +470,7 @@ def save_manifest(manifest: dict, path: str | Path) -> None:
         # Best-effort JSON export; never let it undo the committed DB write.
         try:
             _write_json(manifest, p)
+            _json_last[str(root.resolve())] = time.monotonic()
         except Exception as exc:                    # pragma: no cover
             logger.warning("[manifest] JSON export failed (%s); DB is current", exc)
         return
@@ -560,7 +561,8 @@ def _write_json(manifest: dict, p: Path) -> None:
             # ndarray in any app's stored section raises TypeError INSIDE the flock,
             # the mutation is discarded, and every caller swallows it into one warn
             # line — the .dat lands but its provenance/analysis record vanishes.
-            json.dump(manifest, fh, indent=2, default=str)
+            # compact (O3): the indented export doubled the size and the time of every save
+            json.dump(manifest, fh, separators=(",", ":"), default=str)
         tmp.replace(p)   # atomic on POSIX and Windows (os.replace)
     finally:
         try:
@@ -632,6 +634,73 @@ def update_manifest(project_root: str | Path, mutator: Callable[[dict], Any]) ->
         result = mutator(m)
         save_manifest(m, mpath)
         return result
+
+
+# ── Per-frame writes without rewriting the whole manifest (O3, December 2026) ──────
+# Reduction recorded every frame with update_manifest: lock, load the whole DB into a dict, mutate one entry, save
+# every section, re-export the whole manifest.json. Each write cost O(N), a run O(N^2). put_file_entries writes only
+# the new rows; the manifest.json export (a copy for external readers; every app reads the DB) follows at most every
+# _JSON_EXPORT_S seconds, and always shortly after the last write.
+_JSON_EXPORT_S = float(os.environ.get("SWAXS_MANIFEST_JSON_EXPORT_S", "20"))
+_json_last: dict = {}
+_json_timer: dict = {}
+
+
+def _export_json_soon(root: Path) -> None:
+    import threading                                                   # noqa: PLC0415
+    key = str(root)
+    now = time.monotonic()
+    if now - _json_last.get(key, -1e9) >= _JSON_EXPORT_S:
+        _export_json_now(root)
+        return
+    if key in _json_timer and _json_timer[key].is_alive():
+        return                                                         # one export already scheduled
+
+    def _later():
+        try:
+            with manifest_lock(root):
+                _export_json_now(root)
+        except Exception as exc:                                      # noqa: BLE001
+            logger.warning("[manifest] delayed JSON export failed: %s", exc)
+    t = threading.Timer(max(_JSON_EXPORT_S - (now - _json_last.get(key, now)), 0.5), _later)
+    t.daemon = True
+    _json_timer[key] = t
+    t.start()
+
+
+def _export_json_now(root: Path) -> None:
+    try:
+        _write_json(manifest_store.load_dict(manifest_store.db_path_for(root)), manifest_path_for(root))
+        _json_last[str(root)] = time.monotonic()
+    except Exception as exc:                                          # noqa: BLE001
+        logger.warning("[manifest] JSON export failed (%s); DB is current", exc)
+
+
+def put_file_entries(project_root: str | Path, entries: list[dict]) -> None:
+    """Upsert file records (each a dict of :func:`add_file_entry` keyword arguments) without loading or rewriting
+    the rest of the manifest. Falls back to :func:`update_manifest` for the JSON backend, or when the DB does not
+    exist yet (the first write creates and migrates it the usual way)."""
+    if not entries:
+        return
+    root = Path(project_root).resolve()
+    dbp = manifest_store.db_path_for(root)
+    if _BACKEND != "sqlite" or not (dbp.exists() and dbp.stat().st_size > 0):
+        update_manifest(root, lambda m: [add_file_entry(m, **e) for e in entries])
+        return
+    with manifest_lock(root):
+        tmp: dict = {"files": {}}
+        for e in entries:
+            add_file_entry(tmp, **e)
+        try:
+            manifest_store.upsert_files(dbp, tmp["files"], updated_at=_now())
+        except sqlite3.DatabaseError:                                 # damaged DB: the full path repairs it
+            m, mpath = get_or_create_manifest(root)
+            for e in entries:
+                add_file_entry(m, **e)
+            save_manifest(m, mpath)
+            return
+        _maybe_routine_snapshot(dbp)
+    _export_json_soon(root)
 
 
 # ── Fast indexed search (SQLite backend) ────────────────────────────────────────

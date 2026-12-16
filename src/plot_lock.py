@@ -17,3 +17,16 @@ from __future__ import annotations
 import threading
 
 MPL_LOCK = threading.RLock()
+
+
+def locked(fn):
+    """Decorator: the whole function runs holding MPL_LOCK (the reduction and average apps render their
+    images from a 2-worker pool; two figures at once garbled each other, defect N14)."""
+    import functools                                                   # noqa: PLC0415
+
+    @functools.wraps(fn)
+    def wrapper(*a, **k):
+        with MPL_LOCK:
+            return fn(*a, **k)
+    return wrapper
+

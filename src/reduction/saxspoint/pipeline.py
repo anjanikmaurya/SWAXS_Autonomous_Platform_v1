@@ -1229,7 +1229,7 @@ class SaxspointPipeline:
     def _manifest(self, path: Path, det: str, sample: str, idx: int, info: dict, parts: list[Part],
                   stage: str = "reduced") -> None:
         try:
-            from src.manifest import add_file_entry, make_provenance, update_manifest   # noqa: PLC0415
+            from src.manifest import make_provenance, put_file_entries   # noqa: PLC0415
             prov = make_provenance("reduction", input_files=[], user=self.s.operator,
                                    config={"instrument": "saxspoint700", "merge": asdict(self.s.merge),
                                            "integration": _jsonable(asdict(self.s.integration))})
@@ -1241,10 +1241,10 @@ class SaxspointPipeline:
                         "transmittance": p.meta.get("transmittance"), "geometry": p.meta.get("geometry"),
                         "mask": p.meta.get("mask"), "corrections": p.meta.get("corrections"),
                         "frames": p.meta.get("frames"), "flags": p.meta.get("flags")} for p in parts}}
-            update_manifest(self.s.project_root, lambda m: add_file_entry(
-                m, path=path, stage=stage, detector=det.lower(), keyword=sample, scan_idx=idx,
+            put_file_entries(self.s.project_root, [dict(                 # O3: this one row only
+                path=path, stage=stage, detector=det.lower(), keyword=sample, scan_idx=idx,
                 metadata=_jsonable(meta), provenance=prov,
-                quality_flags=list(info.get("flags", []))))
+                quality_flags=list(info.get("flags", [])))])
         except Exception as e:                                    # noqa: BLE001
             self.log(f"[manifest] {e}", "warn")
 

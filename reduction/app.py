@@ -84,13 +84,14 @@ _ROOT = _HERE.parent
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
+from src.plot_lock import locked as _mpl_locked              # noqa: E402  (N14: one pyplot user at a time)
 from src.backlog import partition_backlog, describe as describe_backlog  # noqa: E402
 from src.favicon import register_favicon               # noqa: E402
 from src.reduction import core as reduction_core  # noqa: E402
 from src.reduction.process_metadata import CSVMetadataNotFound  # noqa: E402
 from src.reduction.csv_wait import decide_csv_wait                # noqa: E402
 from src.manifest import (                        # noqa: E402
-    update_manifest, add_file_entry, make_provenance, set_project_meta,
+    update_manifest, add_file_entry, make_provenance, set_project_meta, put_file_entries,
 )
 from src.runstate import (save_monitor, load_monitor, monitor_alive,      # noqa: E402
                           save_state, load_state)
@@ -190,9 +191,50 @@ def _config_hash(config: dict) -> str:
     ).hexdigest()
 
 
+def _bl_project(experiment=None) -> Path:
+    """The project a BL 1-5 run belongs to: the hub's project folder; only without one the parent of the data
+    folder (before December 2026 always the latter, so a stale config.yml pointing at another project's data sent
+    the 1D files and the manifest there, silently)."""
+    root = (os.environ.get("SWAXS_PROJECT", "") or "").strip()
+    if root:
+        return Path(root)
+    return Path(experiment.data_directory).parent if experiment is not None else Path.cwd()
+
+
+def _with_project_output(config: dict) -> dict:
+    """A blank output_directory means <hub project>/1D (the folder every other app reads), not
+    <data_directory>/../1D; a config pointing outside the project is said once in the log."""
+    root = (os.environ.get("SWAXS_PROJECT", "") or "").strip()
+    if not root or not isinstance(config, dict):
+        return config
+    cfg = dict(config)
+    out = (cfg.get("output_directory") or "").strip()
+    if not out:
+        cfg["output_directory"] = str(Path(root) / "1D")
+    try:
+        rp = Path(root).resolve()
+        for k in ("data_directory", "output_directory"):
+            v = (cfg.get(k) or "").strip()
+            if v and rp not in Path(v).expanduser().resolve().parents and Path(v).expanduser().resolve() != rp:
+                key = f"{k}:{v}:{root}"
+                if key not in _outside_noted:
+                    _outside_noted.add(key)
+                    _emit(f"⚠ config.yml: {k} is outside the hub project ({v}; project {root})"
+                          + ("; the 1D files go to the project's 1D folder" if k == "data_directory" and not out else
+                             "; check that this config.yml belongs to this project" if k == "output_directory" else ""),
+                          "warn")
+    except OSError:
+        pass
+    return cfg
+
+
+_outside_noted: set = set()
+
+
 def _get_experiment(config: dict):
     """Return the cached Experiment, creating a new one only if config changed."""
     global _cached_exp, _cached_exp_hash
+    config = _with_project_output(config)
     h = _config_hash(config)
     with _exp_lock:
         if _cached_exp is None or _cached_exp_hash != h:
@@ -231,6 +273,7 @@ _monitor_start_lock   = threading.Lock()
 # owns its own Event; Stop sets it (also waking the sleep) and a new Start
 # never reuses it.
 _monitor_stop_event   = threading.Event()
+_monitor_project      = [""]       # the hub project the BL 1-5 monitor was started in (O10)
 #: How long Start waits for a stopping loop to finish its current file.
 _MONITOR_JOIN_S       = 5.0
 
@@ -536,6 +579,7 @@ _img_cache: collections.OrderedDict = collections.OrderedDict()
 _IMG_CACHE_MAX = 30
 
 
+@_mpl_locked
 def _render_image(file_path: str, rows: int, cols: int,
                   cmap: str, log_scale: bool, clip_pct: float) -> dict:
     """Render a .raw file to base64 PNG.  Runs in the thread pool."""
@@ -630,7 +674,7 @@ def _register_reduced(result: dict, raw_path: Path, detector: str,
 
     # ── 2. Manifest (locked read-modify-write — safe across apps) ────────────
     try:
-        project_root = experiment.data_directory.parent
+        project_root = _bl_project(experiment)
         prov = make_provenance(
             "reduction",
             input_files = [raw_path],
@@ -643,8 +687,7 @@ def _register_reduced(result: dict, raw_path: Path, detector: str,
             },
         )
         corr = result.get("corrections", {})
-        update_manifest(project_root, lambda m: add_file_entry(
-            m,
+        put_file_entries(project_root, [dict(                     # O3: this one row only
             path          = out_path,
             stage         = "reduced",
             detector      = detector,
@@ -653,7 +696,7 @@ def _register_reduced(result: dict, raw_path: Path, detector: str,
             metadata      = {k: float(v) for k, v in corr.items()
                              if isinstance(v, (int, float))},
             provenance    = prov,
-        ))
+        )])
     except Exception as exc:
         _emit(f"  [manifest] write error: {exc}", "warn")
 
@@ -665,7 +708,7 @@ def _bl15_post(experiment) -> None:
         if not ((experiment.bl or {}).get("post") or {}).get("enabled"):
             return
         from src.reduction.bl15 import post as bl15_post
-        bl15_post.run(experiment, Path(experiment.data_directory).parent, log=_emit)
+        bl15_post.run(experiment, _bl_project(experiment), log=_emit)
     except Exception as exc:                                           # noqa: BLE001
         _emit(f"  ⚠ steps 7-9 skipped this pass: {exc}", "warn")
 
@@ -737,6 +780,15 @@ def set_project():
                 spw.stop(wait=600)                           # let the current measurement finish
                 globals().get("_boot_resume_saxspoint", lambda: None)()
             threading.Thread(target=_then_resume, daemon=True).start()
+        # BL 1-5 (O10): the monitor's config, data folder and outputs belong to the project it was started in;
+        # keeping it running after a project switch wrote into the old folder while the hub showed the new one
+        global _monitoring
+        mp = _monitor_project[0]
+        if monitor_alive(_monitoring, _monitor_thread) and mp and Path(mp).resolve() != Path(project).resolve():
+            _monitoring = False
+            _monitor_stop_event.set()
+            _emit(f"■ BL 1-5 monitor stopped (after its current file): the hub project changed from {mp} to {project}. "
+                  "Load the new project's config.yml and press Start.", "warn")
     return jsonify({"ok": True})
 
 
@@ -842,7 +894,7 @@ def run():
                 return
 
             # Record who ran this and when, into the manifest project metadata.
-            _record_run_meta(experiment.data_directory.parent, operator, "run")
+            _record_run_meta(_bl_project(experiment), operator, "run")
 
             counts = reduction_core.run_pipeline(
                 config,
@@ -923,7 +975,7 @@ def api_bl15_inspect_sample():
     try:
         b = request.get_json(force=True) or {}
         exp = _get_experiment(b.get("config") or {})
-        return jsonify({"ok": True, **bl15_inspect.sample_view(exp, Path(exp.data_directory).parent, b["sample"],
+        return jsonify({"ok": True, **bl15_inspect.sample_view(exp, _bl_project(exp), b["sample"],
                                                                 exclude=b.get("exclude"))})
     except Exception as exc:                                           # noqa: BLE001
         return jsonify({"ok": False, "error": str(exc)})
@@ -937,7 +989,7 @@ def api_bl15_inspect_exclude():
     try:
         b = request.get_json(force=True) or {}
         exp = _get_experiment(b.get("config") or {})
-        d = bl15_inspect.set_exclusions(Path(exp.data_directory).parent, b["sample"], b.get("frames") or [], b.get("reason", ""))
+        d = bl15_inspect.set_exclusions(_bl_project(exp), b["sample"], b.get("frames") or [], b.get("reason", ""))
         return jsonify({"ok": True, "exclusions": d.get(b["sample"]) or {}})
     except Exception as exc:                                           # noqa: BLE001
         return jsonify({"ok": False, "error": str(exc)})
@@ -964,7 +1016,7 @@ def api_bl15_abscheck():
     try:
         b = request.get_json(force=True) or {}
         exp = _get_experiment(b.get("config") or {})
-        r = bl15_abscheck.k_from_standard(exp, Path(exp.data_directory).parent, b.get("kind", "water"),
+        r = bl15_abscheck.k_from_standard(exp, _bl_project(exp), b.get("kind", "water"),
                                           b["standard"], b["empty"], float(b.get("thickness_mm") or 0),
                                           float(b.get("temp_C") or 20), b.get("certified") or "",
                                           expected=float(b["expected"]) if b.get("expected") else None)
@@ -1069,6 +1121,7 @@ def monitor_start():
 
         stop_ev = threading.Event()        # Q5: this run's own stop signal
         _monitor_stop_event = stop_ev
+        _monitor_project[0] = (os.environ.get("SWAXS_PROJECT", "") or "").strip()
         _monitoring = True
         _skip_note_shown[0] = False      # say it once per run, not once per process
         _emit(f"👁  Monitoring started — checking every {interval} s  ·  Operator: {operator}", "ok")
@@ -1108,7 +1161,7 @@ def monitor_start():
                     try:
                         experiment = _get_experiment(config)
                         backoff = interval   # reset back-off on success
-                        _record_run_meta(experiment.data_directory.parent, operator, "monitor")
+                        _record_run_meta(_bl_project(experiment), operator, "monitor")
                     except Exception as e:
                         _emit(f"⚠  Cannot load integrators: {e}", "error")
                         _emit(f"   Retrying in {backoff} s…", "warn")

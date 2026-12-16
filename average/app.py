@@ -34,6 +34,7 @@ _ROOT = _HERE.parent
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
+from src.plot_lock import locked as _mpl_locked              # noqa: E402  (N14: one pyplot user at a time)
 from src.favicon import register_favicon               # noqa: E402
 from src.plot_reduction import (                                       # noqa: E402
     read_folder, average_and_save, average_batch, diagnose_unusable,
@@ -381,6 +382,7 @@ def _q_extent(poni_file: str, rows: int, cols: int):
         return None, "Pixel column", "Pixel row", cols / rows
 
 
+@_mpl_locked
 def _render_array(arr: np.ndarray, rows: int, cols: int,
                   cmap: str, log_scale: bool, clip_pct: float,
                   title: str = "", poni_file: str = "") -> dict:
