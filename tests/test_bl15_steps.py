@@ -219,3 +219,40 @@ def test_absolute_scale_check_water_and_glassy_carbon(tmp_path, monkeypatch):
     assert r["K"] == pytest.approx(2.0, rel=1e-6) and r["spread"] < 1e-6
     with pytest.raises(ValueError):
         abscheck.k_from_standard(exp, tmp_path, "water", "Run1_water", "Run1_empty_capi", 0)
+
+
+def test_frame_header_lists_every_correction_in_the_literature_order():
+    """BL 1-5 .dat header: the corrections numbered in the order applied (Pauw 2017 codes), with values."""
+    from types import SimpleNamespace
+    from src.reduction.bl15.report import frame_lines, insert_into_dat, post_lines
+    ai = SimpleNamespace(wavelength=1.0332e-10, dist=2.9, poni_file="saxs.poni")
+    exp = SimpleNamespace(bl={"self_absorption": True, "sensor_efficiency": True, "count_rate_limit": 1e6},
+                          mask_files={"saxs": "m.edf"}, detector_shapes={"saxs": [10, 10]}, normalization=["bstop"],
+                          polarization_factor=0.95, correct_solid_angle=True, thickness=None, unit="q_nm^-1",
+                          error_model="poisson", saxs_dark=None, saxs_flat=None)
+    c = {"masked_pixels": 5, "max_count_rate": 1e4, "diode_dark": {"i0": 0, "bstop": 0, "from": "offsets"},
+         "i0_corrected": 10.0, "bstop_corrected": 8.0, "count_time_s": 30, "transmission": 0.8, "transmission_is_true": True,
+         "empty_beam": {"scan": "Air_scan1"}, "solid_angle_sr": 3e-9, "npt": 500, "intensity_units": "per sr, per transmitted beam (bstop)"}
+    lines = frame_lines(exp, "saxs", c, "S_0001.raw", ai)
+    codes = [l.split("[")[1].split("]")[0] for l in lines if l.strip()[:1].isdigit()]
+    assert codes == ["DS", "MK", "DT", "DC", "FL", "TI/FX", "TR", "SA", "DE", "PO", "SO", "TH", "AU", "AI"]
+    t = "\n".join(lines)
+    assert "x = -ln T = 0.22314" in t and "p = 0.95" in t and "Air_scan1" in t and "relative units" in t
+    import tempfile, pathlib
+    with tempfile.TemporaryDirectory() as d:
+        f = pathlib.Path(d) / "a.dat"
+        f.write_text("# pyFAI header\n#       q_nm^-1   I   sigma\n  1 2 3\n")
+        insert_into_dat(f, lines)
+        txt = f.read_text().splitlines()
+        assert txt[-2].startswith("#") and "q_nm^-1" in txt[-2] and "REDUCTION STEPS" in txt[1]
+    assert "[BG] Background" in "\n".join(post_lines("sub", {"background": "empty_cap", "units": "relative"}))
+
+
+def test_bl15_per_mass_is_relative_without_k(tmp_path):
+    """BL 1-5 diodes are not photon counters: per mass without K is relative (unlike the SAXSpoint 700)."""
+    from types import SimpleNamespace
+    from src.reduction.bl15.post import DEFAULTS, _units
+    exp = SimpleNamespace(ai_saxs=SimpleNamespace(wavelength=1.0332e-10), ai_waxs=None)
+    opt = {**DEFAULTS, "units": "mass", "composition": "SiO2"}
+    assert _units(exp, opt, "S1", 0.5, 0, "SAXS", tmp_path)["units"] == "per g/cm^2 (relative: no K)"
+    assert _units(exp, {**opt, "absolute_factor": 2.0}, "S1", 0.5, 0, "SAXS", tmp_path)["units"] == "cm^2/g"

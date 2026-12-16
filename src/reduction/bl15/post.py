@@ -22,7 +22,8 @@ is already divided by its own bstop (proportional to I0 x T), so the sample and 
 one scale (counts per transmitted photon), and nothing is fitted. The sample's own transmission is
 T / T_background. Absolute units: per areal mass (Beer-Lambert with the composition) or per thickness
 (given, or from the density), each times K when one is typed (glassy carbon or water measured on the
-same scale; ``saxspoint.absolute.scale_for``). Without K the values are relative per mass or thickness.
+same scale; ``saxspoint.absolute.scale_for``). Without K the values are relative per mass or thickness: the
+diodes are not photon counters, so (unlike the SAXSpoint 700) a standard is needed for absolute units.
 
 Step 9. Separate files per detector (default), or one curve: ``saxspoint.merge.combine`` (longest
 distance first, each detector to its reliable end, joins logged; no rescaling: an overlap ratio far
@@ -47,6 +48,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from . import scans as bl15_scans
+from .report import post_lines
 
 DEFAULTS = {
     "enabled": False,
@@ -211,12 +213,14 @@ def combine(m: Measurement, k: float, floor: float, by_position: bool = True, er
 
 # ── writing ──────────────────────────────────────────────────────────────────
 
-def write_dat(path: Path, q, I, s, unit: str, header: dict) -> None:
+def write_dat(path: Path, q, I, s, unit: str, header: dict, steps: list | None = None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".part")
     ok = np.isfinite(I)
     with open(tmp, "w", encoding="utf-8") as fh:
         fh.write(f"# BL 1-5 reduction steps 7-9 (src/reduction/bl15/post.py)\n")
+        for line in steps or []:
+            fh.write(f"# {line}\n")
         fh.write(f"#       {unit}              I           sigma\n")
         for a, b, c in zip(np.asarray(q)[ok], np.asarray(I)[ok], np.asarray(s)[ok]):
             fh.write(f"  {a:.6e}    {b:.6e}   {c:.6e}\n")
@@ -358,7 +362,7 @@ def run(experiment, project_root: Path, log=lambda m, t="info": None, force: boo
                 "frames_left_out": "; ".join(f"{a} ({b})" for a, b in m.left_out) or "none",
                 "positions": m.positions, "positions_left_out": "; ".join(m.positions_left_out) or "none",
                 "transmission": "" if m.T is None else f"{m.T:.5f}"}
-        write_dat(out_root / det / "Combined" / f"{sample}_{det}.dat", m.q, m.I, m.s, unit, base)
+        write_dat(out_root / det / "Combined" / f"{sample}_{det}.dat", m.q, m.I, m.s, unit, base, post_lines("comb", base))
         _export(experiment, out_root / det, f"{sample}_{det}", m.q, m.I, m.s, sample, det)
         written += 1
         row = {**base, "background": "", "T_sample": "", "units": "relative", "divide": "", "note": ""}
@@ -373,9 +377,9 @@ def run(experiment, project_root: Path, log=lambda m, t="info": None, force: boo
                 I, s = I / sc_["divide"], s / sc_["divide"]
             row.update(background=bg.sample, T_sample="" if not np.isfinite(T_s) else f"{T_s:.5f}",
                        units=sc_.get("units", "relative"), divide=sc_.get("divide") or "", note=sc_.get("note", ""))
-            write_dat(out_root / det / "Subtracted" / f"{sample}_{det}_sub.dat", m.q, I, s, unit,
-                      {**base, "background": bg.sample, "background_scale": 1.0, "T_sample": row["T_sample"],
-                       "units": row["units"], "note": row["note"]})
+            hd = {**base, "background": bg.sample, "background_scale": 1.0, "T_sample": row["T_sample"],
+                  "units": row["units"], "note": row["note"]}
+            write_dat(out_root / det / "Subtracted" / f"{sample}_{det}_sub.dat", m.q, I, s, unit, hd, post_lines("sub", hd))
             _export(experiment, out_root / det, f"{sample}_{det}_sub", m.q, I, s, sample, det)
             written += 1
             m.sub = (I, s, row["units"])
@@ -456,7 +460,17 @@ def _units(experiment, opt, sample, T_s, T_var, det, project_root) -> dict:
                         composition_by_name=comp, thickness_mm=opt.get("thickness_mm"), thickness_by_name=thick,
                         thickness_source="", density_g_cm3=opt.get("density_g_cm3"), density_by_name=dens)
     ai = experiment.ai_saxs if det == "SAXS" else experiment.ai_waxs
-    return absolute.scale_for(s, sample, float(T_s), float(T_var or 0), ai.wavelength * 1e9)
+    sc = absolute.scale_for(s, sample, float(T_s), float(T_var or 0), ai.wavelength * 1e9)
+    # BL 1-5 measures I0 and bstop with diodes / ion chambers, not with the detector: unlike the SAXSpoint 700
+    # (photon counts), the scale is absolute only with K from water or glassy carbon (Orthaber 2000, Allen 2017)
+    if not sc.get("K"):
+        if sc.get("divide"):
+            sc["units"] = {"cm^2/g": "per g/cm^2 (relative: no K)", "cm^-1": "per cm (relative: no K)"}.get(sc["units"], sc["units"])
+        elif sc.get("units") == "partial absolute":
+            sc["units"] = "relative"
+        if sc.get("note"):
+            sc["note"] = sc["note"].replace("partial absolute", "relative")
+    return sc
 
 
 def _merge_detectors(experiment, by_det, opt, out_root: Path, log, load, project_root=None) -> int:
@@ -502,7 +516,11 @@ def _merge_detectors(experiment, by_det, opt, out_root: Path, log, load, project
             for j in jn:
                 hdr["join"] = (f"q {j['q_join'] / f:g}; WAXS level x {j['scale']:.4f}"
                                + (f" + {j['offset']:.4g}" if j.get("offset") else "") + f" ({j['how']})")
-            write_dat(out_root / "SAXS" / folder / f"{sample}_SWAXS{tag}.dat", c.q / f, c.I, c.sigma, experiment.unit, hdr)
+            write_dat(out_root / "SAXS" / folder / f"{sample}_SWAXS{tag}.dat", c.q / f, c.I, c.sigma, experiment.unit, hdr,
+                      post_lines("merge_sub" if tag else "merge", {"frames": "see the SAXS and WAXS files", "frames_left_out": "-",
+                                                                    "positions": "-", "positions_left_out": "-",
+                                                                    "background": "each detector's own", "units": units,
+                                                                    "join": hdr.get("join", "no overlap, no join")}))
             _export(experiment, out_root / "SAXS", f"{sample}_SWAXS{tag}", c.q / f, c.I, c.sigma, sample, "SAXS")
             n += 1
             lim, mino = float(opt.get("level_limit") or 0.1), float(opt.get("min_overlap") or 0)

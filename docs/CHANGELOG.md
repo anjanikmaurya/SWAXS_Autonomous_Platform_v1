@@ -7,6 +7,21 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### BL 1-5 audit: correction steps in every .dat header; per-mass units stay relative without K
+
+- New `src/reduction/bl15/report.py`: every reduced frame's .dat header lists the corrections numbered in the
+  order applied, with Pauw et al. 2017 step codes, on/off, the value used and the method: [DS] read (energy,
+  distance), [MK] mask, [DT] count-rate check, [DC] dark (diode dark rates and their scan), [FL] flat field,
+  [TI/FX] time and flux (normalisation, i0, bstop, count time), [TR] transmission (empty-beam scan), [SA]
+  self-absorption (geometry, formula, x = -ln T), [DE] sensor efficiency, [PO] polarisation (pyFAI convention, p),
+  [SO] absolute solid angle (Omega0), [TH] thickness, [AU] K, [AI] integration. Steps 7-9 files (Combined,
+  Subtracted, SWAXS) list combine, [BG] background, per mass / K and the merge.
+- Fix (introduced with the SAXSpoint relabel earlier today): BL 1-5 per-mass / per-volume curves without K were
+  labelled cm^2/g; they are "per g/cm^2 (relative: no K)" again. BL 1-5 diodes are not photon counters, so the
+  scale is absolute only with K from water or glassy carbon.
+- Audit note: normalisation "absolute" divides by the thickness before any background subtraction; the literature
+  subtracts first (Pauw 2017). The header says so; for subtracted data use "bstop" and per mass / volume in step 8.
+
 ### SAXSpoint 700 intensities labelled absolute (no standard needed)
 
 - The SAXSpoint 700 counts photons: I0 (direct beam) and T are measured with the same EIGER2 pixels as the

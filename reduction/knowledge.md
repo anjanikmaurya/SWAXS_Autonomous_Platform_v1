@@ -225,6 +225,17 @@ same bins. On Demo_Data the sectors and line cuts of PES are within 1 % of the
 radial curve; curve ends drop the first three SAXS bins at the beamstop edge
 (I up to 2 × 10⁴, from a few pixels) and the high-q corner bins.
 
+### BL 1-5 correction list in each file (`report.py`, December 2026)
+Every reduced frame's .dat header has a block "REDUCTION STEPS": the corrections numbered in the order
+applied with Pauw et al. 2017 codes ([DS] read, [MK] mask, [DT] count-rate check, [DC] dark, [FL] flat,
+[TI/FX] time and flux, [TR] transmission, [SA] self-absorption with its formula and x = −ln T, [DE] sensor
+efficiency, [PO] polarisation with p and the pyFAI convention, [SO] absolute solid angle, [TH] thickness,
+[AU] K, [AI] integration), each with on / off, the value and the method. Steps 7-9 files add combine, [BG]
+background, per mass / K and the merge. Units: BL 1-5 diodes are not photon counters, so per mass or volume
+is "relative: no K" until K from water or glassy carbon is entered (the SAXSpoint 700 differs: absolute
+without a standard). Normalisation `absolute` divides by d before any background subtraction, against the
+literature order; for subtracted data use `bstop` and per mass / volume in step 8.
+
 ### BL 1-5 steps 7 to 9 (`post.py`, `bl15.post.enabled`, off by default)
 After each Run and each watch pass, per complete measurement (sample name):
 frames of a position compared with their median curve (level and shape;
