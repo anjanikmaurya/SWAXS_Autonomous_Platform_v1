@@ -1,6 +1,6 @@
 # SAXSpoint 700 reduction: what to build
 
-> **Status: NEVER BUILT as an app feature yet.** Steps 1 to 3 are built and tested in `src/reduction/saxspoint/` (reader, naming, geometry, correct, integrate, merge, pipeline; `tools/saxspoint_check.py`). Step 4 is built too: the Reduction app's Instrument choice, SAXSpoint Setup panel and `/api/saxspoint/*` routes, and §4.1 (the transfer keeps subfolders). Not built yet: §4.2 to §4.6 (Background fixed-scale hint and Mo pairing, merge after background, fit_context, backlog window, absolute units after background). Move this out of `design/` once the app uses it.
+> **Status (December 2026): BUILT.** This was the original build spec; the app now does all of it and more. Current behaviour is in `reduction/knowledge.md` (SAXSpoint 700 section) and `docs/CHANGELOG.md`; keep this file as history. Built since this spec: merge after background (default), per-mass / per-volume units after background, absolute scale without a standard (primary-beam method), level at the joins (keep absolute / fit / ratio round the join) and fixed joins (`join_q`), each setting in its own file, and the 8-section report in every .dat header (`report_header.py`). Still open: §4.2 (Background app fixed-scale hint, Mo pairing), §4.4 fit_context, §4.5 backlog window.
 
 Build spec for the SAXSpoint 700 side of the Reduction app, from mockup v23
 (its builder now `tools/saxspoint_panel_source.py`; the HTML mockups were removed December 2026). The SSRL BL 1-5
@@ -19,7 +19,7 @@ All logic goes in `src/`. `reduction/app.py` only adds routes and the instrument
 | `src/reduction/saxspoint/reader.py` | Open `.h5z` (zip → temporary HDF5, never modify the original); return frames, count_time, I₀, I_exit, T, beam images (flipped: stored upside down), pixel_mask, geometry, wavelength, source, sample folder, file time. Decode UTF-16 text. |
 | `src/reduction/saxspoint/naming.py` | Sample name from the measurement folder (`FAU_C1_000_SAXS_CuSource` → `FAU_C1`), configuration (`SAXS`/`WAXS`/`ExtremeWAXS`, `Cu`/`Mo`), panorama tile (`Pano00`–`Pano22`), index from the protocol or order of arrival. |
 | `src/reduction/saxspoint/geometry.py` | `.poni` per (distance, source); beam centre from the direct-beam image (moments, ±3 mm); tile geometry from the detector translations; q check against the standard. |
-| `src/reduction/saxspoint/correct.py` | Mask, frame combine + outlier test, σ, normalisation (relative only), detector efficiency, self-absorption, polarisation, transmission checks. |
+| `src/reduction/saxspoint/correct.py` | Mask, frame combine + outlier test, σ, normalisation (partial absolute), detector efficiency, self-absorption, polarisation, transmission checks. |
 | `src/reduction/saxspoint/integrate.py` | pyFAI: radial with MultiGeometry over tiles; extra types to `extra/`; number of points; log copy. |
 | `src/reduction/saxspoint/merge.py` | Split at q = 7 nm⁻¹ (default) and the other output modes; weights; overlap check; rewrite on later configurations. |
 | `src/reduction/saxspoint/pipeline.py` | One measurement → .dat files + manifest entry + report; the watcher calls this. |
@@ -87,7 +87,7 @@ Write unit tests (`tests/test_saxspoint_*.py`) on small synthetic NeXus files an
 
 ## 6. Open points (need data or a decision)
 
-- **×57 / ×55 attenuator and the I₀ units ("cts"):** do not matter for relative units. For absolute units, compare against a SAXSanalysis absolute export, or measure water or glassy carbon.
+- **×57 / ×55 attenuator and the I₀ units ("cts"):** settled (December 2026): I₀ is used as stored, not × the absorber factor; the scale is then absolute without a standard (SAXSanalysis §6.2.9, §8.1.2), confirmed on fumed SiO₂ within about 10 %. Water or glassy carbon remains an optional cross-check.
 - **Missing calibrations:** AgBeh at 1598 mm and 478 mm, and LaB₆ with Mo at 59 mm. LaB₆ has no ring on one tile at 478 or 1598 mm (q ≤ 7 nm⁻¹ there).
 - **Extreme WAXS T:** it differs from SAXS/WAXS (FAU 0.46 vs 0.37). The cause (sample position, illuminated spot) is unknown; ask Anton Paar.
 - **Zeolite well-plate protocol file:** needed for sample names and sequence, if the folder names change.

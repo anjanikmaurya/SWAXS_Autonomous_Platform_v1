@@ -234,7 +234,11 @@ background chosen here, minus it at scale 1 (both are counts per transmitted
 photon), T_s = T / T_background, and per mass or volume via
 `saxspoint.absolute.scale_for`: `Subtracted/<sample>_<det>_sub.dat`. Merge
 **one**: also `SAXS/Combined/<sample>_SWAXS.dat` (and `_SWAXS_sub.dat`) with
-the SAXSpoint merge, never rescaled. `1D/bl15_report.csv`: frames and
+the SAXSpoint merge. **Level at the join** (`levels`): *keep the absolute scale* (default: both detectors are
+per steradian, WAXS × 1, the factor measured and logged) or *scale WAXS to match* (`match_by`: *fit over the
+overlap*, weighted least squares within ± `fit_width` (20 %) of the join, optional flat background; or *ratio
+round the join*). `join_q` fixes the SAXS → WAXS join; a level difference over `level_limit` (10 %) or an overlap
+under `min_overlap` (1 nm⁻¹) is warned. `1D/bl15_report.csv`: frames and
 positions used and left out, T, background, units. Fingerprints in
 `.swaxs_state/bl15_post.json`: a measurement is redone only when a frame, its
 background or a setting changed. The per-frame files are untouched.
@@ -475,27 +479,29 @@ a pass every N seconds).
   `<sample>_Mo_0001_WAXS.dat`; each configuration in `Reduction/extra/`; reports in `1D/reports/`.
 - **Background and absolute scale** (step 8, December 2026; merge and output became step 9): per
   configuration and source the Blank's same configuration is subtracted (When to merge = After background),
-  then, optional and per sample, **Absolute scale** (on top of step 5's relative normalisation): *off* (default), *per mass* I/m in cm²/g with the areal mass
+  then, optional and per sample, **Per mass or volume** (on top of step 5's normalisation, which is already
+  absolute per photon and steradian, "partial absolute": the EIGER2 counts I₀, T and the scattering with the same
+  pixels, so no standard is needed; SAXSanalysis §6.2.9, §8.1.2): *off* (default), *per mass* I/m in cm²/g with the areal mass
   m = −ln(T/T_Blank)/(µ/ρ) from each configuration's own T (µ/ρ from the composition, a chemical formula, via
   xraydb at the file's energy; no thickness or density needed: powders, pellets), or *per volume* I/t in cm⁻¹
-  (t given, e.g. a capillary, or t = m/ρ with a density). × K from the absolute-scale check (water or glassy
-  carbon) when run; without K the units are per mass / per cm but relative. Composition, density and thickness
-  are per sample-name pattern: samples without one stay relative, and so do the Blank, the standards (LaB6,
+  (t given, e.g. a capillary, or t = m/ρ with a density). The result is absolute (cm²/g or cm⁻¹, per sr). Water or glassy
+  carbon (Standard check) is an optional cross-check, K ≈ 1 expected; a K entered multiplies. Composition, density and thickness
+  are per sample-name pattern: samples without one stay partial absolute (not per mass), and so do the Blank, the standards (LaB6,
   AgBeh, Water, GC, Glassy in the name) and samples with T/T_Blank ≥ 0.99. The scaled curves are merged; a
-  configuration left relative while others are scaled is left out of the merge (logged). Check: the areal
+  configuration not per mass while others are is left out of the merge (logged). Check: the areal
   mass from Cu and Mo at one distance must agree within 5 %, else flagged (wrong composition or another spot).
   On the reference data with composition SiO2, MFI and MOR agree within 1 %; the Ni-loaded samples give Mo
   about 2× Cu (Ni absorbs much more above its K edge, 8.3 keV): give their real composition. The header of
-  each `*_sub.dat` has a "Units:" line (per configuration T/T_Blank, µ/ρ, m ± error or t, K); the manifest
+  each `*_sub.dat` has a "Units:" line (per configuration T/T_Blank, µ/ρ, m ± error or t) and the full report (below); the manifest
   has `absolute_units.per_configuration`; Inspect shows "Units (step 8)". With When to merge = Here (before
-  background) everything stays relative. Code: `src/reduction/saxspoint/absolute.py`.
+  background) everything stays partial absolute. Code: `src/reduction/saxspoint/absolute.py`.
   **Many samples: the sample table** (step 8, shown with per mass / per volume): a CSV or Excel file in the
   project, one row per sample or part of a name, columns `sample`, `composition`, `density_g_cm3`,
   `thickness_mm` (found by name in any case and order; also name / formula / density / thickness; other
   columns such as notes are ignored; blank = not given; names match in any case, the longest match wins).
   It is the only place for per-sample values on the page (the page keeps one thickness for all, e.g. a
   capillary, or the protocol's). Press **Check**: rows read, rows with a bad formula or number (row number
-  given, left out), samples that will stay relative, and what each sample will use and from which row. Read
+  given, left out), samples that will not be put per mass, and what each sample will use and from which row. Read
   again whenever it changes, also during a run: a change (or any step-8 setting) redoes only the merges after
   background, not the reductions. The `_sub.dat` header says which row was used. (`composition_by_name` and
   the like still work from the YAML and win over the table for the same name.) Code: `src/reduction/saxspoint/sample_table.py`.
@@ -505,8 +511,18 @@ a pass every N seconds).
   configuration is replaced by the next; a configuration's gaps (module gaps, holder shadow) are filled
   from the next one and never bridged by a straight line. The q ranges used are in the file header
   ("used:"). Also: *finest wins*, *weighted* (averages only where the curve is smooth). Overlap ratios
-  are flagged; *scale: match* (off by default) scales each configuration to the one before it at the q where it takes over (ratio of the integrated intensities within ±15 % in q, so broader peaks do not bias it; factors chained, so the curve has no step at a join); the outer 3 % of each configuration's q range is left to the next one (`merge.end_trim`; panorama corners read high), and every configuration is used to the end of its reliable range before the next one takes over, longest distance first and Cu before Mo (`merge.use_to_end: ['*']`): the reliable end is where its running relative error passes max(15 %, 3× its median) (`merge.reliable_rel`) or its level departs >30 % from the next configuration (Extreme WAXS Cu beyond q ≈ 35 nm⁻¹); a hand-over is moved off a Bragg peak; the last configuration loses its noisy tail (Mo above ≈ 80 nm⁻¹) (on the
+  are flagged. **Level at the joins**: *keep the absolute scale* (`merge.scale: none`, default: every configuration × 1, the factor at each join measured and reported) or *scale to match* (`scale: match`), *match by* (`match_over`) **fit over the overlap** (`fit`: weighted least squares of s·I (+ flat background, `fit_background`) within ± `fit_width` = 20 % of q round each join, peaks left out; Irena / NIST) or **ratio round the join** (`join`: integrated intensities within ±6 %, no step at the join; best on the reference run). Factors are chained. Each join's factor, overlap range and method are in the header; a level difference above `overlap_limit` (10 %) or an overlap under `min_overlap` (1 nm⁻¹) is flagged. **Join at q** (`merge.join_q`, up to 5 values in nm⁻¹) fixes the hand-overs for every sample, so a peak always comes from the same configuration (resolution); blank = automatic, in the valley before a peak (a join is never on a peak). Ozge_Anjani uses 4.75 / 15 / 33 (Cu agrees with Mo within 5 % up to 34 nm⁻¹ after background); the outer 3 % of each configuration's q range is left to the next one (`merge.end_trim`; panorama corners read high), and every configuration is used to the end of its reliable range before the next one takes over, longest distance first and Cu before Mo (`merge.use_to_end: ['*']`): the reliable end is where its running relative error passes max(15 %, 3× its median) (`merge.reliable_rel`) or its level departs >30 % from the next configuration (Extreme WAXS Cu beyond q ≈ 35 nm⁻¹); a hand-over is moved off a Bragg peak; the last configuration loses its noisy tail (Mo above ≈ 80 nm⁻¹) (on the
   reference zeolites Extreme WAXS is about 10 % low: another illuminated spot).
+- **Data-file report** (every .dat, December 2026; `src/reduction/saxspoint/report_header.py`): after the short
+  lines the platform reads (Sample:, Overlaps:, used:, Level at each join:, Units:, Flags:) eight numbered sections:
+  [1] file and raw files used, [2] columns and units (q nm⁻¹; I, partial absolute or cm² g⁻¹ sr⁻¹ absolute; σ),
+  [3] every correction in order with on/off, value and method (polarisation with the pyFAI convention, self-absorption
+  with its formula, x = −ln T and A at the largest angle), [4] sample amount, [5] detector (threshold: not in the
+  SAXSdrive files, so "not recorded in the raw file"), [6] conditions (chamber, holder from *.Experiment.xml, file
+  times; pressure and sealing not recorded), [7] merging, [8] Blanks (with their raw files) and standards. Each
+  subtracted setting is also written on its own (`1D/<det>/Subtracted/extra/<sample>_<config>_<source>_<idx>_<det>_sub.dat`);
+  merged files have a 4th integer column, the setting of each point (1 SAXS Cu, 2 WAXS Cu, 3 ExtremeWAXS Cu,
+  4 ExtremeWAXS Mo).
 - **2D images** (step 9, on by default): per measurement a detector image (tiles stitched, mm from the beam)
   and a q-map (q_x, q_y, transmission), counts per pixel over the frames used, in
   `1D/SAXS/Reduction/2D/<sample>_<config>_<source>_0001_detector.png` / `_qmap.png`. Figures as PNG, JPG,
@@ -519,7 +535,7 @@ a pass every N seconds).
   reads T = 1.026 (Cu) / 1.019 (Mo); T is divided by the Blank's T of the same configuration where it is off 1
   by more than 0.5 %. Extreme WAXS and WAXS still differ by up to about 10 % on some powders after this and
   after each configuration's own Blank (different part of the sample in the beam): merge after background,
-  and keep Extreme WAXS / Mo in their own files or use scale: match knowingly.
+  and keep Extreme WAXS / Mo in their own files (always written) or use scale to match knowingly.
 - **Merge after background** (step 8, Background): each configuration minus the Blank's same
   configuration and source (scale 1; per configuration the latest Blank measurement that has it), then
   merged: `1D/<det>/Subtracted/<sample>_0001_<det>_sub.dat`. Samples are redone when a Blank arrives; a
