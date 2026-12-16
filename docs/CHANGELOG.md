@@ -7,6 +7,17 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint merge: no join on a peak; Cu / Mo join without a step
+
+- A join on a Bragg peak drew half of it at each resolution (FAU: the 14.6 nm⁻¹ peak cut at its top, sharp WAXS on
+  the left, broad Extreme WAXS on the right). The hand-over now moves back over the peak to the valley before it
+  (at most 30 % in q), using the finer configuration's peaks on its whole curve, including just beyond its cut end.
+  Checked on the 14 Ozge_Anjani samples: every join in a valley.
+- At one distance, Extreme WAXS Cu now ends where it departs from Mo by more than 12 % (its holder edge; was 30 %),
+  so the Cu / Mo joins of BEA, SiO2 and NiMOR no longer step. Between distances 30 % as before.
+- Guide (step 9, both instruments): "Never join on a peak". Test `test_join_never_on_a_peak` (the old merge put the
+  join on the peak top).
+
 ### Corrections on both instruments: capillary on the SAXSpoint, absolute-scale check on BL 1-5
 
 - SAXSpoint 700 step 5: the self-absorption option "capillary (as flat)" was mislabelled: the pipeline already used the

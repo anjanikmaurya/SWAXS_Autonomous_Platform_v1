@@ -13,6 +13,13 @@ Overlaps (``overlap``), decided point by point on each configuration's own q poi
   its error is within ``prefer_finer`` x the best. Each point comes from one measurement, so Bragg
   peaks keep their resolution, the noisy end of a configuration (corner bins, beamstop edge) is
   replaced by the next one, and the joins are at the crossovers, which are logged.
+  A join is never on a peak (December 2026): two configurations resolve a Bragg peak differently, so a
+  join on its top or a flank would draw half of it at each resolution. When the hand-over falls on a peak of
+  the finer configuration (seen on its whole curve, also beyond its cut end), or just before one, it moves
+  back up to that peak's top and down to the valley before it (at most 30 % in q): every peak comes whole from
+  one configuration. FAU's 14.6 nm^-1 peak was cut at its top; MFI, MOR, NiFAU joins moved too.
+  At one distance (Cu then Mo) Cu ends where it departs from Mo by more than 12 % (its holder edge; 30 %
+  between distances): the Cu / Mo joins of BEA, SiO2, NiMOR had a step.
 * ``finest``: the finest configuration wherever it has data (before December 2026 the default).
 * ``weighted``: SAXSanalysis 8.4, a point-by-point average with weights F (= I / sigma^2 for
   counting errors) or 1 / sigma^2; with ``weighted_smooth_only`` only where the curve is smooth,
@@ -149,9 +156,11 @@ class _Cover:
         return np.interp(g, self.q, self.rel)
 
 
-def _features(q: np.ndarray, I: np.ndarray, rel: np.ndarray, width: int = 21, nsig: float = 3.0) -> np.ndarray:
+def _features(q: np.ndarray, I: np.ndarray, rel: np.ndarray, width: int = 21, nsig: float = 3.0,
+              dilate: int | None = None) -> np.ndarray:
     """Points on a peak or a sharp feature: log I off its running median by more than nsig x the
-    relative error (dilated by the window), where averaging two resolutions would change the curve."""
+    relative error (dilated by ``dilate`` points, the window by default), where averaging two resolutions
+    would change the curve."""
     if q.size < width:
         return np.zeros(q.shape, bool)
     with np.errstate(divide="ignore", invalid="ignore"):
@@ -159,7 +168,7 @@ def _features(q: np.ndarray, I: np.ndarray, rel: np.ndarray, width: int = 21, ns
     l = np.where(np.isfinite(l), l, np.nanmedian(l))
     dev = np.abs(l - _rolling_median(l, width))
     f = dev > nsig * np.where(np.isfinite(rel), rel, np.inf)
-    return np.convolve(f.astype(float), np.ones(width), mode="same") > 0
+    return np.convolve(f.astype(float), np.ones(width if dilate is None else max(1, int(dilate))), mode="same") > 0
 
 
 def _steady(chosen: np.ndarray, V: np.ndarray, has: np.ndarray, min_run: int, g=None,
@@ -202,7 +211,7 @@ def _order_key(p: Part):
 
 
 def _segments(g: np.ndarray, V: np.ndarray, R: np.ndarray, prefer_finer: float, fill_holes: bool,
-              to_end=None, feat=None) -> np.ndarray:
+              to_end=None, feat=None, level=None) -> np.ndarray:
     """Configuration chosen at each candidate q: part k (in order) is used from where part k-1 ends
     to its own crossover with part k+1, never again after it (December 2026: before, the lowest
     error point by point switched back and forth at Bragg peaks, mixing resolutions on one peak).
@@ -233,12 +242,31 @@ def _segments(g: np.ndarray, V: np.ndarray, R: np.ndarray, prefer_finer: float, 
         i = int(np.argmin(cost))
         if to_end is not None and to_end[k]:                           # this one is used to the end of its range
             i = int(np.flatnonzero(np.isfinite(ra))[-1]) + 1 if np.isfinite(ra).any() else i
-            if feat is not None:                                       # ... handed over on smooth data, not on a peak
-                fs = (feat[k] | feat[k + 1])[sel]
-                gs_ = g[sel]
-                okj = np.flatnonzero(~fs[:i] & (gs_[:i] >= gs_[max(i - 1, 0)] / 1.15)) if i > 0 else np.array([], int)
-                if okj.size:
-                    i = int(okj[-1]) + 1
+            if feat is not None and i > 0:                             # ... never on a peak: the whole peak from one
+                gs_ = g[sel]                                           #   configuration, so one resolution draws it
+                j = i - 1                                              #   (December 2026: FAU's 14.6 nm^-1 peak was cut
+                fa, fb = feat[k][sel], feat[k + 1][sel]                #   at its top, sharp WAXS left, broad Extreme right)
+                jg = np.flatnonzero(sel)[j]                            # a peak of the finer one starting just after
+                ahead = feat[k][jg: jg + 8]                            #   (beyond its cut end too) counts as on it:
+                if not fa[j] and ahead.any():                          #   hand over at the valley before that peak
+                    fa = fa.copy(); fa[j] = True
+                kk = k if fa[j] else k + 1                             # the peak as the finer one sees it (the coarser
+                fs = fa if fa[j] else fb                               #   one's broad peaks run into each other)
+                if fs[j]:
+                    lim = gs_[i - 1] / 1.3                             # at most 30 % back in q
+                    L = level[kk][sel] if level is not None else None
+                    if L is not None and np.isfinite(L[j]):            # up to this peak's top (on its falling flank),
+                        while j > 0 and np.isfinite(L[j - 1]) and L[j - 1] > L[j] and gs_[j - 1] >= lim:
+                            j -= 1                                     #   then down to the valley before it
+                        while j > 0 and np.isfinite(L[j - 1]) and L[j - 1] <= L[j] and gs_[j - 1] >= lim:
+                            j -= 1
+                        if gs_[j] >= lim:
+                            i = j + 1
+                    else:                                              # no level: back to where the peak flag starts
+                        while j > 0 and fs[j]:
+                            j -= 1
+                        if not fs[j] and gs_[j] >= lim:
+                            i = j + 1
         gs = g[sel]
         edge = lo if i == 0 else (gs[i - 1] if i < gs.size else hi)
         edges.append(max(edge, start))
@@ -381,6 +409,7 @@ def combine(parts: list[Part], q_lo: float = -np.inf, q_hi: float = np.inf, weig
     # in order of distance (longest first), then source (Cu before Mo); without a distance, the
     # finest q step first
     parts = sorted(parts, key=_order_key)
+    whole = list(parts)                     # before the ends are cut: a peak at the cut end is seen whole
     if (end_trim > 0 or reliable_rel > 0) and len(parts) > 1:
         # the outer end_trim of each configuration's q range, and its noisy tail beyond the reliable end, go
         # where a later configuration covers them
@@ -390,7 +419,11 @@ def combine(parts: list[Part], q_lo: float = -np.inf, q_hi: float = np.inf, weig
             qe = min(q1 * (1 - end_trim), _reliable_end(p.curve, reliable_rel)) if reliable_rel > 0 else q1 * (1 - end_trim)
             nxt = [x for x in parts[k + 1:] if x.curve.q.max() > q1 * (1 - end_trim) and x.curve.q.min() < q1]
             if nxt and reliable_rel > 0:                                # its level departs from the next one's
-                qe = min(qe, _agreement_end(p.curve, nxt[0].curve))
+                # at one distance (Cu then Mo) the two see the same spot through the same holder: a fall of Cu
+                # by more than 12 % at its top end is its holder edge, not the sample (BEA, SiO2, NiMOR: a step at
+                # the Cu / Mo join, December 2026); between distances 30 % (another spot, other broadening)
+                same = _order_key(p)[0] == _order_key(nxt[0])[0] and _order_key(p)[0] != 0.0
+                qe = min(qe, _agreement_end(p.curve, nxt[0].curve, limit=0.12 if same else 0.3))
             later = [x for x in parts[k + 1:] if x.curve.q.max() > qe and x.curve.q.min() < qe]
             if later:
                 m = p.curve.q <= qe
@@ -449,13 +482,23 @@ def combine(parts: list[Part], q_lo: float = -np.inf, q_hi: float = np.inf, weig
         feat = None
         if any(te):                                                    # peaks of each part, on the candidate grid
             feat = np.zeros(V.shape, bool)
-            for k, p in enumerate(parts):
+            for k, p in enumerate(whole):
                 with np.errstate(divide="ignore", invalid="ignore"):
-                    fk = _features(p.curve.q, p.curve.I, p.curve.sigma / np.abs(p.curve.I))
+                    fk = _features(p.curve.q, p.curve.I, p.curve.sigma / np.abs(p.curve.I), dilate=5)
                 if fk.any():
                     idx = np.clip(np.searchsorted(p.curve.q, g), 0, p.curve.q.size - 1)
-                    feat[k] = fk[idx] & V[k]
-        chosen = _segments(g, V, R, prefer_finer, fill_holes, to_end=te, feat=feat)
+                    feat[k] = fk[idx] & (g >= p.curve.q[0]) & (g <= p.curve.q[-1])   # over the whole curve, cut end too
+        level = None
+        if feat is not None:                                           # smoothed log I of each part on the grid
+            level = np.full(V.shape, np.nan)
+            for k, p in enumerate(whole):
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    l = np.log(np.where(p.curve.I > 0, p.curve.I, np.nan))
+                ok = np.isfinite(l)
+                if ok.sum() > 7:
+                    ls = _rolling_median(np.interp(np.arange(l.size), np.flatnonzero(ok), l[ok]), 7)
+                    level[k] = np.where(V[k], np.interp(g, p.curve.q, ls), np.nan)
+        chosen = _segments(g, V, R, prefer_finer, fill_holes, to_end=te, feat=feat, level=level)
     has = V.any(axis=0)
     if overlap == "weighted":
         chosen = _steady(chosen, V, has, min_run, g)

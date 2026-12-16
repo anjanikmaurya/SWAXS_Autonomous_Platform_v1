@@ -574,7 +574,8 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
     <div class="cguide" hidden>
       <div class="gsec"><h4>What it does</h4><p>Writes the per-measurement files and, when asked, SAXS and WAXS as one curve. Merge rules as on the SAXSpoint: SAXS to its reliable end, then WAXS; never rescaled (an overlap ratio off 1 is logged). On the usual BL 1-5 layout the detectors do not overlap, so the curve has a gap.</p></div>
       <div class="gsec"><h4>Do</h4><ul><li>Keep separate files until the merge is checked on a few samples.</li></ul></div>
-      <div class="gsec"><h4>Watch out</h4><ul><li>A step at a join means a different illuminated spot or a T error, not a merge problem.</li></ul></div>
+      <div class="gsec"><h4>Watch out</h4><ul><li>A step at a join means a different illuminated spot or a T error, not a merge problem.</li>
+        <li><b>Never join on a peak.</b> The two detectors resolve a peak differently; a join on its top or a flank draws half the peak at one resolution and half at the other. The merge moves each join back into the valley before the peak (up to 30 % in q), so every peak comes whole from one detector. On the usual BL 1-5 layout SAXS and WAXS do not overlap, so there is no choice of join; check the joins whenever they do.</li></ul></div>
       <div class="gsec"><h4>Check</h4><p>The overlap ratio in the file footer near 1 where the detectors overlap.</p></div>
       <div class="gsec gref"><h4>References</h4><p><a href="https://doi.org/10.1107/S1600576717015096" target="_blank" rel="noopener">Pauw et al. 2017</a> · <a href="https://www.iso.org/standard/71881.html" target="_blank" rel="noopener">ISO 17867:2020</a></p></div>
     </div>

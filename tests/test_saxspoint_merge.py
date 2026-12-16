@@ -212,3 +212,23 @@ def test_the_noisy_tail_of_the_last_configuration_is_left_out():
     b.curve.sigma[b.curve.q > 82] = 2 * b.curve.I[b.curve.q > 82]        # 200 % errors at the top
     c, _ = merge_sample([a, b], MergeOptions(mode="single", mo="merge"))["SWAXS"]
     assert 80 < c.q.max() <= 83
+
+
+def test_join_never_on_a_peak():
+    """A Bragg peak at the end of the finer configuration goes whole to the next one: the join moves to the
+    valley before it (FAU 14.6 nm^-1 was cut at its top: sharp WAXS left, broad Extreme WAXS right)."""
+    import numpy as np
+    from src.reduction.saxspoint.integrate import Curve
+    from src.reduction.saxspoint.merge import Part, combine
+    qa = np.linspace(2, 10.15, 700)
+    qb = np.linspace(5, 30, 600)
+    sharp = lambda q: 1 / q ** 2 + 0.05 * np.exp(-0.5 * ((q - 10.0) / 0.05) ** 2) + 0.03 * np.exp(-0.5 * ((q - 8.0) / 0.05) ** 2)
+    broad = lambda q: 1 / q ** 2 + 0.05 * 0.05 / 0.15 * np.exp(-0.5 * ((q - 10.0) / 0.15) ** 2) + 0.03 / 3 * np.exp(-0.5 * ((q - 8.0) / 0.15) ** 2)
+    rng = np.random.default_rng(0)
+    Ia, Ib = sharp(qa), broad(qb)
+    A = Part("WAXS", "Cu", Curve(qa, Ia * (1 + 0.003 * rng.standard_normal(qa.size)), Ia * 0.003, {}), {"sdd_stored_mm": 478})
+    B = Part("ExtremeWAXS", "Cu", Curve(qb, Ib * (1 + 0.003 * rng.standard_normal(qb.size)), Ib * 0.003, {}), {"sdd_stored_mm": 59})
+    c, info = combine([A, B], use_to_end=("*",))
+    join = info["used"][0]["q_to"]
+    assert 8.2 < join < 9.85, join                    # in the valley between the 8 and 10 peaks, not on the 10 one
+    assert info["used"][1]["part"] == "ExtremeWAXS Cu"
