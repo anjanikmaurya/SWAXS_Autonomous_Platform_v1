@@ -19,8 +19,9 @@ def _f(x, fmt=".4g", none="-"):
         return none
 
 
-def frame_lines(exp, det: str, c: dict, raw_name: str, ai) -> list[str]:
-    """Header lines (without '#') for one reduced frame."""
+def frame_lines(exp, det: str, c: dict, raw_name: str, ai, raw_path=None, metadata: dict | None = None) -> list[str]:
+    """Header lines (without '#') for one reduced frame: the same eight numbered sections as the SAXSpoint 700
+    files (src/reduction/saxspoint/report_header.py), the corrections in section [3]."""
     bl = exp.bl or {}
     D = det.upper()
     out = []
@@ -103,14 +104,80 @@ def frame_lines(exp, det: str, c: dict, raw_name: str, ai) -> list[str]:
         "the diodes are not photon counters)", "I x K" if ab else "")
     add("AI", "Azimuthal integration", True, f"{c.get('npt')} points in {exp.unit}, error model '{exp.error_model}'",
         "pyFAI integrate1d; sigma: Poisson counts propagated through all the factors above")
+    return _sections(exp, det, c, raw_name, ai, out, raw_path, metadata or {})
+
+
+def _scan_info(exp, det, raw_name):
+    try:
+        from . import scans as bl15_scans                              # noqa: PLC0415
+        n = bl15_scans.parse_frame(raw_name, exp.saxs_prefix if det == "saxs" else exp.waxs_prefix,
+                                   getattr(exp, "data_format", ".raw"))
+        return n
+    except Exception:                                                  # noqa: BLE001
+        return None
+
+
+def _sections(exp, det, c, raw_name, ai, corr, raw_path, md) -> list[str]:
+    import datetime as _dt                                             # noqa: PLC0415
+    D = det.upper()
+    bl = exp.bl or {}
     units = c.get("intensity_units") or ""
-    head = ["===== REDUCTION STEPS (BL 1-5, src/reduction/bl15/report.py) =====",
-            f"Columns: q in {exp.unit}, I {units}, sigma = 1 standard deviation of I",
-            "Corrections in the order applied (Pauw et al. 2017 step codes); pyFAI applies the per-pixel divisions "
-            "(dark, flat, efficiency, self-absorption, polarisation, solid angle, normalisation) together in one pass:"]
-    tail = ["Background [BG], per mass / volume and K: step 8 (Combined / Subtracted files), after these.",
-            "===== END OF STEPS ====="]
-    return head + out + tail
+    ab = "absolute" in exp.normalization
+    K = float(c.get("calibration_factor") or 1.0)
+    n = _scan_info(exp, det, raw_name)
+    sample = getattr(n, "sample", "") if n else ""
+    when = ""
+    try:
+        when = _dt.datetime.fromtimestamp(raw_path.stat().st_mtime).isoformat(timespec="seconds") if raw_path else ""
+    except OSError:
+        pass
+    E_keV = 12.398419843 / (ai.wavelength * 1e10)
+    det_name = getattr(getattr(ai, "detector", None), "name", "") or ""
+    px = getattr(getattr(ai, "detector", None), "pixel1", None)
+    ctemp = md.get("CTEMP", md.get("TEMP"))
+    press = md.get("PRESS")
+    dd = c.get("diode_dark") or {}
+    eb = c.get("empty_beam") or {}
+    roles = bl.get("roles") or {}
+    h = ["===== REDUCTION REPORT (BL 1-5, src/reduction/bl15/report.py) =====",
+         "[1] FILE",
+         f"  one frame, {D} detector: sample {sample or '-'}" + (f", scan {getattr(n, 'scan', '')}, frame {getattr(n, 'index', '')}" if n else ""),
+         f"  raw file: {raw_path if raw_path else raw_name} (+ its .pdi / CSV row for the counters)",
+         "  combined, background-subtracted and SAXS + WAXS files: 1D/<det>/Combined/, Subtracted/, SAXS/Combined/ (steps 7-9, when on)",
+         "[2] COLUMNS AND UNITS",
+         f"  column 1: q in {exp.unit}",
+         f"  column 2: I {units}",
+         "  scale: " + (f"absolute (x K = {K:g} from water / glassy carbon)" if ab and K != 1.0 else
+                        "relative: the i0 / bstop diodes are not photon counters, so absolute units need K from water or glassy carbon"),
+         f"  column 3: sigma = 1 standard deviation of I: {exp.error_model} counting statistics per pixel, propagated through every factor in [3] and the azimuthal average",
+         "[3] CORRECTIONS, in the order applied (Pauw et al. 2017 step codes; pyFAI applies the per-pixel divisions "
+         "(dark, flat, efficiency, self-absorption, polarisation, solid angle, normalisation) together in one pass)",
+         *corr,
+         "  Background [BG], per mass / volume and K: step 8 (Combined / Subtracted files), after these.",
+         "[4] SAMPLE AMOUNT",
+         (f"  thickness d = {_f((c.get('thickness_m') or 0) * 1e3, '.4g')} mm" + (" from T (Beer-Lambert with " + str(exp.compound) +
+          f", {exp.density_g_cm3} g/cm^3)" if getattr(exp, "thickness", None) is None else " (given)")) if ab else
+         f"  not used in this file; T = {_f(c.get('transmission'), '.5f')} (section 3); per mass / volume in step 8 (Subtracted files)",
+         "[5] DETECTOR",
+         f"  {det_name or 'Pilatus'} ({D}), pixel {_f(px * 1e6 if px else None, 'g')} um, sensor Si "
+         f"{_f((bl.get('sensor_um') or {}).get(det, 450.0), 'g')} um, distance {ai.dist * 1e3:.2f} mm, {E_keV:.3f} keV",
+         "  energy threshold: not recorded in the raw file",
+         "[6] MEASUREMENT CONDITIONS",
+         "  SSRL beamline 1-5; count time " + _f(c.get('count_time_s'), 'g') + " s"
+         + (f"; position {', '.join(f'{k} {v:g}' for k, v in sorted(n.position.items()))}" if n and getattr(n, 'position', None) else ""),
+         f"  temperature (CTEMP): " + (f"{_f(ctemp, 'g')} C" if ctemp is not None and float(ctemp) != -1 else "not recorded (no sensor)"),
+         f"  pressure (PRESS): " + (f"{_f(press, 'g')}" if press not in (None, 0, 0.0) else "not recorded in the raw file")
+         + "; cell / holder and sealing: not recorded in the raw file",
+         f"  time: {when or '-'} (the raw file's modification time; the .pdi holds no date)",
+         "[7] MERGING",
+         "  one frame, one detector: not merged (SAXS + WAXS merge is step 9, in SAXS/Combined/)",
+         "[8] BLANKS AND STANDARDS",
+         f"  diode dark: {dd.get('from') or 'offsets'}; empty beam (T reference): {eb.get('scan') or 'none (T is the raw bstop/i0 ratio)'}",
+         f"  background for step 8 (role names): {roles.get('background', '-')}; empty beam: {roles.get('empty', '-')}",
+         f"  q calibration: {getattr(ai, 'poni_file', '') or (exp.poni_files or {}).get(det, '-')} ; q standards: {roles.get('q_standards', '-')}",
+         f"  absolute standard: {'K = ' + format(K, 'g') + ' applied' if ab and K != 1.0 else 'none applied'} ({roles.get('absolute', 'water / glassy carbon')})",
+         "===== END OF REPORT ====="]
+    return h
 
 
 def insert_into_dat(path, lines: list[str]) -> None:
@@ -128,16 +195,43 @@ def insert_into_dat(path, lines: list[str]) -> None:
 
 
 def post_lines(step: str, d: dict) -> list[str]:
-    """Header lines of a steps 7-9 file: what was done on top of the frames' own corrections."""
-    out = ["===== STEPS 7-9 (BL 1-5) ====="]
-    out.append("  per-frame corrections: see the header of each frame's .dat in Reduction/ (numbered, Pauw et al. 2017 order)")
-    out.append(f"  7. Combine: on; {d.get('frames')} frame(s), left out {d.get('frames_left_out')}; positions {d.get('positions')}, "
+    """Header lines of a steps 7-9 file, in the same eight numbered sections as every other data file."""
+    kind = {"comb": "frames of one measurement combined", "sub": "combined, minus the background",
+            "merge": "SAXS + WAXS merged", "merge_sub": "SAXS + WAXS merged, after background"}[step]
+    u = d.get("sc") or {}
+    out = ["===== REDUCTION REPORT (BL 1-5 steps 7-9, src/reduction/bl15/report.py) =====",
+           "[1] FILE", f"  {kind}: sample {d.get('sample', '-')}" + (f", {d['detector']}" if d.get("detector") else ""),
+           f"  frames used: {d.get('files') or 'see section 3'}",
+           "[2] COLUMNS AND UNITS", f"  column 1: q in {d.get('unit', 'q_nm^-1')}",
+           f"  column 2: I {d.get('units') or 'relative'} (per sr, per transmitted beam" + (", minus the background" if step in ("sub", "merge_sub") else "") + ")",
+           "  scale: " + ("absolute (x K)" if u.get("K") else "relative (absolute needs K from water or glassy carbon)"),
+           "  column 3: sigma = 1 standard deviation: the frames' errors combined (sqrt(sum sigma^2) / n, or the frame spread with error 'max')"
+           + ("; the background's added in quadrature" if step in ("sub", "merge_sub") else ""),
+           "[3] CORRECTIONS, in the order applied"]
+    out.append("  1-14. per frame: listed in each frame's .dat header in Reduction/ (Pauw et al. 2017 order)")
+    out.append(f"  15. Combine (step 7): on; {d.get('frames')} frame(s), left out {d.get('frames_left_out')}; positions {d.get('positions')}, "
                f"left out {d.get('positions_left_out')}; outliers beyond k x MAD of the median curve (level and shape)")
     if step in ("sub", "merge_sub"):
-        out.append(f"  8a. [BG] Background: on; {d.get('background')} at scale 1, both in counts per transmitted photon; "
+        out.append(f"  16. [BG] Background (step 8): on; {d.get('background')} at scale 1, both in counts per transmitted photon; "
                    f"T_sample = T / T_background = {d.get('T_sample') or '-'}; sigma added in quadrature")
-        out.append(f"  8b. [TH/AU] Per mass / volume and K: units {d.get('units')}" + (f"; {d['note']}" if d.get("note") else ""))
-    if step in ("merge", "merge_sub"):
-        out.append(f"  9. Merge SAXS + WAXS: {d.get('join') or 'see the join line below'}")
-    out.append("===== END OF STEPS =====")
+        out.append(f"  17. [TH/AU] Per mass / volume and K (step 8): units {d.get('units')}" + (f"; {d['note']}" if d.get("note") else ""))
+    out.append("[4] SAMPLE AMOUNT")
+    if u.get("areal_mass_g_cm2"):
+        out.append(f"  Beer-Lambert from T_s = {_f(u.get('T_s'), '.5f')}: composition {u.get('composition')}, mu/rho {_f(u.get('mu_rho_cm2_g'), '.4g')} cm^2/g, "
+                   f"mass per area {_f(u.get('areal_mass_g_cm2'), '.5g')}" + (f" +- {_f(u.get('areal_mass_err'), '.2g')}" if u.get("areal_mass_err") else "") + " g/cm^2"
+                   + (f", thickness {_f(u['thickness_cm'] * 10, '.4g')} mm" if u.get("thickness_cm") else ""))
+    elif u.get("thickness_cm"):
+        out.append(f"  thickness {_f(u['thickness_cm'] * 10, '.4g')} mm (given)")
+    else:
+        out.append(f"  not used (units {d.get('units') or 'relative'}" + (f"; {d['note']}" if d.get("note") else "") + ")")
+    out += ["[5] DETECTOR", f"  {d.get('detector_info') or 'Pilatus, see each frame header'}; energy threshold: not recorded in the raw file",
+            "[6] MEASUREMENT CONDITIONS", f"  {d.get('conditions') or 'per frame: see each frame header'}; transmission {d.get('transmission') or '-'}",
+            "[7] MERGING"]
+    out.append(f"  {d.get('join')}" if step in ("merge", "merge_sub") and d.get("join") else
+               "  not merged (one detector)" if step in ("comb", "sub") else "  SAXS to its reliable end, then WAXS (see the join line)")
+    out += ["[8] BLANKS AND STANDARDS",
+            f"  background: {d.get('background') or 'none (this file is not subtracted)'}; T_sample = T / T_background = {d.get('T_sample') or '-'}",
+            "  diode dark and empty beam: per frame (each frame header, section 8); absolute standard: "
+            + (f"K = {u['K']:g}" if u.get("K") else "none applied"),
+            "===== END OF REPORT ====="]
     return out

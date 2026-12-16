@@ -362,7 +362,12 @@ def run(experiment, project_root: Path, log=lambda m, t="info": None, force: boo
                 "frames_left_out": "; ".join(f"{a} ({b})" for a, b in m.left_out) or "none",
                 "positions": m.positions, "positions_left_out": "; ".join(m.positions_left_out) or "none",
                 "transmission": "" if m.T is None else f"{m.T:.5f}"}
-        write_dat(out_root / det / "Combined" / f"{sample}_{det}.dat", m.q, m.I, m.s, unit, base, post_lines("comb", base))
+        ai_ = experiment.ai_saxs if det == "SAXS" else experiment.ai_waxs
+        rep = {**base, "unit": unit, "files": "; ".join(f.path.name for f in m.frames) or "-",
+               "detector_info": (f"{getattr(ai_.detector, 'name', 'Pilatus')} ({det}), distance {ai_.dist * 1e3:.2f} mm, "
+                                 f"{12.398419843 / (ai_.wavelength * 1e10):.3f} keV") if ai_ is not None else "",
+               "conditions": "SSRL beamline 1-5; per frame (count time, temperature, time): each frame header, section 6"}
+        write_dat(out_root / det / "Combined" / f"{sample}_{det}.dat", m.q, m.I, m.s, unit, base, post_lines("comb", rep))
         _export(experiment, out_root / det, f"{sample}_{det}", m.q, m.I, m.s, sample, det)
         written += 1
         row = {**base, "background": "", "T_sample": "", "units": "relative", "divide": "", "note": ""}
@@ -379,7 +384,7 @@ def run(experiment, project_root: Path, log=lambda m, t="info": None, force: boo
                        units=sc_.get("units", "relative"), divide=sc_.get("divide") or "", note=sc_.get("note", ""))
             hd = {**base, "background": bg.sample, "background_scale": 1.0, "T_sample": row["T_sample"],
                   "units": row["units"], "note": row["note"]}
-            write_dat(out_root / det / "Subtracted" / f"{sample}_{det}_sub.dat", m.q, I, s, unit, hd, post_lines("sub", hd))
+            write_dat(out_root / det / "Subtracted" / f"{sample}_{det}_sub.dat", m.q, I, s, unit, hd, post_lines("sub", {**rep, **hd, "sc": sc_}))
             _export(experiment, out_root / det, f"{sample}_{det}_sub", m.q, I, s, sample, det)
             written += 1
             m.sub = (I, s, row["units"])
@@ -517,7 +522,7 @@ def _merge_detectors(experiment, by_det, opt, out_root: Path, log, load, project
                 hdr["join"] = (f"q {j['q_join'] / f:g}; WAXS level x {j['scale']:.4f}"
                                + (f" + {j['offset']:.4g}" if j.get("offset") else "") + f" ({j['how']})")
             write_dat(out_root / "SAXS" / folder / f"{sample}_SWAXS{tag}.dat", c.q / f, c.I, c.sigma, experiment.unit, hdr,
-                      post_lines("merge_sub" if tag else "merge", {"frames": "see the SAXS and WAXS files", "frames_left_out": "-",
+                      post_lines("merge_sub" if tag else "merge", {"sample": sample, "unit": experiment.unit, "frames": "see the SAXS and WAXS files", "frames_left_out": "-",
                                                                     "positions": "-", "positions_left_out": "-",
                                                                     "background": "each detector's own", "units": units,
                                                                     "join": hdr.get("join", "no overlap, no join")}))

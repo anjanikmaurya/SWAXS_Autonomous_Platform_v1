@@ -238,14 +238,18 @@ def test_frame_header_lists_every_correction_in_the_literature_order():
     assert codes == ["DS", "MK", "DT", "DC", "FL", "TI/FX", "TR", "SA", "DE", "PO", "SO", "TH", "AU", "AI"]
     t = "\n".join(lines)
     assert "x = -ln T = 0.22314" in t and "p = 0.95" in t and "Air_scan1" in t and "relative units" in t
+    for k in range(1, 9):                                              # the same eight sections as the SAXSpoint 700 files
+        assert f"[{k}] " in t, k
+    assert "energy threshold: not recorded in the raw file" in t
     import tempfile, pathlib
     with tempfile.TemporaryDirectory() as d:
         f = pathlib.Path(d) / "a.dat"
         f.write_text("# pyFAI header\n#       q_nm^-1   I   sigma\n  1 2 3\n")
         insert_into_dat(f, lines)
         txt = f.read_text().splitlines()
-        assert txt[-2].startswith("#") and "q_nm^-1" in txt[-2] and "REDUCTION STEPS" in txt[1]
-    assert "[BG] Background" in "\n".join(post_lines("sub", {"background": "empty_cap", "units": "relative"}))
+        assert txt[-2].startswith("#") and "q_nm^-1" in txt[-2] and "REDUCTION REPORT" in txt[1]
+    pt = "\n".join(post_lines("sub", {"background": "empty_cap", "units": "relative", "sample": "S"}))
+    assert "[BG] Background" in pt and all(f"[{k}] " in pt for k in range(1, 9))
 
 
 def test_bl15_per_mass_is_relative_without_k(tmp_path):
@@ -256,3 +260,24 @@ def test_bl15_per_mass_is_relative_without_k(tmp_path):
     opt = {**DEFAULTS, "units": "mass", "composition": "SiO2"}
     assert _units(exp, opt, "S1", 0.5, 0, "SAXS", tmp_path)["units"] == "per g/cm^2 (relative: no K)"
     assert _units(exp, {**opt, "absolute_factor": 2.0}, "S1", 0.5, 0, "SAXS", tmp_path)["units"] == "cm^2/g"
+
+
+def test_report_headers_do_not_confuse_the_readers_of_other_apps(tmp_path):
+    """The long report blocks (BL 1-5 and SAXSpoint 700) must not change what the other apps read: same rows,
+    q unit nm^-1 (the analysis / analyzer / assistant unit checks), and the footer still parsed."""
+    import numpy as np
+    from types import SimpleNamespace
+    from src.reduction.bl15.report import frame_lines, insert_into_dat, post_lines
+    from src.utils.read_dat_metadata import read_dat_data_metadata, q_unit_from_header
+    from src.ai.assistant import _q_is_angstrom
+    ai = SimpleNamespace(wavelength=1.0332e-10, dist=2.9, poni_file="saxs.poni")
+    exp = SimpleNamespace(bl={}, mask_files={}, detector_shapes={"saxs": [10, 10]}, normalization=["bstop"],
+                          polarization_factor=0.95, correct_solid_angle=True, thickness=None, unit="q_nm^-1",
+                          error_model="poisson", saxs_dark=None, saxs_flat=None, compound="C2H4", density_g_cm3=0.92)
+    c = {"transmission": 0.8, "transmission_is_true": True, "npt": 3, "intensity_units": "per sr"}
+    f = tmp_path / "a.dat"
+    f.write_text("# pyFAI\n#       q_nm^-1   I   sigma\n  1 2 0.1\n  2 3 0.1\n\n# METADATA INFORMATION (YML FORMAT)\n# i0: 5\n")
+    insert_into_dat(f, frame_lines(exp, "saxs", c, "S_0001.raw", ai) + post_lines("sub", {"sample": "S"}))
+    hdr, q, I, s, meta = read_dat_data_metadata(f)
+    assert list(q) == [1, 2] and meta == {"i0": 5.0}
+    assert q_unit_from_header(hdr) == "nm^-1" and not _q_is_angstrom(hdr)

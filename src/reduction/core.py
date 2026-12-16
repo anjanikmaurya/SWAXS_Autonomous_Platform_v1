@@ -1048,7 +1048,8 @@ class Experiment:
                 raise
             try:                           # every correction, numbered in the order applied (Pauw 2017)
                 from .bl15 import report as bl15_report                # noqa: PLC0415
-                bl15_report.insert_into_dat(part, bl15_report.frame_lines(self, det, corrections, raw_file_path.name, ai))
+                bl15_report.insert_into_dat(part, bl15_report.frame_lines(self, det, corrections, raw_file_path.name, ai,
+                                                                             raw_path=raw_file_path, metadata=metadata))
             except Exception as exc:                                   # noqa: BLE001  (the report never stops a frame)
                 self._note(f"report-{det}", f"{D}: correction list not written in the header: {exc}")
             _append_metadata_to_dat(part, metadata)

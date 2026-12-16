@@ -7,6 +7,18 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### BL 1-5 data files get the same 8-section report as the SAXSpoint 700; all apps checked
+
+- `src/reduction/bl15/report.py`: every BL 1-5 frame and every steps 7-9 file (Combined, Subtracted, SWAXS) now
+  has the same eight sections as the SAXSpoint 700 files: [1] file (raw file, scan, frame), [2] columns and units
+  (relative without K), [3] corrections in the Pauw 2017 order, [4] sample amount, [5] detector (Pilatus, pixel,
+  sensor, distance, energy; threshold not recorded), [6] conditions (count time, position from the name, CTEMP /
+  PRESS when recorded, the raw file's time), [7] merging, [8] dark, empty beam, background, .poni, K.
+- Checked on real data (Nylon BL 1-5 frames + steps 7-9; Ozge_Anjani SAXSpoint per-setting, subtracted and
+  merged 4-column files): `read_dat_data_metadata`, `q_unit_from_header` / `q_to_nm` (analysis, analyzer),
+  the assistant's and hints' loaders and its Angstrom check, `np.loadtxt`, quality, background, and the average
+  app's `read_folder` all read every file with the right rows, nm^-1 and the footer. Regression test added.
+
 ### BL 1-5 audit: correction steps in every .dat header; per-mass units stay relative without K
 
 - New `src/reduction/bl15/report.py`: every reduced frame's .dat header lists the corrections numbered in the

@@ -226,7 +226,9 @@ radial curve; curve ends drop the first three SAXS bins at the beamstop edge
 (I up to 2 × 10⁴, from a few pixels) and the high-q corner bins.
 
 ### BL 1-5 correction list in each file (`report.py`, December 2026)
-Every reduced frame's .dat header has a block "REDUCTION STEPS": the corrections numbered in the order
+Every reduced frame's .dat header (and every steps 7-9 file) has the same eight numbered sections as the
+SAXSpoint 700 files ([1] file, [2] columns and units, [3] corrections, [4] sample amount, [5] detector,
+[6] conditions, [7] merging, [8] blanks and standards). Section [3] lists the corrections numbered in the order
 applied with Pauw et al. 2017 codes ([DS] read, [MK] mask, [DT] count-rate check, [DC] dark, [FL] flat,
 [TI/FX] time and flux, [TR] transmission, [SA] self-absorption with its formula and x = −ln T, [DE] sensor
 efficiency, [PO] polarisation with p and the pyFAI convention, [SO] absolute solid angle, [TH] thickness,
