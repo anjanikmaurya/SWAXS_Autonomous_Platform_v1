@@ -7,6 +7,13 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### Settings protection: a page opened before the update can no longer reset the file
+
+- A Reduction page opened before the settings protection was installed sends no file version; it reset the
+  Ozge_Anjani settings twice (geometry back to file + offset, the sample table back to an absolute path). A save
+  without a version is now refused when it differs from the file (409, "this page is older than the settings file:
+  reload it"); it goes through only when it changes nothing.
+
 ### SAXSpoint: join level not taken from peaks, ±10 % stated, X-ray fluorescence correction for Mo
 
 - **Join level**: with a typed join beyond the finer configuration's reliable end the window was cut to its last

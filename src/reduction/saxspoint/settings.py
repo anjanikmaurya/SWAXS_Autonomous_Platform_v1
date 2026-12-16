@@ -195,6 +195,15 @@ def save_checked(project_root: str, page: dict, base_version: str | None, force:
     root = str(project_root)
     cur = file_version(root)
     page_d = settings_to_dict(settings_from_dict(page or {}, root))
+    if not force and cur and not base_version:
+        # a page that does not say which version it loaded (an older page, opened before the app was updated)
+        # must not overwrite the file: it holds whatever it showed when it was opened (December 2026, the
+        # Ozge_Anjani settings were reset twice this way)
+        disk_f, page_f = _flat(settings_to_dict(load_settings(root))), _flat(page_d)
+        diff = sorted(_label(k) for k in set(disk_f) | set(page_f) if disk_f.get(k) != page_f.get(k))
+        if diff:
+            return {"ok": False, "conflict": True, "both": diff[:30], "outside": diff[:30], "version": cur,
+                    "changed_at": file_mtime(root), "error": "this page is older than the settings file: reload it"}
     if force or not cur or not base_version or base_version == cur:
         save_settings(settings_from_dict(page_d, root))
         v, d = remember(root)

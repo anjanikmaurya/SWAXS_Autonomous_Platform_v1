@@ -565,3 +565,16 @@ def test_a_page_never_overwrites_a_change_made_outside_it(tmp_path):
     assert r2.get("conflict") and "integration.npt" in r2["both"] and load_settings(root).integration.npt == 800
     r3 = save_checked(root, page, v1, force=True)                      # the user keeps the page's value
     assert r3["ok"] and load_settings(root).integration.npt == 1200 and r3["version"] == file_version(root)
+
+
+def test_a_page_that_does_not_send_its_version_cannot_overwrite(tmp_path):
+    """An older page (opened before the update) sends no version: it must not reset the file."""
+    from src.reduction.saxspoint.settings import load_settings, remember, save_checked, save_settings
+    root = str(tmp_path)
+    save_settings(load_settings(root))
+    _, page = remember(root)
+    page["geometry_source"] = "offset"
+    r = save_checked(root, page, None)
+    assert r.get("conflict") and "geometry_source" in r["both"] and load_settings(root).geometry_source == "table"
+    _, page = remember(root)
+    assert save_checked(root, page, None)["ok"]                        # nothing different: harmless
