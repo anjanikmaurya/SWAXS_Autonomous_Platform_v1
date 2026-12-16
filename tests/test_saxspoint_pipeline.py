@@ -38,7 +38,7 @@ def test_split_at_7_and_finest_wins_in_overlaps():
     assert s.q.max() < 7 and w.q.min() >= 7
     assert np.allclose(s.I[s.q <= 5 * 0.97], 1.0)          # the finer SAXS curve, not an average (its outer 3 % left to WAXS)
     assert np.allclose(s.I[s.q > 5 * 0.97 + 0.01], 1.2)    # WAXS beyond SAXS
-    assert any("SAXS Cu / WAXS Cu" in f for f in out["SAXS"][1]["flags"])    # 20 % mismatch reported
+    assert any("SAXS Cu → WAXS Cu" in f and "levels differ" in f for f in out["SAXS"][1]["flags"])    # 20 % mismatch reported at the join
 
 
 def test_weighted_overlap_averages_and_never_rescales():

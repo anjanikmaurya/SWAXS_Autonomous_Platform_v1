@@ -7,6 +7,15 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint: fewer, clearer warnings
+
+- The ratio of every pair of configurations over their whole shared range (e.g. SAXS against Extreme WAXS Mo,
+  different resolution) is no longer a flag: it stays in the header (Overlaps, section 7). The log, the Flags line
+  and the manifest keep what matters: the level at each join when it is off by more than 10 % ("levels differ by
+  -13 % at the join; corrected by scale to match" or "not corrected"), a too narrow overlap, and the T checks.
+  Without a join report (weighted average) the pair ratios are flagged as before.
+- Ozge_Anjani: LaB6 / Lab6 added to the standards, so they are used for calibration and no longer reduced as samples.
+
 ### Settings protection: a page opened before the update can no longer reset the file
 
 - A Reduction page opened before the settings protection was installed sends no file version; it reset the

@@ -86,12 +86,13 @@ def test_scale_match_is_opt_in_and_reported():
     a = Part("WAXS", "Cu", _curve(1, 10, 1000, 0.01))
     b = Part("ExtremeWAXS", "Cu", _curve(2, 30, 400, 0.01, val=lambda q: 0.9 / q))
     out = merge_sample([a, b], MergeOptions(mode="single"))
-    assert any("0.900" in f or "1.111" in f for f in out["SWAXS"][1]["flags"])     # reported, not changed
+    assert any("+11 %" in f and "not corrected" in f for f in out["SWAXS"][1]["flags"])     # reported, not changed
     out = merge_sample([a, b], MergeOptions(mode="single", scale="match"))
     c, info = out["SWAXS"]
     assert info["scaled"]["ExtremeWAXS Cu"] == pytest.approx(1 / 0.9, rel=1e-3)
     assert np.allclose(c.I * c.q, 1.0, rtol=1e-3)
-    assert any("scaled x 1.111" in f for f in info["flags"])
+    assert any("+11 %" in f and "corrected by scale to match" in f for f in info["flags"])
+    assert not any(f.startswith("overlap ") for f in info["flags"])      # pair ratios: header only
 
 
 def test_one_range_per_configuration_in_order_of_distance_then_source():

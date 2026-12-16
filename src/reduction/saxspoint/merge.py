@@ -853,18 +853,28 @@ def _cut_meta(meta: dict, sel) -> dict:
 
 
 def _flag(out, opt):
+    """What goes to the log, the Flags line and the manifest: the level at each join (more than overlap_limit off)
+    and a too narrow overlap. The ratios of every pair of configurations over their whole shared range stay in the
+    header ("Overlaps:", section 7) but are no longer flags: between settings of different resolution (SAXS against
+    Extreme WAXS Mo) they are not a level error, and they buried the joins that matter (December 2026). Without a
+    join report (weighted average) the pair ratios are flagged as before."""
     for tag, (c, info) in out.items():
-        info["flags"] = [f"overlap {o['a']} / {o['b']} = {o['ratio']:.3f}" for o in info.get("overlaps", [])
-                         if abs(o["ratio"] - 1) > opt.overlap_limit]
-        info["flags"] += [f"{k} scaled x {f:.3f} to match the finer configurations" for k, f in (info.get("scaled") or {}).items()
-                          if abs(f - 1) > opt.overlap_limit]
         lim, mino = opt.overlap_limit, float(getattr(opt, "min_overlap", 0) or 0)
-        for j in info.get("joins") or []:
+        joins = info.get("joins") or []
+        if not joins:
+            info["flags"] = [f"overlap {o['a']} / {o['b']} = {o['ratio']:.3f}" for o in info.get("overlaps", [])
+                             if abs(o["ratio"] - 1) > lim]
+            info["flags"] += [f"{k} scaled x {f:.3f} to match the finer configurations" for k, f in (info.get("scaled") or {}).items()
+                              if abs(f - 1) > lim]
+            continue
+        info["flags"] = []
+        applied = bool(info.get("scaled"))
+        for j in joins:
             pair = f"{j['from']} → {j['to']}"
             if abs(j["scale"] - 1) > lim:
-                info["flags"].append(f"{pair}: the levels differ by {100 * (j['scale'] - 1):+.0f} % (more than {100 * lim:.0f} %): "
-                                     "with absolute intensities a correction upstream is off (transmission, thickness, "
-                                     "Blank, geometry); check before trusting the merge")
+                info["flags"].append(f"{pair}: levels differ by {100 * (j['scale'] - 1):+.0f} % at the join (more than "
+                                     f"{100 * lim:.0f} %; " + ("corrected by scale to match" if applied else "not corrected")
+                                     + "); check T, thickness and the Blank of these settings")
             if mino and j.get("width") is not None and j["width"] < mino:
                 info["flags"].append(f"{pair}: overlap only {j['width']:.2f} nm⁻¹ (less than {mino:g}): the match is uncertain")
     return out
