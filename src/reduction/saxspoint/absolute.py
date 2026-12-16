@@ -9,10 +9,13 @@ Beer-Lambert with the sample's own transmission T_s = T / T_Blank (same configur
 * mass:   m = rho * t = -ln T_s / (mu/rho)   [g/cm^2]  ->  I / m  in cm^2/g      (powders: no density)
 * volume: t = -ln T_s / ((mu/rho) * rho)     [cm], or a thickness given  ->  I / t  in cm^-1
 
-mu/rho from the composition (a chemical formula, xraydb) at the energy of each file. x K (water or
-glassy carbon, the absolute-scale check) when it was measured; without K the values are relative per
-mass or per thickness, comparable between samples of one run. Optional per sample: samples without a
-composition (or thickness / density) stay relative; so do the Blank and samples with T_s >= 0.99 (-ln T
+mu/rho from the composition (a chemical formula, xraydb) at the energy of each file. The result is ABSOLUTE
+without any standard (December 2026): the EIGER2 counts photons, and I0 (the direct beam) and T are measured
+with the same detector, so I = counts / (t I0 T dOmega) is already per incident photon per steradian
+(SAXSanalysis' primary-beam method, manual 6.2.9 and 8.1.2: "no measurement of a calibrant is needed"); per mass
+it is cm^2 g^-1 sr^-1. Checked on fumed SiO2 (Porod surface, independent-atom scattering) within about 10 %.
+K (water or glassy carbon) is an optional cross-check: when given, it multiplies the result. Optional per sample: samples without a
+composition (or thickness / density) stay partial absolute (not per mass); so do the Blank and samples with T_s >= 0.99 (-ln T
 too small to trust). The areal mass error from the T error is reported, not added to the point errors
 (it scales the whole curve).
 """
@@ -20,7 +23,10 @@ from __future__ import annotations
 
 import numpy as np
 
-T_LIMIT = 0.99           # T_s at or above this: -ln T_s too uncertain, the curve stays relative
+PARTIAL = "partial absolute"   # per incident photon and steradian, still x the sample amount (SAXSanalysis 8.1.1)
+SCALE_NOTE = ("absolute: primary-beam method (I0 and T counted by the same photon-counting detector, "
+              "no calibrant needed; SAXSanalysis manual 6.2.9, 8.1.2)")
+T_LIMIT = 0.99           # T_s at or above this: -ln T_s too uncertain, the curve stays partial absolute
 
 
 def mu_rho(formula: str, energy_eV: float) -> float:
@@ -56,12 +62,12 @@ def scale_for(s, sample: str, T_s: float, T_s_var: float, wavelength_nm: float,
     """How to put one subtracted configuration of ``sample`` on the absolute / mass scale.
     Returns {"divide": factor or None, "units": ..., and what was used}."""
     mode = s.normalise_to
-    out = {"mode": mode, "units": "relative", "divide": None}
+    out = {"mode": mode, "units": PARTIAL, "divide": None}
     if mode not in ("mass", "volume"):
         return out
     why = skipped(s, sample)
     if why:
-        return {**out, "note": f"{why}: relative"}
+        return {**out, "note": f"{why}: partial absolute"}
     K = s.absolute_factor or None
     comp = by_name(sample, s.composition, s.composition_by_name)
     d_mm = by_name(sample, s.thickness_mm, s.thickness_by_name)
@@ -72,7 +78,7 @@ def scale_for(s, sample: str, T_s: float, T_s_var: float, wavelength_nm: float,
         d_mm = float(str(d_mm).replace(",", ".")) if d_mm not in (None, "") else None
         rho = float(str(rho).replace(",", ".")) if rho not in (None, "") else None
     except ValueError:
-        return {**out, "note": f"thickness {d_mm!r} or density {rho!r} is not a number: relative"}
+        return {**out, "note": f"thickness {d_mm!r} or density {rho!r} is not a number: partial absolute"}
     if d_mm is not None and not (np.isfinite(d_mm) and d_mm > 0):
         d_mm = None
     if rho is not None and not (np.isfinite(rho) and rho > 0):
@@ -80,27 +86,27 @@ def scale_for(s, sample: str, T_s: float, T_s_var: float, wavelength_nm: float,
     E = 1239.842 / wavelength_nm if wavelength_nm else None
     if mode == "volume" and d_mm:                                        # a thickness given: no T needed
         t_cm = float(d_mm) / 10.0
-        return {**out, "units": "cm^-1" if K else "per cm (relative)", "divide": t_cm / (K or 1.0),
+        return {**out, "units": "cm^-1", "divide": t_cm / (K or 1.0),
                 "thickness_cm": t_cm, "from": "thickness given", "K": K}
     if not comp:
-        return {**out, "note": "no composition given: relative"}
+        return {**out, "note": "no composition given: partial absolute"}
     if not (np.isfinite(T_s) and 0 < T_s < T_LIMIT):
-        return {**out, "note": f"T / T_Blank = {T_s:.4f}: too close to 1 for Beer-Lambert, relative"}
+        return {**out, "note": f"T / T_Blank = {T_s:.4f}: too close to 1 for Beer-Lambert, partial absolute"}
     try:
         mr = mu_rho(str(comp), E)
     except Exception as e:                                             # noqa: BLE001
-        return {**out, "note": f"composition {comp!r} not understood ({e}): relative"}
+        return {**out, "note": f"composition {comp!r} not understood ({e}): partial absolute"}
     lnT = -np.log(T_s)
     m = lnT / mr                                                       # g/cm^2
     sm = (np.sqrt(max(T_s_var, 0.0)) / T_s) / mr if T_s_var else None   # from the T error
     info = {"composition": comp, "mu_rho_cm2_g": mr, "energy_eV": E, "T_s": T_s, "K": K}
     if mode == "mass":
-        return {**out, **info, "units": "cm^2/g" if K else "per g/cm^2 (relative)", "divide": m / (K or 1.0),
+        return {**out, **info, "units": "cm^2/g", "divide": m / (K or 1.0),
                 "areal_mass_g_cm2": m, "areal_mass_err": sm}
     if not rho:
-        return {**out, **info, "note": "volume units need a density or a thickness: relative"}
+        return {**out, **info, "note": "volume units need a density or a thickness: partial absolute"}
     t = m / float(rho)
-    return {**out, **info, "units": "cm^-1" if K else "per cm (relative)", "divide": t / (K or 1.0),
+    return {**out, **info, "units": "cm^-1", "divide": t / (K or 1.0),
             "areal_mass_g_cm2": m, "areal_mass_err": sm, "density_g_cm3": float(rho), "thickness_cm": t, "thickness_err": sm / float(rho) if sm else None,
             "from": "Beer-Lambert with the density"}
 

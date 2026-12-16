@@ -7,6 +7,16 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint 700 intensities labelled absolute (no standard needed)
+
+- The SAXSpoint 700 counts photons: I0 (direct beam) and T are measured with the same EIGER2 pixels as the
+  scattering, so I = counts / (t I0 T dOmega) is absolute per photon and steradian without a calibrant
+  (SAXSanalysis manual 6.2.9 and 8.1.2; SAXSpoint 700 Reference Guide 2.12). Our checks on fumed SiO2 agree within ~10 %.
+- Nothing changes in the numbers, only the labels: per-mass files are "cm^2/g per sr, absolute (primary-beam method,
+  no standard needed)" (were "per g/cm^2 (relative)"); Reduction files and unscaled curves are "partial absolute"
+  (were "relative"); water / glassy carbon is an optional cross-check (K ~ 1), a K entered still multiplies.
+  Headers, Inspect, Setup step 8 (now "Per mass or volume", "Standard check (optional K)"), Guide and knowledge.md.
+
 ### SAXSpoint 700 data files: the full reduction report in every header
 
 - New `src/reduction/saxspoint/report_header.py`: every .dat (each setting in Reduction/extra, each subtracted setting,

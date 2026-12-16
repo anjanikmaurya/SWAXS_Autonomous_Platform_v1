@@ -111,22 +111,22 @@ function spiSummary(v) {
     ['Corrections', c => (S(c).corrections || []).join(', ')],
     ['Error bars · points', c => `${S(c).error_model} · ${S(c).npt}`],
     ['vs SAXSanalysis', c => S(c).compare ? `shape ${spiF(100 * (S(c).compare.shape_deviation_median || 0), 1)} %, ratio ${spiF(S(c).compare.ratio_median, 3)}${S(c).compare.pass ? '' : ' <span class="warn">⚠</span>'}` : '-'],
-    ['Units (step 8)', c => { const u = S(c).units; if (!u) return 'relative'; return u.divide ? u.units : 'relative'; },
+    ['Units (step 8)', c => { const u = S(c).units; if (!u) return 'partial absolute'; return u.divide ? u.units + ' (absolute)' : 'partial absolute'; },
       c => { const u = S(c).units; if (!u) return ''; if (!u.divide) return u.note || '';
         return [u.T_s ? 'T/T_Blank ' + spiF(u.T_s, 4) : '', u.mu_rho_cm2_g ? 'µ/ρ ' + spiF(u.mu_rho_cm2_g, 4) + ' cm²/g' : '',
                 u.areal_mass_g_cm2 ? 'm ' + spiF(u.areal_mass_g_cm2, 4) + ' g/cm²' : '', u.thickness_cm ? 't ' + spiF(10 * u.thickness_cm, 4) + ' mm' : '',
-                u.K ? 'K ' + spiF(u.K, 4) : 'no K'].filter(Boolean).join(' · '); }],
+                u.K ? '× K ' + spiF(u.K, 4) : 'no standard needed'].filter(Boolean).join(' · '); }],
     ['Flags', c => (S(c).flags || []).length ? '<span class="warn">' + S(c).flags.join('<br>') + '</span>' : '<span class="st-done">none</span>'],
   ];
   $sp('spi-sum').innerHTML = '<table class="spi"><tr><th></th>' + cs.map((c, k) => `<th style="color:${spiCol(c.config + ' ' + c.source, k)}">${c.config} ${c.source}</th>`).join('') + '</tr>' +
     rows.map(([lab, f, sub]) => '<tr><th>' + lab + '</th>' + cs.map(c => `<td>${f(c)}${sub && sub(c) ? '<br><span class="hint">' + sub(c) + '</span>' : ''}</td>`).join('') + '</tr>').join('') + '</table>' +
     `<span class="fnote">Files: ${cs.map(c => c.file).join(' · ')}</span>`;
 }
-function spiUnits(u) { u = u || ''; return u.startsWith('cm^2/g') ? 'cm²/g' : u.startsWith('cm^-1') ? 'cm⁻¹' : u.startsWith('per g') ? 'per mass, relative' : u.startsWith('per cm') ? 'per volume, relative' : 'relative'; }
+function spiUnits(u) { u = u || ''; return u.startsWith('cm^2/g') || u.startsWith('per g') ? 'cm²/g, absolute' : u.startsWith('cm^-1') || u.startsWith('per cm') ? 'cm⁻¹, absolute' : 'partial absolute'; }
 function spiSeries() {
   const v = SPI.view, out = [];
-  if ($sp('spi-c-cfg').checked) v.configs.forEach((c, k) => c.curve && out.push({name: `${c.config} ${c.source} (relative)`, col: spiCol(`${c.config} ${c.source}`, k), d: c.curve}));
-  if ($sp('spi-c-mer').checked) v.merged.forEach((m, k) => out.push({name: 'merged (relative): ' + m.file.split('/').pop(), col: ['#111827', '#6b7280'][k % 2], d: m.curve, w: 1.8}));
+  if ($sp('spi-c-cfg').checked) v.configs.forEach((c, k) => c.curve && out.push({name: `${c.config} ${c.source} (partial absolute)`, col: spiCol(`${c.config} ${c.source}`, k), d: c.curve}));
+  if ($sp('spi-c-mer').checked) v.merged.forEach((m, k) => out.push({name: 'merged (partial absolute): ' + m.file.split('/').pop(), col: ['#111827', '#6b7280'][k % 2], d: m.curve, w: 1.8}));
   if ($sp('spi-c-sub').checked) v.subtracted.forEach((m, k) => out.push({name: `after background (${spiUnits(m.units)}): ` + m.file.split('/').pop(), col: ['#b91c1c', '#f97316'][k % 2], d: m.curve, w: 1.8}));
   if (SPI.tiles && SPI.tiles.preview) { const t = SPI.tiles;
     out.push({name: `${t.config} ${t.source}: now`, col: '#0f766e', d: t.curve_now, w: 1.6});

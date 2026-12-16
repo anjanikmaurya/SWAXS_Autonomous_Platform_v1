@@ -1046,7 +1046,7 @@ class SaxspointPipeline:
     def _scale(self, sample: str, p: Part, bp: Part) -> dict:
         """Step 8 for one configuration: Beer-Lambert with T / T_Blank (same configuration and source)."""
         if self.s.normalise_to not in ("mass", "volume"):
-            return {"mode": "relative", "units": "relative", "divide": None}
+            return {"mode": "relative", "units": "partial absolute", "divide": None}
         Ts, Tb = self._t_raw(p.meta), self._t_raw(bp.meta)
         T_s = Ts / Tb if Tb and np.isfinite(Tb) else np.nan
         var = float(p.meta.get("transmittance_var") or 0.0) / (Tb * Tb) if Tb else 0.0
@@ -1150,7 +1150,7 @@ class SaxspointPipeline:
                      + ", ".join(sorted({p.meta.get('blank', '') for p in parts})) + ")"
                      + (f"; {'; '.join(notes)}" if notes else "")) if after_background else ""),
                    self._units_line(parts) if after_background else
-                   "Units: relative (I0 . T . t . solid angle; the per-mass / per-volume scale is in the *_sub.dat after background)",
+                   "Units: partial absolute, 1/sr per incident photon (t . I0 . T . solid angle; per mass / per volume in the *_sub.dat after background)",
                    f"Flags: {'; '.join(info.get('flags', []) + notes) or 'none'}"]
             foot = {"i0": meta.get("i0", np.nan), "bstop": meta.get("i_exit", np.nan),
                     "Seconds": meta.get("count_time_s", np.nan), "sdd": meta.get("sdd_stored_mm", np.nan),
@@ -1201,7 +1201,7 @@ class SaxspointPipeline:
         """Header line of step 8: the units and, per configuration, what they came from."""
         us = [p.meta.get("units") or {} for p in parts]
         if not any(u.get("divide") for u in us):
-            return "Units: relative (" + "; ".join(sorted({u["note"] for u in us if u.get("note")}) or ["not scaled"]) + ")"
+            return "Units: partial absolute (" + "; ".join(sorted({u["note"] for u in us if u.get("note")}) or ["not scaled"]) + ")"
         def one(p):
             u = p.meta["units"]
             bits = [f"T/T_Blank {u['T_s']:.4f}" if u.get("T_s") else "",
@@ -1209,11 +1209,12 @@ class SaxspointPipeline:
                     (f"m {u['areal_mass_g_cm2']:.4g}" + (f" +- {u['areal_mass_err']:.2g}" if u.get("areal_mass_err") else "")
                      + " g/cm^2") if u.get("areal_mass_g_cm2") else "",
                     f"t {u['thickness_cm'] * 10:.4g} mm ({u.get('from', '')})" if u.get("thickness_cm") else "",
-                    f"K {u['K']:g}" if u.get("K") else "no K"]
+                    f"x K {u['K']:g}" if u.get("K") else "absolute without a standard"]
             bits.append(f"from {u['table']}" if u.get("table") else "")
             return f"{p.config} {p.source}: " + ", ".join(b for b in bits if b)
         u0 = next(u for u in us if u.get("divide"))
-        return (f"Units: {u0['units']} ({u0.get('composition') or ''}); " + "; ".join(one(p) for p in parts))
+        return (f"Units: {u0['units']} per sr, absolute (primary-beam method, no standard needed) ({u0.get('composition') or ''}); "
+                + "; ".join(one(p) for p in parts))
 
     def _sample_units(self, sample: str, parts: list[Part] | None = None) -> dict:
         """What step 8 did, for the manifest: per configuration the units, T / T_Blank, mu/rho,
@@ -1223,7 +1224,7 @@ class SaxspointPipeline:
         per = {f"{p.config}_{p.source}": _jsonable(p.meta.get("units") or {}) for p in parts or []}
         applied = any(v.get("divide") for v in per.values())
         return {"normalise_to": self.s.normalise_to, "applied": applied, "per_configuration": per,
-                "units": next((v["units"] for v in per.values() if v.get("divide")), "relative")}
+                "units": next((v["units"] for v in per.values() if v.get("divide")), "partial absolute")}
 
     def _manifest(self, path: Path, det: str, sample: str, idx: int, info: dict, parts: list[Part],
                   stage: str = "reduced") -> None:

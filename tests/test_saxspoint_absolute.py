@@ -39,7 +39,7 @@ def test_areal_mass_from_beer_lambert_and_its_error():
     m = -np.log(0.4) / mu_rho("SiO2", 1239.842 / CU_NM)
     assert sc["areal_mass_g_cm2"] == pytest.approx(m) and sc["divide"] == pytest.approx(m)
     assert sc["areal_mass_err"] == pytest.approx(1e-3 / 0.4 / mu_rho("SiO2", 1239.842 / CU_NM))
-    assert sc["units"].startswith("per g/cm^2")                          # no K: relative per mass
+    assert sc["units"] == "cm^2/g"                                       # absolute without K (primary-beam method)
     assert scale_for(_S(absolute_factor=2.0), "FAU_C1", 0.4, 0, CU_NM)["divide"] == pytest.approx(m / 2)
     assert scale_for(_S(absolute_factor=2.0), "FAU_C1", 0.4, 0, CU_NM)["units"] == "cm^2/g"
 
@@ -91,9 +91,9 @@ def test_pipeline_scales_each_subtracted_configuration_before_the_merge(tmp_path
     i = len(q) // 2
     assert Im[i] == pytest.approx(Ir[i] * 2.0 / m, rel=0.02)
     txt = (proj_m / name).read_text()
-    assert "Units: cm^2/g (SiO2)" in txt and "T/T_Blank 0.4111" in txt
+    assert "Units: cm^2/g per sr, absolute (primary-beam method, no standard needed) (SiO2)" in txt and "T/T_Blank 0.4111" in txt
     red = (proj_m / "1D/SAXS/Reduction/FAU_C1_0001_SAXS.dat").read_text()
-    assert "Units: relative" in red                                     # before background: relative
+    assert "Units: partial absolute" in red                             # before background: partial absolute
 
 
 def test_inspect_shows_the_units_per_configuration(tmp_path, monkeypatch):
@@ -107,8 +107,8 @@ def test_inspect_shows_the_units_per_configuration(tmp_path, monkeypatch):
     SaxspointPipeline(st).run_once()
     v = sample_view(st, "FAU_C1", 1)
     u = v["configs"][0]["summary"]["units"]
-    assert u["areal_mass_g_cm2"] > 0 and u["units"].startswith("per g/cm^2")
-    assert v["subtracted"] and v["subtracted"][0]["units"].startswith("per g/cm^2")
+    assert u["areal_mass_g_cm2"] > 0 and u["units"] == "cm^2/g"
+    assert v["subtracted"] and v["subtracted"][0]["units"].startswith("cm^2/g per sr, absolute")
 
 
 def test_the_longest_matching_pattern_wins():
@@ -155,7 +155,7 @@ def test_pipeline_uses_the_table_page_rows_win_and_a_change_redoes_the_merge(tmp
                                 sample_table="samples.csv", **kw)
     SaxspointPipeline(st()).run_once()
     sub = lambda n: (proj / "1D" / "SAXS" / "Subtracted" / f"{n}_0001_SAXS_sub.dat").read_text()     # noqa: E731
-    assert "from samples.csv row 2 (FAU)" in sub("FAU_C1") and "Units: relative" in sub("MFI_A3")
+    assert "from samples.csv row 2 (FAU)" in sub("FAU_C1") and "Units: partial absolute" in sub("MFI_A3")
     ov = overview(st(), ["FAU_C1", "MFI_A3", "Blank_C4"])
     assert ov["missing"] == ["MFI_A3"] and [o["never"] for o in ov["samples"] if o["sample"] == "Blank_C4"] == ["the Blank"]
     time.sleep(0.01)

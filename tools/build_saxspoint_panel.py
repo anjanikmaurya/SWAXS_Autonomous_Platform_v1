@@ -479,21 +479,23 @@ def retire_stitched_block(soup) -> None:
 
 GUIDE_BACKGROUND = (
     '<div class="gsec"><h4>What it does</h4><p>Per configuration and source: subtracts the Blank measured in that '
-    'configuration, then, if asked, divides by the sample\'s areal mass (or thickness) from Beer-Lambert and multiplies '
-    'by K from the absolute-scale check. The merge (step 9) then works on these curves.</p></div>'
+    'configuration, then, if asked, divides by the sample\'s areal mass (or thickness) from Beer-Lambert. The result is '
+    '<b>absolute</b> (cm²/g or cm⁻¹, per steradian) without any standard: the EIGER2 counts photons and measures I₀ and T '
+    'with the same pixels, so the counts cancel (SAXSanalysis 6.2.9, 8.1.2: no calibrant needed). The merge (step 9) then '
+    'works on these curves.</p></div>'
     '<div class="gsec"><h4>Do</h4><ul><li>Keep <b>Absolute scale: off</b> unless the sample\'s composition is known. '
-    'It is optional per sample: samples without a composition (or a thickness) stay relative, and so do the Blank and the standards.</li>'
+    'It is optional per sample: samples without a composition (or a thickness) stay partial absolute (not per mass), and so do the Blank and the standards.</li>'
     '<li><b>Mass (cm²/g)</b> for powders and pellets: needs only the composition. The areal mass m = −ln(T/T<sub>Blank</sub>) / (µ/ρ) '
     'comes from each configuration\'s own T, so each spot gets its own m.</li>'
     '<li><b>Volume (cm⁻¹)</b> for liquids in a capillary: a thickness (capillary diameter), or a density to turn m into t.</li>'
-    '<li>Run the absolute-scale check (water or glassy carbon) to get K; without it the units are per mass or per cm but relative.</li></ul></div>'
-    '<div class="gsec"><h4>Watch out</h4><ul><li>T/T<sub>Blank</sub> at or above 0.99: −ln T is too uncertain, the sample stays relative (the header says why).</li>'
+    '<li>Water or glassy carbon is an optional cross-check of that scale (it should give K ≈ 1); a K entered multiplies the result.</li></ul></div>'
+    '<div class="gsec"><h4>Watch out</h4><ul><li>T/T<sub>Blank</sub> at or above 0.99: −ln T is too uncertain, the sample is not put per mass (the header says why).</li>'
     '<li>The areal mass from Cu and from Mo at the same distance should agree within 5 %; when they do not, the composition '
     '(µ/ρ) or the spot is wrong, and the files say so.</li>'
     '<li>The composition is a chemical formula (SiO2, Na2Al2Si4O12, H2O); include water or template if the sample holds them.</li>'
-    '<li>With "Here (before background)" the files stay relative: the scale needs the Blank subtracted.</li></ul></div>'
+    '<li>With "Here (before background)" the files stay partial absolute: per mass needs the Blank subtracted.</li></ul></div>'
     '<div class="gsec"><h4>Check</h4><p>The header of each *_sub.dat lists the units and, per configuration, T/T<sub>Blank</sub>, '
-    'µ/ρ, m (with its error) or t, and K; the same goes to the manifest and the Inspect tab.</p></div>'
+    'µ/ρ, m (with its error) or t; the same goes to the manifest and the Inspect tab.</p></div>'
     '<div class="gsec gref"><h4>References</h4><p>SAXSanalysis <a href="/repo/manuals/SAXSpoint700/vendor_docs/D21IB012EN-H_InstrManual_SAXSanalysis.pdf#page=36" target="_blank">§8.1.2</a> · '
     'Pauw 2013, J. Phys.: Condens. Matter 25, 383201 · µ/ρ: xraydb (Elam, Ravel, Sieber 2002).</p></div>')
 
@@ -547,12 +549,13 @@ def background_step(soup) -> None:
     mass = norm_cell.find("div", attrs={"data-show": "pill:spnorm:mass"}).extract()
     norm_cell.find("div", attrs={"data-show": "pill:spnorm:vol|mass"}).decompose()
     norm_cell.find("div", attrs={"data-show": "pill:spnorm:rel|vol|mass"})["data-show"] = "pill:spnorm:rel"
-    norm_cell.append(BeautifulSoup('<span class="hint" style="display:block;margin-top:4px">Absolute scale (per mass or '
-                                   'per volume, Beer-Lambert, × K): step 8, after the Blank is subtracted.</span>', "html.parser"))
+    norm_cell.append(BeautifulSoup('<span class="hint" style="display:block;margin-top:4px">Already absolute per photon and '
+                                   'steradian (photon-counting I₀ and T, no standard needed); per mass or per volume '
+                                   '(Beer-Lambert) is step 8, after the Blank is subtracted.</span>', "html.parser"))
     vol["data-show"], mass["data-show"] = "sp-units:volume", "sp-units:mass|volume"
     code = vol.find("code")
     if code is not None:
-        code.string = "I = K · (I_sample − I_Blank) / t"
+        code.string = "I = (I_sample − I_Blank) / t"
     # one place per sample: the sample table (December 2026). The page keeps only one thickness for all
     # (a capillary) and the protocol's; per-sample thickness, density and composition are table columns.
     sel = vol.find(id="n_dsrc")
@@ -576,13 +579,13 @@ def background_step(soup) -> None:
             d.decompose()
     code = mass.find("code")
     if code is not None:
-        code.string = "I = K · (I_sample − I_Blank) / m,  m = −ln(T / T_Blank) / (µ/ρ)"
+        code.string = "I = (I_sample − I_Blank) / m,  m = −ln(T / T_Blank) / (µ/ρ)"
     for h in mass.select(".hint"):
         if h.get_text(strip=True).startswith("µ/ρ from xraydb"):
             h.string = ("µ/ρ from xraydb at the energy of each file; m from each configuration's own T (its own spot), "
                         "error from the T error. Refused (relative) when T / T_Blank ≥ 0.99. Samples without a composition stay relative.")
     units = BeautifulSoup(
-        '<label>Absolute scale <span class="new-tag">added December 2026</span></label><div class="cell"><div class="ir">'
+        '<label>Per mass or volume <span class="new-tag">added December 2026</span></label><div class="cell"><div class="ir">'
         '<select id="sp-units" style="width:280px"><option value="relative" selected>off (keep step 5\'s units, default)</option>'
         '<option value="mass">per mass (cm²/g): powders, pellets</option><option value="volume">per volume (cm⁻¹): liquids, films</option></select></div>'
         '<span class="fnote">On top of step 5\'s normalisation (t, I₀, T, ΔΩ). Optional, per sample: only samples with a composition '
@@ -616,11 +619,11 @@ def background_step(soup) -> None:
     ucell.insert(2, off); ucell.insert(3, table); ucell.insert(4, vol); ucell.insert(5, mass)
     fg.append(units)
     lab, cell = take(c5, "Absolute-scale check")
-    lab.string = "Absolute-scale check (K)"
+    lab.string = "Standard check (optional K)"
     fg.append(lab); fg.append(cell)
     # the absolute scale and its K only with Background = After background (the default)
     for lab in fg.find_all("label", recursive=False):
-        if lab.get_text(strip=True).startswith("Absolute"):
+        if lab.get_text(strip=True).startswith(("Absolute", "Per mass", "Standard check")):
             lab["data-row-show"] = lab.find_next_sibling()["data-row-show"] = "o_when:after"
     c8.insert_before(card)
 
@@ -749,11 +752,11 @@ TEXT_EDITS = [   # December 2026 text review: shorter, precise, general (old nor
     ("the protocol sample thickness (0 in the reference data) or the recipe in autonomous runs",
      "the protocol's sample thickness, or the recipe's in autonomous runs"),
     ("one thickness for all (a capillary), or the protocol's; per sample: the thickness_mm column of the sample table; without a thickness, t = m / density from the table; without either the sample stays relative",
-     "One thickness for all (e.g. a capillary) or the protocol's. Per sample: thickness_mm in the sample table, else t = m / density. Without either: relative."),
+     "One thickness for all (e.g. a capillary) or the protocol's. Per sample: thickness_mm in the sample table, else t = m / density. Without either: not per volume."),
     ("µ/ρ from xraydb at the energy of each file; m from each configuration's own T (its own spot), error from the T error. Refused (relative) when T / T_Blank ≥ 0.99. Samples without a composition stay relative.",
-     "µ/ρ from xraydb at each file's energy; m from each configuration's own T, with its error. Relative when T / T_Blank ≥ 0.99 or without a composition."),
+     "µ/ρ from xraydb at each file's energy; m from each configuration's own T, with its error. Not per mass when T / T_Blank ≥ 0.99 or without a composition."),
     ("On top of step 5's normalisation (t, I₀, T, ΔΩ). Optional, per sample: only samples with a composition (or a thickness) are scaled; the Blank and the standards never are. Only with Background = After background.",
-     "On top of step 5's normalisation. Only samples with a composition (or thickness) are scaled, never the Blank or standards. Needs Background = After background."),
+     "On top of step 5's normalisation, which is already absolute per photon and steradian (no standard needed). Only samples with a composition (or thickness) are scaled, never the Blank or standards. Needs Background = After background."),
     ("All configurations are merged once over the whole q range (overlaps decided there), then that one curve is cut. One value gives the usual <sample>_0001_SAXS.dat (below) and _WAXS.dat (above); several give <sample>_q0_0001_SAXS.dat, _q1_… (below 7 nm⁻¹ in 1D/SAXS, above in 1D/WAXS). With the point-by-point merge used here the numbers equal those of \"split at q\"; this choice fixes the order (merge, then cut), allows several cuts, and keeps the merged curve.",
      "All configurations are merged over the whole q range, then cut. One value gives &lt;sample&gt;_0001_SAXS.dat (below) and _WAXS.dat (above); several give _q0_, _q1_ … files (below 7 nm⁻¹ in 1D/SAXS). Same numbers as split at q, and the merged curve can be kept."),
     ("one file per range; ranges below 7 nm⁻¹ in 1D/SAXS, the others in 1D/WAXS",

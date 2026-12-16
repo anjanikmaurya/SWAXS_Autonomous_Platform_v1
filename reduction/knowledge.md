@@ -455,9 +455,12 @@ a pass every N seconds).
   (December 2026, removed the same month) the fumed-silica sample SiO2_D3 came out 57× below absolute: its
   Porod level (395 m²/g) and its independent-atom scattering at q = 40-60 nm⁻¹ both agree within about
   10 % without it. So the scale is SAXSanalysis' partial absolute (§6.2.9, §8.1.1: no standard needed) and,
-  per mass in step 8, cm²/g with K = 1 (a beam image counted for 1 s assumed). Detector
-  efficiency (matters for Mo), flat-sample self-absorption, polarisation p = 0. Relative units only;
-  units per mass or volume are step 8, after the Blank is subtracted.
+  per mass in step 8, cm²/g (per sr), **absolute without a standard**: the EIGER2 counts photons and measures
+  I₀ and T with the same pixels, so the counts cancel (SAXSanalysis manual §6.2.9, §8.1.2: "no measurement of a
+  calibrant is needed"; SAXSpoint 700 Reference Guide §2.12). Water or glassy carbon is an optional cross-check
+  (K ≈ 1 expected); a K entered multiplies the result. Detector efficiency (matters for Mo), flat-sample
+  self-absorption, polarisation p = 0. Reduction files are partial absolute (× sample amount); per mass or
+  volume is step 8, after the Blank is subtracted.
 - **Masks**: the beamstop moves with the detector (one shadow, disc + arm, on the same pixels in every
   tile); the tile the direct beam falls next to is left out by default (in it the beam is not behind the
   beamstop, and on the Blank it reads 1.3-3.4x the centre tile at every shared q; the other tiles cover that q); the sample-holder shadow at high angles

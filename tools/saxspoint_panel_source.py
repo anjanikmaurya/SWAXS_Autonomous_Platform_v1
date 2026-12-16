@@ -326,7 +326,7 @@ S5 = (row('Geometry from', ir('<select><option>Calibration per distance (.poni)<
 
 S6 = (row('Normalise by', '''<div class="norm-pills sp-pills" data-name="spnorm">
             <button type="button" class="norm-pill none-pill" data-v="none" title="Raw counts, as in the SAXSanalysis exports">None</button>
-            <button type="button" class="norm-pill active" data-v="rel" title="I / (t I0 T dOmega)">I₀ · T · t (relative)</button>
+            <button type="button" class="norm-pill active" data-v="rel" title="I / (t I0 T dOmega)">I₀ · T · t (partial absolute)</button>
             <button type="button" class="norm-pill" data-v="vol" title="also / thickness: cm-1">Absolute, volume (cm⁻¹)</button>
             <button type="button" class="norm-pill" data-v="mass" title="/ (t_eff rho): cm2/g">Absolute, mass (cm²/g)</button></div>
           <div class="sp-chk" style="margin-top:6px">''' + chk('÷ exposure t') + chk('÷ flux I₀') + chk('÷ transmission T') + chk('÷ solid angle ΔΩ') + '''</div>
@@ -570,7 +570,7 @@ S5 = (row('Geometry from', ir(sel('g_src', [('poni', 'Calibration per distance (
 # 6 Normalisation ---------------------------------------------------------------
 S6 = (row('Normalise by', '''<div class="norm-pills sp-pills" data-name="spnorm">
             <button type="button" class="norm-pill none-pill" data-v="none">None</button>
-            <button type="button" class="norm-pill active" data-v="rel">I₀ · T · t (relative)</button>
+            <button type="button" class="norm-pill active" data-v="rel">I₀ · T · t (partial absolute)</button>
             <button type="button" class="norm-pill" data-v="vol">Absolute, volume (cm⁻¹)</button>
             <button type="button" class="norm-pill" data-v="mass">Absolute, mass (cm²/g)</button></div>'''
           + opt('pill:spnorm', 'none', sub('<code class="eq-formula">I = counts</code>', h(' raw counts, as in the SAXSanalysis exports; for comparison only; Background cannot subtract these correctly')))
@@ -856,7 +856,7 @@ READY = """
         <tr><td class="st-done">✓</td><td>Mask</td><td class="muted">automatic (detector + beamstop + threshold)</td></tr>
         <tr><td class="st-rev">✗</td><td>Calibration per distance and source</td><td class="muted">59 mm Cu ✓ · <b>1598 mm, 478 mm, 59 mm Mo missing</b> → step 4 (measure AgBeh; LaB₆ with Mo)</td></tr>
         <tr><td class="st-done">✓</td><td>Sample names</td><td class="muted">from the measurement folder (FAU_C1, Blank, …)</td></tr>
-        <tr><td class="st-done">✓</td><td>Normalisation</td><td class="muted">relative (I₀ · T · t): no thickness needed</td></tr>
+        <tr><td class="st-done">✓</td><td>Normalisation</td><td class="muted">partial absolute (I₀ · T · t): no thickness needed</td></tr>
         <tr><td class="st-done">✓</td><td>Output</td><td class="muted">split at q = 7 nm⁻¹ → 1D/SAXS and 1D/WAXS</td></tr>
         <tr><td class="st-run">!</td><td>Background app</td><td class="muted">set Fixed scale = 1.0 there before the run</td></tr></table>
       <span class="fnote" style="display:block;margin-top:6px">Watch for new files (Run &amp; monitor) starts only when every line is ✓.</span></div>
@@ -1061,13 +1061,13 @@ GUIDE = {
    "Test on one file: the standard's rings sit on the overlay; q check within the limit.",
    [SA("6.2.3", "6.2.4", "6.2.7", "6.2.8"), L("HUANG"), L("FAI")]),
  "c5": _g("Puts every file on one scale, I = counts / (t · I₀ · T · ΔΩ), so sample and Blank subtract directly.",
-   ["Keep <b>relative</b>; SAXSanalysis also stops at partial absolute units in reduction (§7.3.4). Absolute units are applied after the Blank is subtracted.",
+   ["Keep <b>partial absolute</b>; SAXSanalysis also stops at partial absolute units in reduction (§7.3.4). Absolute units are applied after the Blank is subtracted.",
     "cm⁻¹: give the thickness. cm²/g: give the composition only (needs T of the Blank holder).",
     "Keep the detector-efficiency correction on: it matters for Mo (up to 74 % across the angles).",
     "Keep the transmission check on."],
    ["T is compared per source, and Extreme WAXS is not compared with SAXS/WAXS. A flagged T means a partly blocked beam or an uneven sample (seen in LaB₆ 59 mm): Needs review.",
     "Best T ≈ 1/e ≈ 0.37; T near 1 makes the Blank subtraction sensitive; T below 0.1 is too thick.",
-    "I₀ and T are measured for every file with the beam attenuated (×57 Cu, ×55 Mo): fine as a relative flux; the absolute factor is still open. T above 1 (the Blank at 59 mm, 1.026) is flagged.",
+    "I₀ and T are measured for every file with the beam attenuated (×57 Cu, ×55 Mo): used as stored; counted by the same photon-counting detector as the scattering, so the scale is absolute without a standard (SAXSanalysis 6.2.9). T above 1 (the Blank at 59 mm, 1.026) is flagged.",
     "Polarisation (p = 0) and self-absorption matter only at large angles (Extreme WAXS)."],
    "Test on one file: T table ✓, beam images round and even. Now and then measure water (0.0163 cm⁻¹ at 20 °C).",
    [SA("8.1", "8.1.2", "6.2.9", "7.3.4"), L("P17"), L("ORT"), L("ALLEN"), L("SRM3600")]),
@@ -1139,7 +1139,7 @@ INPUTS = {
   ("q check", "Ring positions vs the geometry used.", "on, 0.5 %", "0.1 to 2 %", L("P13")),
  ],
  "c5": [
-  ("Normalise by", "None · relative · absolute volume · absolute mass.", "relative", "—", SA("8.1")),
+  ("Normalise by", "None · partial absolute · absolute volume · absolute mass.", "partial absolute", "—", SA("8.1")),
   ("÷ t, I₀, T, ΔΩ", "Exposure, flux, transmission, solid angle.", "all on", "—", SA("8.1.1") + ", " + L("P17")),
   ("Thickness d (volume)", "One value, by name, or protocol / recipe; applied after background.", "none", "mm", SA("7.3.4", "8.1.2")),
   ("Detector efficiency", "Sensor absorption, Si 450 µm; matters for Mo.", "on", "—", L("P17")),

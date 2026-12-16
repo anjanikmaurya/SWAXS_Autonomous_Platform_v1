@@ -23,6 +23,8 @@ from pathlib import Path
 
 import numpy as np
 
+from .absolute import SCALE_NOTE
+
 # setting code of each point in a merged file (column 4)
 SETTING_CODES = {"SAXS Cu": 1, "WAXS Cu": 2, "ExtremeWAXS Cu": 3, "ExtremeWAXS Mo": 4}
 NAMES = {"ExtremeWAXS": "extended WAXS (ExtremeWAXS)"}
@@ -120,16 +122,17 @@ def _units(s, kind: str, units: dict | None) -> tuple[str, str]:
     """(intensity unit, scale) for column 2."""
     if kind == "reduced":
         return ("1/sr, per incident photon of the transmitted beam: counts / (t · I0 · T · dOmega); not yet per mass "
-                "(the _sub.dat files are)", "relative")
+                "(the _sub.dat files are)", "partial absolute: absolute per photon and steradian, still x the sample amount "
+                "(SAXSanalysis 8.1.1; no calibrant needed: I0 and T are counted by the same photon-counting detector)")
     u = units or {}
     if not u.get("divide"):
-        return (f"1/sr as above, minus the Blank; not per mass ({u.get('note') or 'per-mass scale off'})", "relative")
+        return (f"1/sr, per incident photon of the transmitted beam, minus the Blank; not per mass ({u.get('note') or 'per-mass scale off'})",
+                "partial absolute (still x the sample amount)")
     if u.get("areal_mass_g_cm2") and not u.get("thickness_cm"):
         unit = "cm^2 g^-1 sr^-1 (per gram: I / areal mass)"
     else:
         unit = "cm^-1 sr^-1 (per volume: I / thickness)"
-    return unit, (f"absolute (x K = {u['K']:g} from the absolute standard)" if u.get("K")
-                  else "relative (no absolute standard applied, K = 1)")
+    return unit, (SCALE_NOTE + (f"; x K = {u['K']:g} from the standard check" if u.get("K") else "; no standard applied (none needed)"))
 
 
 def _error_text(meta: dict, kind: str, merged: bool = False) -> str:
@@ -210,8 +213,8 @@ def _corrections(s, meta: dict, kind: str, units: dict | None, q_max: float | No
         add("Per-mass / per-volume scale", bool(u.get("divide")),
             (f"divided by the areal mass {_f(u.get('areal_mass_g_cm2'), '.5g')} g/cm^2 (section 4)" if u.get("areal_mass_g_cm2") and not u.get("thickness_cm")
              else f"divided by the thickness {_f((u.get('thickness_cm') or np.nan) * 10, '.4g')} mm" if u.get("thickness_cm") else u.get("note", "")), "")
-        add("Absolute calibration K", bool(u.get("K")), f"K = {u['K']:g}" if u.get("K") else "no absolute standard applied",
-            "x K from water or glassy carbon" if u.get("K") else "")
+        add("Absolute scale", True, SCALE_NOTE + (f"; x K = {u['K']:g} from the water / glassy-carbon check" if u.get("K") else "; K not applied"),
+            "the standard is only a cross-check here")
     return out
 
 
@@ -219,14 +222,14 @@ def _amount(s, kind: str, parts_units: list[tuple[str, dict]]) -> list[str]:
     if kind == "reduced":
         return ["  per mass only in the background-subtracted files (_sub.dat); transmission of this file in section 3"]
     if s.normalise_to not in ("mass", "volume"):
-        return ["  not used: intensities are relative (Setup, step 8: per mass / per volume off)"]
+        return ["  not used: per mass / per volume is off (Setup, step 8); intensities are partial absolute"]
     out = [f"  method: Beer-Lambert from the sample's own transmission, T_s = T / T_Blank (same setting and source); "
            f"m = -ln(T_s) / (mu/rho) in g/cm^2; mu/rho from the composition with xraydb at the energy of each source"]
     for name, u in parts_units:
         if not u:
             continue
         if not u.get("divide"):
-            out.append(f"  {name}: relative ({u.get('note') or 'not scaled'})")
+            out.append(f"  {name}: not per mass ({u.get('note') or 'not scaled'})")
             continue
         out.append(f"  {name}: T_s {_f(u.get('T_s'), '.5f')}, composition {u.get('composition')}, mu/rho {_f(u.get('mu_rho_cm2_g'), '.4g')} cm^2/g "
                    f"at {_f((u.get('energy_eV') or np.nan) / 1e3, '.3f')} keV, mass per area {_f(u.get('areal_mass_g_cm2'), '.5g')}"
@@ -271,7 +274,8 @@ def _standards(s, metas: list[tuple[str, dict]], blanks: list[str]) -> list[str]
                    + (f"; T relative to {tb.get('blank')} (T_Blank {_f(tb.get('T_blank'), '.5f')})" if tb else ""))
         if m.get("blank_files"):
             out.append(f"    Blank {m.get('blank')} raw files: " + "; ".join(m["blank_files"]))
-    out.append(f"  absolute standard: " + (f"K = {s.absolute_factor:g} applied" if s.absolute_factor else "none applied (scale relative)"))
+    out.append(f"  absolute scale: primary-beam method, no calibrant needed; water / glassy-carbon K: "
+               + (f"{s.absolute_factor:g} applied" if s.absolute_factor else "none applied"))
     out.append(f"  standards never scaled per mass: {', '.join(s.units_skip) or '-'}")
     return out
 
