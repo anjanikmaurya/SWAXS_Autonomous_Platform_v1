@@ -182,8 +182,12 @@ def test_i0_is_used_as_stored_not_times_the_absorber(tmp_path):
     m = read_measurement(write_h5z(tmp_path / FN, beam_rc=(60.0, 50.0), dist_m=0.10))
     cal = Calibration(100, m.source, distance_m=0.10)
     a = _prepare([m], cal, FrameOptions(), NO_STOP, IntegrationOptions())[-1][0]
-    b = _prepare([m], cal, FrameOptions(), NO_STOP, IntegrationOptions(i0_absorber=True))[-1][0]   # old files: ignored
-    assert a == pytest.approx(b) and m.absorber_attenuation == 57.0
+    assert a == pytest.approx(float(m.count_time[0]) * m.i0 * m.transmittance)  # t . I0 . T, I0 as stored, not x 57
+    assert m.absorber_attenuation == 57.0
+    assert not hasattr(IntegrationOptions(), "i0_absorber")                      # the switch is gone
+    from src.reduction.saxspoint.settings import settings_from_dict              # noqa: PLC0415
+    s = settings_from_dict({"data_directory": str(tmp_path), "integration": {"i0_absorber": True}}, str(tmp_path))
+    assert s.integration.divide_i0                                               # an old file with it still loads
     c = reduce_measurement([m], cal, masks=NO_STOP)
     assert "I0" in c.meta["corrections"] and not any("absorber" in x for x in c.meta["corrections"])
 

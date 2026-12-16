@@ -7,6 +7,12 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint: the i0_absorber switch removed
+
+- It had been ignored since early December (I0 is used as stored; the x57 / x55 absorber factor made the scale 57x
+  too low on fumed SiO2). The field is gone from `IntegrationOptions`; old settings files that still have it load
+  as before (unknown keys are skipped). Ozge_Anjani's settings file no longer lists it.
+
 ### SAXSpoint step 9: "Joins and levels" simplified, Guide rewritten
 
 - The Overlaps / Merge weights rows (eleven settings) became one row, **Joins and levels**, with only what changes

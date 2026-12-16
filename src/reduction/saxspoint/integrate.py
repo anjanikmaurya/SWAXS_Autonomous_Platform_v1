@@ -37,8 +37,8 @@ class IntegrationOptions:
     # I0 = flux_entering_sample as stored, NOT x low_absorber_attenuation (57 Cu, 55 Mo): with the factor the
     # intensities came out 57x below absolute cm^2/g, on two independent checks of fumed SiO2 (Porod law with
     # its 395 m^2/g, and the independent-atom scattering at q = 40-60 nm^-1); without it both agree within
-    # about 10 % (December 2026). Kept only so older settings files still load; ignored.
-    i0_absorber: bool = False
+    # about 10 % (December 2026). The i0_absorber switch was removed; an old settings file that still has it loads
+    # (unknown keys are skipped by settings._sub).
     divide_transmission: bool = True
     solid_angle: bool = True
     detector_efficiency: bool = True
@@ -163,7 +163,7 @@ def _prepare(tiles, cal, frames, masks, opts, light: bool = False):
             sa = self_absorption_flat(tth, m.transmittance)
             f = f * np.where(np.degrees(tth) >= opts.self_absorption_min_deg, sa, 1.0)
         flats.append(np.asarray(f, np.float32) if np.ndim(f) else f)   # float32: half the memory, ample precision
-        i0 = m.i0                                                   # as stored (see i0_absorber)
+        i0 = m.i0                                                   # as stored, never x the absorber factor (see above)
         norms.append((c.count_time if opts.divide_time else 1.0) * (i0 if opts.divide_i0 else 1.0)
                      * (m.transmittance if opts.divide_transmission else 1.0))
     return geoms, ginfo, mlist, minfo, comb, data, var, flats, norms
