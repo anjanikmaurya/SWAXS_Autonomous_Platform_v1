@@ -7,6 +7,15 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint merge: where scale match measures the level
+
+- New choice next to scale (`merge.match_over`): **just round each join** (6 % in q, default, no step) or **over the whole
+  overlap** (integrated intensities over the reliable overlap: one level for the shared range). On Ozge_Anjani the whole
+  overlap leaves median steps of 15-18 % at the Extreme WAXS joins (4-7 % round the join), because the configurations
+  differ in shape there.
+- The level is measured on each configuration's reliable range only: with a typed join near the end of WAXS (15 nm⁻¹)
+  its corner bins no longer set the factor (median step at that join 6.0 → 3.5 %).
+
 ### SAXSpoint merge: the operator's joins; the level matched right at the join
 
 - Step 9, Overlaps: **join at q**, five fields (nm⁻¹, in q order; blank = automatic). Each replaces the automatic
