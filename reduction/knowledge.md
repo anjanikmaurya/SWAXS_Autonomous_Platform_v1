@@ -518,7 +518,7 @@ a pass every N seconds).
   again whenever it changes, also during a run: a change (or any step-8 setting) redoes only the merges after
   background, not the reductions. The `_sub.dat` header says which row was used. (`composition_by_name` and
   the like still work from the YAML and win over the table for the same name.) Code: `src/reduction/saxspoint/sample_table.py`.
-- **Overlaps** (step 9, default *lowest error wins*): at each q the configuration with the lowest error per
+- **Joins and levels** (step 9; December 2026 the page shows only join at q, level at the joins, match by and the warnings; the rest below is under *Advanced*). **Overlap rule** (default *lowest error wins*): at each q the configuration with the lowest error per
   unit q (σ/I × √bin width, over ±3 % in q) is used, a finer one kept while within 1.5 × the best. Every
   point is a measured point of one configuration (peaks keep their resolution); the noisy end of a
   configuration is replaced by the next; a configuration's gaps (module gaps, holder shadow) are filled

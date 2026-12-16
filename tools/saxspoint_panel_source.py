@@ -80,7 +80,7 @@ Layout (as in the reactor): the LEFT column chooses the instrument,
   that need them.
 * v6: v5 plus every remaining SAXSanalysis option in its card (beamline parameter fit,
   align image, zero point by click, binning 2D / 1D, resampling, Phi/T fallback, matrix,
-  WAXS-module merge, NeXus / Born Again export, desmear, absolute-scale check), an
+  WAXS-module merge, NeXus / BornAgain export, desmear, absolute-scale check), an
   'After reduction' card for the SAXSanalysis tools that run in other apps, and in Run &
   monitor the files / background / thickness table, the beam and T check and the report.
 * v5 (Dec 2026, after v4): SAXSpoint 700 now has exactly the beamline page's
@@ -388,7 +388,7 @@ S9 = (row('Output files', ir('''<select id="sp-split" onchange="spSplit()"><opti
       + row('Metadata footer', '<span class="fromfile">i0 = flux entering · bstop = flux exiting · transmission · exposure · sdd (stored, used) · wavelength · source · normalisation · thickness</span>',
             'The same keys the beamline writes, so the Average I₀ filter and the other apps read them unchanged. Everything else goes to the manifest.')
       + row('Report', '<span class="fromfile">reports/&lt;sample&gt;_reduction.txt (+ PDF)</span>', 'Every step and value in processing order, the checks, and the comparison with SAXSanalysis (ISO 17867: method and settings reported).')
-      + row('Also export', '<div class="sp-chk">' + chk('PDH (SAXSquant, GIFT)', False) + chk('ATSAS', False) + chk('NeXus (.h5)', False) + chk('2D ASCII', False) + chk('Born Again (GISAXS)', False) + '</div>', 'SAXSanalysis 6.1.15.')
+      + row('Also export', '<div class="sp-chk">' + chk('PDH (SAXSquant, GIFT)', False) + chk('ATSAS', False) + chk('NeXus (.h5)', False) + chk('2D ASCII', False) + chk('BornAgain (GISAXS)', False) + '</div>', 'SAXSanalysis 6.1.15.')
       + row('Background', '<span class="fnote" style="padding-top:8px;display:block">Next, in the Background app on 1D, Blank per sample (card 1). Both are already ÷ their own I₀, T and t, so the Background app must use <b>fixed scale 1.0</b> for these files (its default "auto" scale would re-fit the high q and undo the transmission correction): the footer says normalisation = I₀·T·t and the app switches to fixed. For dispersions above about 1 vol %, the solvent is scaled by its volume share (Pauw 2017).</span>'))
 
 S10 = (row('Compare with SAXSanalysis', tog('sp-cmp', True, 'when a SAXSanalysis 1D export of the same measurement is found, compare (ours ÷ theirs, counts mode): result in the live log and the report'))
@@ -818,7 +818,7 @@ S9 = (row('Output files', ir(sel('o_mode', [('split', 'SAXS and WAXS, split at q
             + opt('o_when', 'after', sub('<span class="st-rev">The Background app subtracts each configuration; merging there is not built yet (to add before this option is offered).</span>')))
       + row('Merge weights', ir(sel('o_w', [('F', '∝ normalisation factor (= I/σ² for counting errors), as SAXSanalysis 8.4'), ('iv', 'inverse variance 1/σ²')], 'F', '300px') + h('overlap check') + num(10, '60px') + h('% → Needs review, never rescaled silently')))
       + row('Also keep', cb('o_keep', 'each configuration as its own .dat', True) + opt('o_when', 'after', sub(h('needed for "after background", so it stays on'))))
-      + row('Also export', '<div class="sp-chk">' + cb('e_pdh', 'PDH', False) + cb('e_atsas', 'ATSAS', False) + cb('e_nx', 'NeXus (.h5)', False) + cb('e_2d', '2D ASCII', False) + cb('e_ba', 'Born Again', False) + '</div>'
+      + row('Also export', '<div class="sp-chk">' + cb('e_pdh', 'PDH', False) + cb('e_atsas', 'ATSAS', False) + cb('e_nx', 'NeXus (.h5)', False) + cb('e_2d', '2D ASCII', False) + cb('e_ba', 'BornAgain', False) + '</div>'
             + opt('e_pdh', 'on', sub(ir(h('PDH folder') + txt(ph="blank = exports/pdh") + cb('e_pdhl', 'line profile for line focus', False))))
             + opt('e_atsas', 'on', sub(ir(h('ATSAS folder') + txt(ph="blank = exports/atsas") + cb('e_atl', 'beam profile file and AH / LH for line focus', False))))
             + opt('e_nx', 'on', sub(ir(h('NeXus folder') + txt(ph="blank = exports/nexus") + h('(zipped .h5z, as SAXSanalysis)'))))
@@ -1175,7 +1175,7 @@ INPUTS = {
   ("Weights, overlap check", "Normalisation factor (= I/σ² for counting errors) or 1/σ²; mismatch flagged.", "I/σ², 10 %", "1 to 50 %", SA("8.4")),
   ("Later configurations", "Rewrite the merged file (old kept as _v1), or wait for the protocol list.", "rewrite", "—", "platform"),
   ("Compare with SAXSanalysis", "Ours ÷ its export.", "on, ± 2 %", "%", "reference exports"),
-  ("Also export", "PDH, ATSAS, NeXus, 2D ASCII, Born Again.", "off", "—", SA("6.1.15")),
+  ("Also export", "PDH, ATSAS, NeXus, 2D ASCII, BornAgain.", "off", "—", SA("6.1.15")),
   ("Report", "Every step, value and check.", "always", ".txt + PDF", L("ISO")),
  ],
 }

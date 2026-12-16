@@ -7,6 +7,16 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint step 9: "Joins and levels" simplified, Guide rewritten
+
+- The Overlaps / Merge weights rows (eleven settings) became one row, **Joins and levels**, with only what changes
+  the merged curve: join at q, level at the joins, match by (fit width, flat background), and one warning line
+  (levels differ by more than % / overlap narrower than nm^-1). The overlap rule, its tolerances, the weighted-average
+  options and the weights moved into a closed **Advanced** block. Setting names and saved files are unchanged.
+- Guide for step 9 rewritten: each setting, what it does and when to use it, and Methods and references (Irena /
+  Nika Merge, Kline 2006 NIST, BioXTAS RAW, Skou 2014, Pauw 2017, SAXSanalysis 6.2.9 and 8.4).
+- "Born Again" spelt BornAgain; the outdated "never rescaled silently" hint removed.
+
 ### BL 1-5 data files get the same 8-section report as the SAXSpoint 700; all apps checked
 
 - `src/reduction/bl15/report.py`: every BL 1-5 frame and every steps 7-9 file (Combined, Subtracted, SWAXS) now

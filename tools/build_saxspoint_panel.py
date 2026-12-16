@@ -36,7 +36,7 @@ NOT_BUILT = {
     # step 7
     "p_wm": "SAXS + WAXS module (no module data or file format yet)",
     # step 8
-    "e_ba": "Born Again export (its .pro format is not documented here)",
+    "e_ba": "BornAgain export (its .pro format is not documented here)",
     "e_pdhl": "line profile in the PDH file for line focus (no line-collimation data to check it on)",
     "e_atl": "beam profile in the ATSAS file for line focus (no line-collimation data to check it on)",
 }
@@ -296,6 +296,55 @@ def add_rows(soup) -> None:
             fg.append(frag)
 
 
+def simplify_overlaps(soup) -> None:
+    """Step 9, Overlaps (December 2026, after the users found it confusing): only the four settings that decide the
+    merged curve stay in view (join at q, level at the joins, match by, the warnings); the overlap rule, its
+    tolerances and the weights of the weighted average go into a closed "Advanced" block. Ids are kept, so saving
+    and loading are unchanged."""
+    fg = soup.find(id="c8").select_one(":scope > .fg")
+    labs = {lab.get_text(" ", strip=True).split(" added")[0]: lab for lab in fg.find_all("label", recursive=False)}
+    mw_lab = next((l for t, l in labs.items() if t.startswith("Merge weights")), None)
+    ov_lab = next((l for t, l in labs.items() if t.startswith("Overlaps")), None)
+    if mw_lab is None or ov_lab is None:
+        return
+    mw_cell, ov_cell = mw_lab.find_next_sibling(), ov_lab.find_next_sibling()
+    w_sel = mw_cell.find(id="o_w")
+    chk = mw_cell.find(id="c8-merge-weights-0")
+    adv = BeautifulSoup('<details class="sp-adv"><summary>Advanced: how the overlapping points are chosen '
+                        '(the defaults are right for most data)</summary><div class="sp-adv-body"></div></details>',
+                        "html.parser")
+    body = adv.select_one(".sp-adv-body")
+    for i in ("sp-ov", "sp-pf", "sp-trim", "sp-wsm", "sp-holes"):
+        el = ov_cell.find(id=i)
+        if el is not None:
+            body.append(el.find_parent("div", class_="ir").extract())
+    if w_sel is not None:
+        row = BeautifulSoup('<div class="ir"><span class="hint">weighted average only: weights</span></div>', "html.parser").div
+        row.append(w_sel.extract())
+        body.append(row)
+    if chk is not None:                                   # the overlap check joins the other warning
+        mo = ov_cell.find(id="sp-minov")
+        if mo is not None:
+            r = mo.find_parent("div", class_="ir")
+            new = BeautifulSoup('<div class="ir"><span class="hint">warn when the levels differ by more than</span></div>',
+                                "html.parser").div
+            new.append(chk.extract())
+            new.append(BeautifulSoup('<span class="hint">% or the overlap is narrower than</span>', "html.parser"))
+            new.append(mo.extract())
+            new.append(BeautifulSoup('<span class="hint">nm⁻¹ (the file is flagged for review; nothing is changed)</span>', "html.parser"))
+            r.replace_with(new)
+    mw_cell.decompose(); mw_lab.decompose()
+    ov_lab.clear()
+    ov_lab.append("Joins and levels")
+    fn = ov_cell.find("span", class_="fnote")
+    if fn is not None:
+        fn.string = ("Only these settings change the merged curve. Each point comes from one configuration (peaks keep "
+                     "their resolution); the q ranges used, the factor at each join and any mismatch are in the file header.")
+        fn.insert_before(adv)
+    else:
+        ov_cell.append(adv)
+
+
 def lock_always(soup) -> None:
     for i in ALWAYS:
         e = soup.find(id=i)
@@ -508,7 +557,7 @@ GUIDE_NEW = {   # December 2026 text review: the Guide of steps 1-7 and 9, short
     "c5": "<div class=\"gsec\"><h4>What it does</h4><p>Puts every file on one scale, I = counts / (t · I₀ · T · ΔΩ), so sample and Blank subtract directly. This is SAXSanalysis' partial absolute scale (§8.1.1): absolute intensity × thickness, no standard needed. Per mass or volume: step 8.</p></div><div class=\"gsec\"><h4>Do</h4><ul><li>Keep <b>I₀ · T · t</b> and all four divisions on.</li><li>Keep detector efficiency on (it matters for Mo) and the transmission check on.</li><li>Keep T relative to the Blank on auto: it corrects a Blank T above 1 at short distances.</li></ul></div><div class=\"gsec\"><h4>Watch out</h4><ul><li>A flagged T means a partly blocked beam or an uneven sample: Needs review.</li><li>Best T ≈ 0.37 (1/e); T near 1 makes the subtraction sensitive; below 0.1 the sample is too thick.</li><li>Polarisation and self-absorption matter only at large angles (Extreme WAXS).</li></ul></div><div class=\"gsec\"><h4>Check</h4><p>Inspect tab after a run: T in the file, the Blank's T and the T used, per configuration.</p></div>",
     "c6": "<div class=\"gsec\"><h4>What it does</h4><p>Turns the image into curves. Radial I(q) feeds the pipeline; every other type goes to extra/.</p></div><div class=\"gsec\"><h4>Do</h4><ul><li>Keep Radial. Oriented samples: Sectors or Azimuthal. Whole pattern: Cake. Grazing incidence: Line cuts or GISAXS.</li><li>Keep the automatic number of points (radial pixels ÷ 2) and the log copy for fitting.</li></ul></div><div class=\"gsec\"><h4>Watch out</h4><ul><li>More points than radial pixels add only noise; resampled points are for display, never for fitting.</li><li>Do not sigma-clip spotty Bragg rings: it removes real intensity.</li></ul></div><div class=\"gsec\"><h4>Number of points</h4><ul><li>Upper limit: one point per radial pixel (beam to farthest corner).</li><li>The beam is about 8 to 17 px wide; 2 to 3 points per beam width is enough, so k = 2 keeps a margin for sharp peaks.</li><li>Averaging n bins lowers σ by about √n and costs resolution: do it on the copy for fitting, not on the pipeline curve.</li></ul></div><div class=\"gsec\"><h4>Check</h4><p>Inspect tab after a run: a smooth 1D curve; extra views in extra/.</p></div>",
     "c7": "<div class=\"gsec\"><h4>What it does</h4><p>Combines the images of several detector positions (panorama tiles, gapless shots) into one measurement.</p></div><div class=\"gsec\"><h4>Do</h4><ul><li>Keep Panorama to 1D: one I(q) from all tiles, each with its own geometry.</li><li>Leave tiles out only for a reason seen in Inspect → Tiles; the tile count is automatic.</li><li>For pictures of the pattern use step 9, 2D images.</li></ul></div><div class=\"gsec\"><h4>Watch out</h4><ul><li>Overlaps must agree within the seam limit (3 σ); a mismatch is flagged.</li><li>The wait counts from the last tile (30 min), then what is there is reduced and flagged.</li></ul></div><div class=\"gsec\"><h4>Check</h4><p>The log gives the tiles used per measurement; Inspect → Tiles compares each tile with the centre one.</p></div>",
-    "c8": "<div class=\"gsec\"><h4>What it does</h4><p>Merges the configurations of each sample and writes the files the platform reads.</p></div><div class=\"gsec\"><h4>Do</h4><ul><li>Keep <b>split at q = 7 nm⁻¹</b>: below → 1D/SAXS, above → 1D/WAXS, named &lt;sample&gt;_0001_SAXS.dat as on the beamline.</li><li>Keep <b>lowest error wins</b> for overlaps, Mo in its own file and each configuration kept.</li><li><b>Join at q</b>: leave blank for the automatic joins; where they do not suit the data (a step, or a peak you want from one configuration), type the q of each join you want, in q order, e.g. 15 nm⁻¹ for WAXS → Extreme WAXS. The finer configuration is used up to it (also past its automatic end) and the next one from it, the level matched there when scale to match is on. A value no two configurations both cover is ignored.</li><li><b>Level at the joins</b>: every configuration is absolute (per steradian, after step 8), so they should agree within about 10 % with no factor; <b>keep the absolute scale</b> (default) and read the factor measured at each join in the file header and Inspect. More than the overlap check off means a correction upstream is wrong (transmission, thickness, Blank, geometry); fix that rather than stitch over it. To match anyway: <b>fit over the overlap</b> is the usual method (Irena, NIST): a weighted least-squares scale, peaks left out, within <b>±20 %</b> of q round each join (0 = the whole reliable overlap: more points, but it follows any change of shape across the overlap; on the reference run ±20 % gave 5.4 / 5.9 / 5.6 % median steps, the whole overlap 6.7 / 8.3 / 8.4 %); tick <b>flat background</b> for a leftover constant (air, fluorescence) a scale alone cannot remove. <b>Ratio round the join</b> leaves no step where the two differ in shape in the overlap (Extreme WAXS against WAXS: another spot, the holder): on the reference run 3.5 % median step at WAXS → Extreme WAXS against 8-10 % for the fit. Aim for at least 1 nm⁻¹ of overlap (0.1 Å⁻¹); a narrower one is flagged. The noisy end of a configuration never sets the level.</li></ul></div><div class=\"gsec\"><h4>Watch out</h4><ul><li>A level difference above 10 % at a join is flagged; with scale to match it is also corrected, which can hide a thickness, T or calibration error.</li><li>Configurations measured later rewrite the merged file (the old one kept as _v1); downstream apps redo that sample.</li><li><b>Never join on a peak.</b> Two configurations resolve a Bragg peak differently (the longer distance sharper, the shorter one broader); a join on its top or a flank draws half the peak at one resolution and half at the other, a kink no sample has. The merge moves each join back into the valley before the peak (up to 30 % in q), so every peak comes whole from one configuration.</li></ul></div><div class=\"gsec\"><h4>Check</h4><p>The file header lists the q range used from each configuration (the joins), the overlap ratios and the factor at each join; in Inspect, 1D curves, merged, no join sits on a peak.</p></div>",
+    "c8": "<div class=\"gsec\"><h4>What it does</h4><p>Joins the configurations of each sample (SAXS, WAXS, Extreme WAXS Cu and Mo) into the files the platform reads. Every configuration is also written on its own, so you can always choose a q range yourself.</p></div><div class=\"gsec\"><h4>The settings that change the merged curve</h4><ul><li><b>Join at q</b> (up to 5 values, nm⁻¹, in q order): where each configuration hands over to the next, the same for every sample, so a given peak always comes from the same configuration and has the same width in every sample. Blank = automatic (in the valley before a peak, never on one). Reference run: 4.75 · 15 · 33.</li><li><b>Level at the joins</b>: <i>Keep the absolute scale</i> (default): every configuration × 1; the SAXSpoint data are absolute without a standard (<a href=\"/repo/manuals/SAXSpoint700/vendor_docs/D21IB012EN-H_InstrManual_SAXSanalysis.pdf#page=30\" target=\"_blank\">SAXSanalysis §6.2.9 (absolute scale without a standard)</a>), so they should agree within about 10 %; the factor found is only reported. <i>Scale to match</i>: multiply each configuration so it meets the one before it (no step at the join). Use it knowingly: it also hides a real error upstream (T, thickness, Blank, geometry).</li><li><b>Match by</b> (only with Scale to match): <i>Fit over the overlap</i>: a weighted least-squares scale (errors of both curves, peaks left out) within ± the fit width (default 20 %) of q round each join, optionally with a flat background, as Irena and NIST do. <i>Ratio round the join</i>: the ratio of the integrated intensities within ±6 % of the join (peaks keep their area when broadened); best on the reference run (median steps 1.9 / 3.5 / 3.9 %).</li><li><b>Warn when</b>: the levels at a join differ by more than the given % (default 10), or two configurations share less than the given q range (default 1 nm⁻¹ = 0.1 Å⁻¹). The file is flagged; nothing is changed. A mismatch is reported, never hidden.</li></ul></div><div class=\"gsec\"><h4>Advanced (closed by default)</h4><ul><li><b>Overlap rule</b>: <i>lowest error wins</i> (default): each q range from one configuration, the one with the lowest error per unit q; <i>finest wins</i>: the longest distance wherever it has data; <i>weighted average</i>: point by point (SAXSanalysis §8.4), blurs peaks of different resolution.</li><li><b>Keep the finer configuration while its error is within 1.5 ×</b> the best: a preference for the longer distance; hardly matters with typed joins.</li><li><b>Drop points noisier than 2 ×</b> the best other configuration, <b>average only where smooth</b>, and the <b>weights</b> (∝ normalisation factor = I/σ², or 1/σ²): only for <i>finest</i> and <i>weighted average</i>.</li><li><b>Fill a configuration's gaps</b> (detector module gaps, holder shadow) from the next one: keep it on; the gaps are never bridged by a straight line.</li></ul></div><div class=\"gsec\"><h4>Watch out</h4><ul><li><b>Never join on a peak</b>: the two configurations resolve it differently; the merge moves an automatic join into the valley before the peak (up to 30 % in q).</li><li>For comparing peak widths between samples use fixed joins, or the per-configuration files; merging different resolutions into one curve is what Irena calls \"generally a bad idea\".</li><li>Configurations measured later rewrite the merged file (the old one kept as _v1); downstream apps redo that sample.</li></ul></div><div class=\"gsec\"><h4>Check</h4><p>The file header, section [7], lists the q range of each configuration, the level factor at each join and the overlap ratios; the 4th column says which configuration each point comes from. In Inspect, 1D curves: no step at the joins, no join on a peak.</p></div><div class=\"gsec\"><h4>Methods and references</h4><p><a href=\"https://saxs-igorcodedocs.readthedocs.io/en/stable/Indra/MergeData.html\" target=\"_blank\" rel=\"noopener\">Irena / Nika Merge (Ilavsky)</a> · <a href=\"https://ncnr.nist.gov/programs/sans/pdf/publications/0569.pdf\" target=\"_blank\" rel=\"noopener\">Kline 2006, J. Appl. Cryst. 39, 895 (NIST SANS reduction)</a> · <a href=\"https://bioxtas-raw.readthedocs.io/en/v2.1.3/tutorial/s1_waxs.html\" target=\"_blank\" rel=\"noopener\">BioXTAS RAW, WAXS merging</a> · <a href=\"https://pmc.ncbi.nlm.nih.gov/articles/PMC3523188/\" target=\"_blank\" rel=\"noopener\">Skou, Gillilan &amp; Ando 2014 (overlap of at least 0.1 Å⁻¹)</a> · <a href=\"https://doi.org/10.1107/S1600576717015096\" target=\"_blank\" rel=\"noopener\">Pauw et al. 2017, J. Appl. Cryst. 50, 1800</a></p></div>",
 }
 
 
@@ -773,10 +822,6 @@ TEXT_EDITS = [   # December 2026 text review: shorter, precise, general (old nor
      "Configurations can arrive hours apart (e.g. Extreme WAXS the next day)."),
     ("∝ normalisation factor (= I/σ² for counting errors), as SAXSanalysis 8.4",
      "∝ normalisation factor (= I/σ² for counting errors), SAXSanalysis 8.4"),
-    ("% → Needs review, never rescaled silently",
-     "% → Needs review; never rescaled silently"),
-    ("Errors are compared per unit q (σ/I × √bin width, over ±3 % in q), so a coarse configuration does not win just by having wider bins. Each point comes from one measurement, so Bragg peaks keep their resolution; the q ranges used are written in the file header. Scaling corrects a real difference (Extreme WAXS sees another spot: T 0.46 vs 0.37 for FAU, about 10 % lower in the reference zeolites): use it knowingly.",
-     "Errors compared per unit q (σ/I × √bin width, over ±3 % in q), so wide bins do not win by size. Each point comes from one configuration, so peaks keep their resolution; the q ranges used are in the file header. Scale match corrects a real offset (e.g. another spot at Extreme WAXS): use it knowingly."),
     ("needed for \"after background\", so it stays on",
      "needed for After background, so always on"),
     ("the name options of SAXSanalysis Export ASCII / PDH / ATSAS; the platform .dat keeps the beamline name",
@@ -829,6 +874,7 @@ def build() -> str:
     mask_table_from_data(soup)
     test_image_button(soup)
     background_step(soup)
+    simplify_overlaps(soup)
     # step 4, SAXSanalysis .xml: an Import button next to the path
     x = soup.find(id="c4-geometry-from-4")
     if x is not None:
@@ -845,6 +891,9 @@ def build() -> str:
 #tab-sp-setup .ir>label.inline{flex:0 0 auto;flex-wrap:nowrap}
 #tab-sp-setup .ir:has(>label.inline){flex-wrap:wrap}
 #sp-stable-res{font-size:14px;line-height:1.45}
+#tab-sp-setup details.sp-adv{margin-top:10px;border:1px solid var(--border);border-radius:8px;padding:6px 10px}
+#tab-sp-setup details.sp-adv>summary{cursor:pointer;font-size:.875rem;color:var(--muted);font-weight:600}
+#tab-sp-setup details.sp-adv[open]>summary{margin-bottom:6px}
 #sp-stable-res .warn{color:var(--warn-text)}
 #sp-stable-res .st-done{color:var(--ok-text)}
 #tab-sp-setup .cell>label.inline>input{margin-top:3px}
