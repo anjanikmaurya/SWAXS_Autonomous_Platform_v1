@@ -463,3 +463,36 @@ def test_cake_image_is_counts_against_q_and_chi(tmp_path, monkeypatch):
     z = np.load(d / "FAU_C1_SAXS_Cu_0001_cake_data.npz")
     c = z["counts_per_pixel"]
     assert c.shape == (180, 400) and z["chi"].min() < -170 and z["chi"].max() > 170 and np.nanmax(c) > 0
+
+
+def test_data_files_carry_the_full_report_and_each_setting_on_its_own(tmp_path, monkeypatch):
+    """Every data file has the eight numbered report sections; after background each setting is also written
+    on its own (Subtracted/extra/), and the merged file has a 4th column with the setting of each point."""
+    from src.reduction.saxspoint.merge import MergeOptions                 # noqa: PLC0415
+    monkeypatch.setenv("SWAXS_SLACK_WEBHOOK_URL", "")
+    data = tmp_path / "frames"
+    for name, T in (("FAU_C1", 0.37), ("Blank_C4", 0.9)):
+        _old(write_h5z(data / name / f"{name}_000_SAXS_CuSource" / _fn(100), dist_m=0.10, T=T))
+        _old(write_h5z(data / name / f"{name}_000_WAXS_CuSource" / _fn(30), dist_m=0.03, T=T))
+    proj = _project(tmp_path)
+    SaxspointPipeline(_settings(data, proj, merge=MergeOptions(mode="single", when="after"))).run_once()
+    root = proj / "1D"
+    merged = root / "SAXS" / "Subtracted" / "FAU_C1_0001_SAXS_sub.dat"
+    own = sorted((root).glob("*/Subtracted/extra/FAU_C1_*_Cu_0001_*_sub.dat"))
+    red = sorted((root).glob("*/Reduction/extra/FAU_C1_*_Cu_0001_*.dat"))
+    assert merged.is_file() and len(own) == 2 and len(red) >= 2
+    for f in [merged, *own, *red]:
+        t = f.read_text()
+        for k in range(1, 9):
+            assert f"# [{k}] " in t, (f.name, k)
+        assert "Polarisation" in t and "Self-absorption" in t and "q in nm^-1" in t
+    t = merged.read_text()
+    assert "column 4: setting each point comes from: 1 = SAXS Cu, 2 = WAXS Cu" in t
+    a = np.loadtxt(merged, comments="#", ndmin=2)
+    assert a.shape[1] == 4 and set(np.unique(a[:, 3]).astype(int)) == {1, 2}
+    assert np.all(np.diff(a[:, 3]) >= 0)                                   # SAXS first, then WAXS
+    _, q, I, sg, _ = read_dat_data_metadata(merged)                       # downstream readers ignore column 4
+    assert len(q) == a.shape[0]
+    o = own[0].read_text()
+    assert "Blank subtraction: on" in o and "in the merged file this setting is used from q" in o
+    assert "energy threshold" in o and "pressure: not recorded in the raw file" in o

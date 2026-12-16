@@ -74,6 +74,15 @@ class Measurement:
     sample_x_m: float = float("nan")   # sample stage position (entry/data/sample_x, sample_y)
     sample_y_m: float = float("nan")
     holder_position: str = ""          # sample_column + sample_row, e.g. "A1"
+    # for the data-file header (December 2026): what the file says about the conditions, as stored
+    ambient_status: str = ""           # entry/data/ambient_status ("Vacuum"); no pressure value is stored
+    frame_clock_s: tuple = ()          # entry/data/time: s since the start of the acquisition, per frame
+    detector_number: str = ""
+    threshold_keV: float | None = None # detector energy threshold, when the file has one (SAXSdrive files did not)
+    source_kV: float | None = None
+    source_mA: float | None = None
+    source_name: str = ""
+    collimation: str = ""
 
     @property
     def shape(self) -> tuple[int, int]:
@@ -116,6 +125,24 @@ def _num(h, path: str, default=None) -> float:
         return default
     v = np.asarray(h[path][()], dtype=float).ravel()
     return float(v[0]) if v.size else (default if default is not None else float("nan"))
+
+
+def _threshold(h, det: str) -> float | None:
+    """Detector energy threshold in keV, from any NeXus field of the detector named *threshold* (eV or keV
+    by its units, else by size); None when the file has none."""
+    for k in ("threshold_energy", "energy_threshold", "threshold", "countrate_threshold"):
+        p = f"{det}/{k}"
+        if p in h:
+            try:
+                v = float(np.asarray(h[p][()], dtype=float).ravel()[0])
+            except Exception:                                          # noqa: BLE001
+                continue
+            u = h[p].attrs.get("units", b"")
+            u = (u.decode() if isinstance(u, bytes) else str(u)).lower()
+            if not np.isfinite(v) or v <= 0:
+                continue
+            return v / 1e3 if (u == "ev" or (not u.startswith("kev") and v > 200)) else v
+    return None
 
 
 def source_of(wavelength_m: float) -> str:
@@ -210,4 +237,13 @@ def read_measurement(path: str | Path, *, images: bool = True) -> Measurement:
                                  ("countrate_correction_applied", "flatfield_applied", "pixel_mask_applied")},
             sample_x_m=_num(h, f"{D}/sample_x", float("nan")), sample_y_m=_num(h, f"{D}/sample_y", float("nan")),
             holder_position=(txt(f"{D}/sample_column") + txt(f"{D}/sample_row")).strip(),
+            ambient_status=txt(f"{D}/ambient_status").strip(),
+            frame_clock_s=tuple(float(x) for x in np.asarray(h[f"{D}/time"][()], dtype=float).ravel()) if f"{D}/time" in h else (),
+            detector_number=txt(f"{DET}/detector_number").strip(),
+            threshold_keV=_threshold(h, DET),
+            source_kV=(_num(h, "entry/instrument/source/voltage", float("nan")) / 1e3) if "entry/instrument/source/voltage" in h else None,
+            source_mA=(_num(h, "entry/instrument/source/current", float("nan")) * 1e3) if "entry/instrument/source/current" in h else None,
+            source_name=txt("entry/instrument/source/name").strip(),
+            collimation=" ".join(x for x in (txt("entry/instrument/collimator/type").strip(),
+                                            txt("entry/instrument/collimator/collimation").strip()) if x),
         )

@@ -38,6 +38,7 @@ from .naming import (DEFAULT_EXCLUDE, DEFAULT_INCLUDE, DEFAULT_STANDARDS, FileIn
                      is_excluded, is_standard, parse_path)
 from .reader import ReadError, read_measurement
 from .rebin import rebin_log
+from .report_header import merged_header, raw_info, setting_code, setting_header
 from .absolute import check_sources, scale_for
 from .sample_table import match as table_match, read as read_table, resolve as resolve_table, tables as unit_tables
 
@@ -219,17 +220,23 @@ class Measurement_:
         return sorted([str(f.path), f.path.stat().st_size, round(f.path.stat().st_mtime, 3)] for f in self.files)
 
 
-def write_dat(path: Path, curve: Curve, header: list[str], footer: dict) -> None:
-    """Beamline-style .dat: '#' header, q I sigma columns, numeric YML footer. Atomic."""
+def write_dat(path: Path, curve: Curve, header: list[str], footer: dict, setting=None) -> None:
+    """Beamline-style .dat: '#' header, q I sigma columns, numeric YML footer. Atomic. ``setting``: per point,
+    the code of the measurement setting it comes from (merged files: a 4th integer column)."""
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_suffix(path.suffix + ".part")
     with open(part, "w", encoding="utf-8") as f:
         for h in header:
             if h:
                 f.write(f"# {h}\n")
-        f.write("#       q_nm^-1              I           sigma \n")
-        for q, I, s in zip(curve.q, curve.I, curve.sigma):
-            f.write(f"  {q:.6e}    {I:.6e}   {s:.6e}\n")
+        if setting is None:
+            f.write("#       q_nm^-1              I           sigma \n")
+            for q, I, s in zip(curve.q, curve.I, curve.sigma):
+                f.write(f"  {q:.6e}    {I:.6e}   {s:.6e}\n")
+        else:
+            f.write("#       q_nm^-1              I           sigma   setting\n")
+            for q, I, s, c in zip(curve.q, curve.I, curve.sigma, setting):
+                f.write(f"  {q:.6e}    {I:.6e}   {s:.6e}   {int(c)}\n")
         f.write("\n# METADATA INFORMATION (YML FORMAT)\n")
         for k, v in footer.items():
             if isinstance(v, (int, float)) and np.isfinite(v):
@@ -562,6 +569,7 @@ class SaxspointPipeline:
                     import dataclasses                                          # noqa: PLC0415
                     iopts = dataclasses.replace(iopts, qmap=True)
                 curve = reduce_measurement(tiles, c, frames=self.s.frames, masks=masks, opts=iopts)
+                curve.meta["raw"] = raw_info(m, tiles, self.s.data_directory)    # for the data-file report
                 if tb:
                     curve.meta["t_blank"] = {"T_blank": tb[0], "blank": tb[1], "T_file": tiles[0].t_file}
                 if tx:
@@ -582,7 +590,9 @@ class SaxspointPipeline:
                 det = detector_of(m.config, m.sdd_mm)
                 part_path = self.s.out_root / det / "Reduction" / "extra" / \
                     f"{m.sample}_{m.config}_{m.source}_{idx:04d}_{det}.dat"
-                write_dat(part_path, curve, self._header(m, curve), self._footer(tiles[0], curve))
+                write_dat(part_path, curve, setting_header(self.s, m.sample, idx, m.config, m.source, curve.meta, kind="reduced",
+                                                           q_max=float(curve.q.max()), legacy=self._header(m, curve)),
+                          self._footer(tiles[0], curve))
                 self._write_extra(part_path, curve)
                 if self.s.exports.compare and m.config in (self.s.exports.compare_configs or ()):
                     ex = find_saxsanalysis_export(m.files[0].path.parent.parent, m.sample, m.config, m.source,
@@ -985,7 +995,7 @@ class SaxspointPipeline:
             q, I, sg = _subtract(p.curve.q, p.curve.I, p.curve.sigma, bp.curve.q, bp.curve.I, bp.curve.sigma, 1.0)
             ok = np.isfinite(I) & np.isfinite(sg) & inside
             q, I, sg = q[ok], I[ok], sg[ok]
-            meta = {**p.meta, "blank": name}
+            meta = {**p.meta, "blank": name, "blank_files": list((bp.meta.get("raw") or {}).get("files") or [])}
             sc = self._scale(sample, p, bp)
             meta["units"] = sc
             if sc.get("divide"):
@@ -1066,7 +1076,32 @@ class SaxspointPipeline:
                 return []
         written = []
         footer_src = sorted(parts, key=lambda p: p.step)[0]
-        for tag, (curve, info) in merge_sample(parts, self.s.merge).items():
+        merged = merge_sample(parts, self.s.merge)
+        own = {}                                   # each setting in its own file (users choose the q range themselves)
+        for p in parts:
+            d_ = detector_of(p.config, int(round(p.meta.get("sdd_stored_mm") or 0)))
+            own[f"{p.config} {p.source}"] = (d_, f"{sample}_{p.config}_{p.source}_{idx:04d}_{d_}"
+                                            + ("_sub.dat" if after_background else ".dat"))
+        siblings = [f"{d_}/{'Subtracted' if after_background else 'Reduction'}/extra/{n}" for d_, n in own.values()]
+        used_of = {}
+        for _, (_c, _i) in merged.items():
+            for u in _i.get("used", []):
+                used_of.setdefault(u["part"], u)
+        if after_background:                       # the subtracted settings, one file each (before the merge)
+            for p in parts:
+                d_, n = own[f"{p.config} {p.source}"]
+                pm = {**p.meta, "blank": p.meta.get("blank")}
+                write_dat(self.s.out_root / d_ / "Subtracted" / "extra" / n, p.curve,
+                          setting_header(self.s, sample, idx, p.config, p.source, pm, kind="subtracted",
+                                         units=p.meta.get("units"), q_max=float(p.curve.q.max()) if p.curve.q.size else None,
+                                         used=used_of.get(f"{p.config} {p.source}"),
+                                         legacy=[f"SAXSpoint 700 reduction (src/reduction/saxspoint), {time.strftime('%Y-%m-%dT%H:%M:%S')}",
+                                                 f"Sample: {sample}  Configuration: {p.config}  Source: {p.source}  (background subtracted)",
+                                                 self._units_line([p])]),
+                          {"i0": pm.get("i0", np.nan), "bstop": pm.get("i_exit", np.nan), "Seconds": pm.get("count_time_s", np.nan),
+                           "sdd": pm.get("sdd_stored_mm", np.nan), "wavelength_nm": pm.get("wavelength_nm", np.nan),
+                           "source": SOURCE_CODE.get(pm.get("source", ""), 0)})
+        for tag, (curve, info) in merged.items():
             det = "SAXS" if tag in ("SAXS",) else ("WAXS" if tag.endswith("WAXS") or tag == "WAXS" else "SAXS")
             if tag in ("SAXS", "WAXS"):
                 name = f"{sample}_{idx:04d}_{tag}.dat"
@@ -1124,7 +1159,15 @@ class SaxspointPipeline:
             tb = self._t_between(parts)
             if tb:
                 info.setdefault("flags", []).append(tb)
-            write_dat(path, curve, hdr, foot)
+            extra_codes: dict = {}
+            names = curve.meta.get("part") if isinstance(curve.meta, dict) else None
+            if names is None or len(names) != curve.q.size:
+                names = [info.get("parts", ["?"])[0]] * curve.q.size
+            codes = [setting_code(str(n), extra_codes) for n in names]
+            legend = {str(n): setting_code(str(n), extra_codes) for n in dict.fromkeys(names)}
+            hdr = merged_header(self.s, sample, idx, tag, info, parts, after_background=after_background, legacy=hdr,
+                                codes=legend, siblings=siblings)
+            write_dat(path, curve, hdr, foot, setting=codes)
             if self.s.integration.fit_copy and curve.q.size > 20 and tag != "full":
                 lq, lI, ls = rebin_log(curve.q, curve.I, curve.sigma, points=self.s.integration.fit_copy_points)
                 write_dat(path.parent / "extra" / f"{path.stem}_log.dat", Curve(lq, lI, ls),

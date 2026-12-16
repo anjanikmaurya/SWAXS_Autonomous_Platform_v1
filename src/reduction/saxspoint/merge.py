@@ -686,7 +686,7 @@ def combine(parts: list[Part], q_lo: float = -np.inf, q_hi: float = np.inf, weig
                 num += w * Ik; den += w; var += (w * sk) ** 2
             a = avg & (den > 0)
             outI[a] = num[a] / den[a]; outS[a] = np.sqrt(var[a]) / den[a]
-    out = Curve(g, outI, outS, {})
+    out = Curve(g, outI, outS, {"part": np.array([f"{parts[k].config} {parts[k].source}" for k in chosen], dtype=object)})
     # which configuration was used where (the joins)
     used = []
     for k in chosen:
@@ -780,7 +780,7 @@ def merge_sample(parts: list[Part], opt: MergeOptions = MergeOptions()) -> dict[
                     continue
                 det = "SAXS" if edges[i + 1] <= opt.q_split or (n == 2 and i == 0) else "WAXS"
                 tag = det if n == 2 else f"q{i}_{det}"
-                out[tag] = (Curve(full.q[sel], full.I[sel], full.sigma[sel], {}),
+                out[tag] = (Curve(full.q[sel], full.I[sel], full.sigma[sel], _cut_meta(full.meta, sel)),
                             {**info, "cut": [None if np.isinf(edges[i]) else edges[i],
                                              None if np.isinf(edges[i + 1]) else edges[i + 1]]})
             if opt.keep_full:
@@ -795,8 +795,8 @@ def merge_sample(parts: list[Part], opt: MergeOptions = MergeOptions()) -> dict[
         if cu and opt.scale == "match":                 # one merge, then cut: the factors of one chain (a split
             full, info = combine(cu)                    #   merge worked them out per file: a step at q_split)
             lo, hi = full.q < opt.q_split, full.q >= opt.q_split
-            s = (Curve(full.q[lo], full.I[lo], full.sigma[lo], full.meta), {**info, "cut": [None, opt.q_split]})
-            w = (Curve(full.q[hi], full.I[hi], full.sigma[hi], full.meta), {**info, "cut": [opt.q_split, None]})
+            s = (Curve(full.q[lo], full.I[lo], full.sigma[lo], _cut_meta(full.meta, lo)), {**info, "cut": [None, opt.q_split]})
+            w = (Curve(full.q[hi], full.I[hi], full.sigma[hi], _cut_meta(full.meta, hi)), {**info, "cut": [opt.q_split, None]})
         elif cu:
             s = combine(cu, q_hi=opt.q_split)
             w = combine(cu, q_lo=opt.q_split)
@@ -807,6 +807,14 @@ def merge_sample(parts: list[Part], opt: MergeOptions = MergeOptions()) -> dict[
     if mo:
         own_files()
     return _flag(out, opt)
+
+
+def _cut_meta(meta: dict, sel) -> dict:
+    """A cut of a merged curve: its per-point setting names cut the same way."""
+    m = dict(meta or {})
+    if isinstance(m.get("part"), np.ndarray):
+        m["part"] = m["part"][sel]
+    return m
 
 
 def _flag(out, opt):

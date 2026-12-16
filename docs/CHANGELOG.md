@@ -7,6 +7,23 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### SAXSpoint 700 data files: the full reduction report in every header
+
+- New `src/reduction/saxspoint/report_header.py`: every .dat (each setting in Reduction/extra, each subtracted setting,
+  every merged file) ends its header with eight numbered sections: [1] file (raw files used, other files of the sample),
+  [2] columns and units (q nm^-1; I in 1/sr, or cm^2 g^-1 sr^-1 per gram after background; relative / absolute; what
+  sigma holds), [3] corrections numbered in the order applied with on/off, value and method (polarisation with the pyFAI
+  convention and p; self-absorption with its formula, x = -ln T and A at the largest angle), [4] sample amount
+  (T_s, composition, mu/rho, mass per area), [5] detector (serial, sensor, energy threshold, source kV / mA),
+  [6] conditions (chamber, holder from *.Experiment.xml, file times, frames, temperature), [7] merging (q range of each
+  setting, level factors, overlap ratios), [8] Blanks (with their raw files) and standards.
+- Each subtracted setting is now also written on its own: `1D/<det>/Subtracted/extra/<sample>_<config>_<source>_<idx>_<det>_sub.dat`.
+- Merged files get a 4th integer column, the setting of each point (1 = SAXS Cu, 2 = WAXS Cu, 3 = ExtremeWAXS Cu,
+  4 = ExtremeWAXS Mo, others 5+); `src/utils/read_dat_metadata.py` now reads files with more than 3 columns (first 3).
+- What the raw SAXSdrive files do not hold (chamber pressure, detector threshold, sealed or not) is written as
+  "not recorded in the raw file". The reader picks up a threshold field if a file has one.
+- The earlier short lines (Sample:, Overlaps:, used:, Level at each join:, Units:, Flags:) stay first: Inspect reads them.
+
 ### Fit width round each join (SAXSpoint 700 and BL 1-5)
 
 - One box under *fit over the overlap*: **fit within ± % of q round each join** (`merge.fit_width`, BL `post.fit_width`;

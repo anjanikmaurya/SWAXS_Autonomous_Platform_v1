@@ -57,8 +57,8 @@ def read_dat_data_metadata(file_path: Path) -> tuple:
             continue
         try:
             values = [float(x) for x in line.split()]
-            if len(values) == 3:  # q, I, sigma
-                data_arrays.append(values)
+            if len(values) >= 3:  # q, I, sigma (a 4th column, the SAXSpoint setting code of a merged file, is ignored)
+                data_arrays.append(values[:3])
         except ValueError:
             continue  # Skip malformed lines
 
