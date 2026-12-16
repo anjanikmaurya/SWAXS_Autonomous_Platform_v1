@@ -212,7 +212,17 @@ function spTileRule(ex, by) {
       return `<td style="padding:2px 6px;text-align:center"><label class="inline" style="gap:3px"><input type="checkbox" data-cfg="${k}" data-tile="${t}"${off ? '' : ' checked'}${ctr ? ' disabled' : ''}><span class="mono">${t}</span></label></td>`; }).join('') + '</tr>').join('') +
       '</table>' + nExp + '</div>'; }).join('');
 }
-function spReady(msg) { const e = $sp('sp-ready'); if (e) e.textContent = msg; else if (msg) console.warn(msg); }
+// one line at the top of Setup, shown only when something stops the reduction (no data, missing calibration,
+// settings not saved); empty = hidden. (The Ready bar was removed in December 2026 and with it this line, so these
+// warnings went to the browser console only: audit, December 2026.)
+function spReadyBox() {
+  let e = $sp('sp-ready');
+  const host = document.getElementById('tab-sp-setup');
+  if (!e && host) { e = document.createElement('div'); e.id = 'sp-ready'; e.className = 'sp-file-note warn'; host.insertBefore(e, host.firstChild); }
+  if (e && !e.dataset.watched) { e.dataset.watched = '1'; const o = new MutationObserver(() => { e.style.display = e.textContent.trim() ? '' : 'none'; }); o.observe(e, {childList: true, characterData: true, subtree: true}); e.style.display = e.textContent.trim() ? '' : 'none'; }
+  return e;
+}
+function spReady(msg) { const e = spReadyBox(); if (e) e.textContent = msg || ''; else if (msg) console.warn(msg); }
 function spGet(o, path) { return path.split('.').reduce((a, k) => (a == null ? a : a[k]), o); }
 function spPut(o, path, v) { const ks = path.split('.'); let a = o;
   ks.slice(0, -1).forEach((k, i) => { if (a[k] == null) a[k] = /^\d+$/.test(ks[i + 1]) ? [] : {}; a = a[k]; }); a[ks[ks.length - 1]] = v; }
@@ -374,7 +384,7 @@ setInterval(spFilePoll, 10000);
 
 // ── measurements; one warning line at the top when something stops the reduction ──
 async function spScan() {
-  const box = $sp('sp-ready') || {set innerHTML(v) { if (v) console.warn(String(v).replace(/<[^>]+>/g, '')); }, set textContent(v) {}};
+  const box = spReadyBox() || {set innerHTML(v) { if (v) console.warn(String(v).replace(/<[^>]+>/g, '')); }, set textContent(v) {}};
   const d = await (await fetch('/api/saxspoint/scan')).json();
   if (!d.ok) { box.innerHTML = '<span class="st-rev">✗ Data directory: ' + d.error + ' → step 1</span>'; return; }
   SP.ms = d.measurements; const miss = d.missing_calibrations;

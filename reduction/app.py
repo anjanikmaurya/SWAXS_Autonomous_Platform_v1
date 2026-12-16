@@ -1397,6 +1397,8 @@ def list_dat():
 @app.route("/api/dat-data")
 def dat_data():
     file_path = request.args.get("file", "")
+    if not file_path or not Path(file_path).is_file():                 # a missing file is a bad request, not a crash
+        return jsonify({"error": f"no such file: {file_path or '(none given)'}"}), 400
     try:
         p = Path(file_path)
         data_rows, metadata, in_meta = [], {}, False
@@ -1477,6 +1479,8 @@ def raw_image():
       slider pixel.
     """
     file_path = request.args.get("file", "")
+    if not file_path or not Path(file_path).is_file():
+        return jsonify({"error": f"no such file: {file_path or '(none given)'}"}), 400
     rows      = int(request.args.get("rows", 1043))
     cols      = int(request.args.get("cols", 981))
     cmap      = request.args.get("cmap", "viridis")

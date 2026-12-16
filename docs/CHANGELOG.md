@@ -7,6 +7,19 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### Reduction app audit (December 2026)
+
+- Checked: 310 reduction tests; static checks (pyflakes, ruff bug rules: no undefined names, two loop-closure warnings
+  are used in the same iteration); every GET route (none fails on a real SAXSpoint project) and every POST route with an
+  empty body (all answer 200/400/409, none crashes); the page has no duplicate ids, no JS errors on load for either
+  instrument, and every Guide link to /repo resolves.
+- Fixed: the SAXSpoint warning line (no data, missing calibration, settings not saved) had been removed with the Ready
+  bar and went to the browser console only; it is back at the top of Setup, shown only when there is a warning.
+- Fixed: `/api/dat-data` and `/api/raw-image` answered 500 for a missing file; now 400 with the reason.
+- CLAUDE.md: the reduction app's imports from src/ brought up to date.
+- Still open (OPEN_DEFECTS.md): O3 manifest write cost (reduction writes once per frame), O10 / project switch while a
+  BL 1-5 monitor runs, the stale config.yml that relocates the 1D folder, N14 pyplot from a worker pool.
+
 ### Settings files are never overwritten silently (Reduction, both instruments)
 
 - Found the hard way: a Reduction page opened before SAXSpoint700_config.yml was edited elsewhere saved its old values

@@ -165,7 +165,7 @@ Every app also imports `src.favicon`, every app but calibration imports `src.eve
 | App | Imports |
 |---|---|
 | `calibration` | `src.preprocess` (calib, raw_convert, sftp_sync) |
-| `reduction` | `src.reduction.core` (Experiment, run_pipeline, find_new_raw_files, FrameRejected), `src.reduction.bl15` (post, qcheck, scans, inspect), `src.reduction.saxspoint` (settings, geometry; SAXSpoint 700), `src.reduction.csv_wait`, `src.backlog`, `src.operator_id`, `src.manifest` |
+| `reduction` | `src.reduction.core` (Experiment, run_pipeline, find_new_raw_files, FrameRejected), `src.reduction.bl15` (post, qcheck, scans, inspect, abscheck), `src.reduction.saxspoint` (settings, geometry, pipeline, reader, inspect, calib_fit, tiles, preview, extras, integrate; SAXSpoint 700), `src.reduction.process_metadata`, `src.reduction.csv_wait`, `src.utils.file_guard`, `src.backlog`, `src.operator_id`, `src.manifest` |
 | `average` | `src.plot_reduction` (read_folder, average_and_save, average_batch), `src.backlog`, `src.utils.read_dat_metadata`, `src.loop_naming`, `src.manifest`, `src.reactor.load_config` |
 | `background` | `src.background.core` (subtraction maths), `src.backlog`, `src.manifest`, `src.utils.read_dat_metadata`, `src.reactor.intake` (decide_intake), `src.loop_naming` |
 | `quality` | `src.quality` (grade_profile, score_metrics), `src.manifest`, `src.utils.read_dat_metadata` |
