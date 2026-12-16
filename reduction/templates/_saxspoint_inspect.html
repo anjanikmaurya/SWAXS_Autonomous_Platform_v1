@@ -141,7 +141,7 @@ function spiPlotNow() {
             err: $sp('spi-c-err').checked}, spiPlotNow);
 }
 function spiMerge(v) {
-  const blk = (lst, title) => lst.map(m => `<tr><td>${title}</td><td class="mono">${m.file}</td><td>${(m.used || '').split(';').map(x => x.trim()).filter(Boolean).join('<br>')}${m.units ? '<br><span class="hint">Units: ' + m.units + '</span>' : ''}</td><td>${m.flags && m.flags !== 'none' ? '<span class="warn">' + m.flags + '</span>' : '<span class="st-done">none</span>'}</td></tr>`).join('');
+  const blk = (lst, title) => lst.map(m => `<tr><td>${title}</td><td class="mono">${m.file}</td><td>${(m.used || '').split(';').map(x => x.trim()).filter(Boolean).join('<br>')}${m.units ? '<br><span class="hint">Units: ' + m.units + '</span>' : ''}${m.levels ? '<br><span class="hint">Level at each join: ' + m.levels.split(';').map(x => x.trim()).join('<br>') + '</span>' : ''}</td><td>${m.flags && m.flags !== 'none' ? '<span class="warn">' + m.flags + '</span>' : '<span class="st-done">none</span>'}</td></tr>`).join('');
   $sp('spi-merge').innerHTML = (v.merged.length || v.subtracted.length) ? '<table class="spi"><tr><th></th><th>File</th><th>Which configuration where (q, nm⁻¹)</th><th>Flags</th></tr>' +
     blk(v.merged, 'merged') + blk(v.subtracted, 'after background') + '</table>' : '<span class="hint">no merged file yet</span>';
 }

@@ -518,11 +518,25 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
       <label>Output files</label>
       <div class="cell"><div class="ir"><select id="bl-merge" style="width:340px" onchange="bl15Sync()">
           <option value="separate" selected>SAXS and WAXS separate (default)</option><option value="one">Also one merged curve</option></select></div>
-        <span class="fnote">As on the SAXSpoint, never rescaled (see the Guide).</span></div>
+        <span class="fnote">Kept on the absolute scale unless you choose to match the levels below (see the Guide).</span></div>
 
       <label class="bl-merge-row">Join at q</label>
       <div class="cell bl-merge-row"><div class="ir"><input type="number" id="bl-join-q" step="0.1" min="0" placeholder="auto" style="width:90px" />
           <span class="hint">nm⁻¹ for the SAXS → WAXS hand-over (blank = automatic: in the valley before a peak)</span></div></div>
+
+      <label class="bl-merge-row">Level at the join</label>
+      <div class="cell bl-merge-row"><div class="ir"><select id="bl-levels" style="width:340px" onchange="bl15Sync()">
+          <option value="absolute" selected data-pill="Keep the absolute scale">keep the absolute scale: WAXS × 1, both are per steradian (default)</option>
+          <option value="match" data-pill="Scale WAXS to match SAXS">scale WAXS to match SAXS in the overlap</option></select></div>
+        <div class="ir" id="bl-match-box"><span class="hint">match by</span><select id="bl-match-by" style="width:340px" onchange="bl15Sync()">
+          <option value="fit" selected data-pill="Fit over the overlap">fit over the whole overlap: weighted least squares, peaks left out (Irena, NIST)</option>
+          <option value="join" data-pill="Ratio round the join">ratio just round the join, 6 % in q: no step there even where the shapes differ</option></select>
+          <label class="inline" style="gap:6px" id="bl-fitbg-box"><input type="checkbox" id="bl-fit-bg"><span>also fit a flat background (offset)</span></label></div>
+        <span class="fnote">The factor found is written in the file header and the log either way.</span></div>
+
+      <label class="bl-merge-row">Warn when</label>
+      <div class="cell bl-merge-row"><div class="ir"><span class="hint">the levels differ by more than</span><input type="number" id="bl-level-lim" value="10" min="0" step="1" style="width:70px" />
+          <span class="hint">%, or the overlap is narrower than</span><input type="number" id="bl-min-ov" value="1.0" min="0" step="0.1" style="width:70px" /><span class="hint">nm⁻¹</span></div></div>
 
       <label class="bl-merge-row">Reliable end</label>
       <div class="cell bl-merge-row"><div class="ir"><span class="hint">outer</span><input type="number" id="bl-endtrim" value="3" min="0" step="1" style="width:70px" />
@@ -576,9 +590,10 @@ details.bl-eq summary{cursor:pointer;color:var(--muted);font-size:13px;margin-to
         <span class="fnote">Counts per pixel, gaps and mask white, in …/Reduction/2D/.</span></div>
     </div>
     <div class="cguide" hidden>
-      <div class="gsec"><h4>What it does</h4><p>Writes the per-measurement files and, when asked, SAXS and WAXS as one curve. Merge rules as on the SAXSpoint: SAXS to its reliable end, then WAXS; never rescaled (an overlap ratio off 1 is logged). On the usual BL 1-5 layout the detectors do not overlap, so the curve has a gap.</p></div>
+      <div class="gsec"><h4>What it does</h4><p>Writes the per-measurement files and, when asked, SAXS and WAXS as one curve. Merge rules as on the SAXSpoint: SAXS to its reliable end, then WAXS. Both are per steradian, so by default WAXS is kept at factor 1 and the measured factor is only reported; a difference of more than 10 % is logged as a warning. On the usual BL 1-5 layout the detectors do not overlap, so the curve has a gap.</p></div>
       <div class="gsec"><h4>Do</h4><ul><li>Keep separate files until the merge is checked on a few samples.</li><li>Join at q: blank for the automatic join; type a q (nm⁻¹) to put the SAXS → WAXS join there instead, where both detectors have data.</li></ul></div>
       <div class="gsec"><h4>Watch out</h4><ul><li>A step at a join means a different illuminated spot or a T error, not a merge problem.</li>
+        <li><b>Level at the join.</b> SAXS and WAXS are both per steradian, so they should agree within about 10 % without any factor (BioXTAS RAW works the same way). Keep the absolute scale and read the factor in the log: more than 10 % off means a correction upstream is wrong (transmission, thickness, geometry), not something to stitch over. To match anyway, <i>Fit over the overlap</i> is the usual method (Irena, NIST): a weighted least-squares scale over the whole overlap, peaks left out, optionally with a flat background for a leftover offset. <i>Ratio round the join</i> leaves no step at the join when the shapes differ in the overlap. Aim for at least 1 nm⁻¹ of overlap (0.1 Å⁻¹).</li>
         <li><b>Never join on a peak.</b> The two detectors resolve a peak differently; a join on its top or a flank draws half the peak at one resolution and half at the other. The merge moves each join back into the valley before the peak (up to 30 % in q), so every peak comes whole from one detector. On the usual BL 1-5 layout SAXS and WAXS do not overlap, so there is no choice of join; check the joins whenever they do.</li></ul></div>
       <div class="gsec"><h4>Check</h4><p>The overlap ratio in the file footer near 1 where the detectors overlap.</p></div>
       <div class="gsec gref"><h4>References</h4><p><a href="https://doi.org/10.1107/S1600576717015096" target="_blank" rel="noopener">Pauw et al. 2017</a> · <a href="https://www.iso.org/standard/71881.html" target="_blank" rel="noopener">ISO 17867:2020</a></p></div>
@@ -647,6 +662,7 @@ function bl15Sync(){
   var ab=v('bl-abs-std'); show('bl-abs-water', ab==='water'); show('bl-abs-gc', ab==='gc'); show('bl-abs-run', ab!=='none');
   show('bl-eff-box', ck0('bl-sensor-eff')); show('bl-sa-box', ck0('bl-self-abs')); show('bl-pol-box', v('bl-pol-mode')!=='off');
   document.querySelectorAll('#tab-setup .bl-merge-row').forEach(function(e){e.style.display = v('bl-merge')==='one' ? '' : 'none';});
+  show('bl-match-box', v('bl-levels')==='match'); show('bl-fitbg-box', v('bl-match-by')==='fit');
   document.getElementById('bl-log-points').disabled = v('bl-npt-mode')!=='log';
   var u=(document.querySelector('#bl-units .norm-pill.active')||{dataset:{u:'relative'}}).dataset.u;
   show('bl-units-box', u!=='relative');
@@ -696,7 +712,7 @@ function bl15GetConfig(){
            composition: g('bl-composition'), density_g_cm3: fn('bl-density'), thickness_mm: fn('bl-thickness'),
            absolute_factor: fn('bl-K'),
            abs_check: {kind: g('bl-abs-std'), water: g('bl-abs-w'), water_empty: g('bl-abs-we'), expected: fn('bl-abs-exp'), temp_C: fn('bl-abs-temp'),
-                       gc: g('bl-abs-g'), gc_empty: g('bl-abs-ge'), certified: g('bl-abs-cert'), thickness_mm: fn('bl-abs-d')}, merge: g('bl-merge'), join_q: fn('bl-join-q'), reliable_rel: f('bl-reliable',15)/100, end_trim: f('bl-endtrim',3)/100}
+                       gc: g('bl-abs-g'), gc_empty: g('bl-abs-ge'), certified: g('bl-abs-cert'), thickness_mm: fn('bl-abs-d')}, merge: g('bl-merge'), join_q: fn('bl-join-q'), levels: g('bl-levels'), match_by: g('bl-match-by'), fit_background: ch('bl-fit-bg'), level_limit: f('bl-level-lim',10)/100, min_overlap: f('bl-min-ov',1), reliable_rel: f('bl-reliable',15)/100, end_trim: f('bl-endtrim',3)/100}
   };
 }
 
@@ -750,7 +766,7 @@ function bl15SetConfig(c){
   var ac=p.abs_check||{}; s('bl-abs-std', ac.kind||'none'); s('bl-abs-w', ac.water); s('bl-abs-we', ac.water_empty); s('bl-abs-exp', ac.expected==null?0.0163:ac.expected);
   s('bl-abs-temp', ac.temp_C==null?20:ac.temp_C); s('bl-abs-g', ac.gc); s('bl-abs-ge', ac.gc_empty); s('bl-abs-cert', ac.certified); s('bl-abs-d', ac.thickness_mm);
   s('bl-density', p.density_g_cm3); s('bl-thickness', p.thickness_mm); s('bl-K', p.absolute_factor);
-  s('bl-merge', p.merge); s('bl-join-q', p.join_q); s('bl-reliable', pct(p.reliable_rel)); s('bl-endtrim', pct(p.end_trim));
+  s('bl-merge', p.merge); s('bl-join-q', p.join_q); s('bl-levels', p.levels||'absolute'); s('bl-match-by', p.match_by||'fit'); s('bl-level-lim', pct(p.level_limit==null?0.1:p.level_limit)); s('bl-min-ov', p.min_overlap==null?1:p.min_overlap); document.getElementById('bl-fit-bg').checked=!!p.fit_background; s('bl-reliable', pct(p.reliable_rel)); s('bl-endtrim', pct(p.end_trim));
   bl15Sync();
 }
 

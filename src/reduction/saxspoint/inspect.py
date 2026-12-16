@@ -149,6 +149,7 @@ def sample_view(s, sample: str, idx: int, points: int = 900) -> dict:
                         "used": next((h.split("used:", 1)[1].strip() for h in hdr if "used:" in h), ""),
                         "overlaps": next((h.split(":", 1)[1].strip() for h in hdr if h.startswith("Overlaps:")), ""),
                         "flags": next((h.split(":", 1)[1].strip() for h in hdr if h.startswith("Flags:")), ""),
+                        "levels": next((h.split(":", 1)[1].strip() for h in hdr if h.startswith("Level at each join:")), ""),
                         "units": next((h.split(":", 1)[1].strip() for h in hdr if h.startswith("Units:")), "")})
     blank = []
     if s.normalise_to in ("mass", "volume") and not pipe.is_blank(sample):     # step 8, per configuration

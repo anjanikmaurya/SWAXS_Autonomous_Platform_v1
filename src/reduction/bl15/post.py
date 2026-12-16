@@ -64,6 +64,11 @@ DEFAULTS = {
     "merge": "separate",           # separate / one
     "reliable_rel": 0.15, "end_trim": 0.03,
     "join_q": None,                # step 9: the SAXS -> WAXS join (in the output unit); None = automatic
+    "levels": "absolute",          # step 9, SAXS vs WAXS level: absolute (keep, factor 1: both are per steradian) / match
+    "match_by": "fit",             #   match: fit (least squares over the overlap) / join (ratio round the join)
+    "fit_background": False,       #   fit: also a flat background of WAXS
+    "level_limit": 0.10,           # warn when SAXS and WAXS differ by more than this in the overlap
+    "min_overlap": 1.0,            # warn when they share less q than this (nm^-1)
 }
 
 
@@ -485,17 +490,28 @@ def _merge_detectors(experiment, by_det, opt, out_root: Path, log, load, project
                 parts.append(Part(det, "Cu", Curve(m.q[ok] * f, I[ok], sg[ok], {}), {"sdd_stored_mm": ai.dist * 1000}))
             jq = (float(opt["join_q"]) * f,) if opt.get("join_q") else ()   # the operator's SAXS -> WAXS join (nm^-1)
             c, info = mcombine(parts, overlap="crossover", end_trim=float(opt["end_trim"]),
-                               reliable_rel=float(opt["reliable_rel"]), use_to_end=("*",), join_q=jq)
+                               reliable_rel=float(opt["reliable_rel"]), use_to_end=("*",), join_q=jq,
+                               scale="match" if opt.get("levels") == "match" else "none",
+                               match_over=opt.get("match_by") or "fit", fit_background=bool(opt.get("fit_background")))
             ov = [f"{o['a']} / {o['b']} = {o['ratio']:.3f}" for o in info.get("overlaps", [])]
-            write_dat(out_root / "SAXS" / folder / f"{sample}_SWAXS{tag}.dat", c.q / f, c.I, c.sigma, experiment.unit,
-                      {"sample": sample, "parts": "SAXS + WAXS", "units": units,
-                       "overlap_ratios": "; ".join(ov) or "no overlap (the detectors do not share a q range)"})
+            jn = info.get("joins") or []
+            hdr = {"sample": sample, "parts": "SAXS + WAXS", "units": units,
+                   "overlap_ratios": "; ".join(ov) or "no overlap (the detectors do not share a q range)"}
+            for j in jn:
+                hdr["join"] = (f"q {j['q_join'] / f:g}; WAXS level x {j['scale']:.4f}"
+                               + (f" + {j['offset']:.4g}" if j.get("offset") else "") + f" ({j['how']})")
+            write_dat(out_root / "SAXS" / folder / f"{sample}_SWAXS{tag}.dat", c.q / f, c.I, c.sigma, experiment.unit, hdr)
             _export(experiment, out_root / "SAXS", f"{sample}_SWAXS{tag}", c.q / f, c.I, c.sigma, sample, "SAXS")
             n += 1
-            for o in info.get("overlaps", []):
-                if abs(o["ratio"] - 1) > 0.1:
-                    log(f"  ⚠ {sample}: SAXS / WAXS overlap ratio {o['ratio']:.3f}: the detectors do not agree "
-                        "(check the transmission and the geometry); not rescaled", "warn")
+            lim, mino = float(opt.get("level_limit") or 0.1), float(opt.get("min_overlap") or 0)
+            for j in jn:
+                if abs(j["scale"] - 1) > lim:
+                    log(f"  ⚠ {sample}: SAXS and WAXS levels differ by {100 * (j['scale'] - 1):+.0f} % in the overlap "
+                        f"(more than {100 * lim:.0f} %): both are per steradian, so check the transmission, thickness "
+                        "and geometry" + ("" if opt.get("levels") == "match" else "; not rescaled"), "warn")
+                if mino and j.get("width") is not None and 0 < j["width"] < mino:
+                    log(f"  ⚠ {sample}: SAXS and WAXS share only {j['width']:.2f} nm⁻¹ of q (less than {mino:g}): "
+                        "the level comparison is uncertain", "warn")
     return n
 
 

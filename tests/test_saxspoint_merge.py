@@ -252,3 +252,42 @@ def test_join_at_the_operators_q_without_a_step():
     j = np.searchsorted(c.q, 15.0)
     step = c.I[j] / c.I[j - 1] / ((c.q[j - 1] / c.q[j]) ** 2)
     assert abs(step - 1) < 0.01, step                  # matched at the join
+
+
+def _pair(scale=1.0, offset=0.0, qb0=5.0):
+    qa = np.linspace(2, 16, 800)
+    qb = np.linspace(qb0, 40, 700)
+    Ia = 1 / qa ** 2 + 0.001
+    Ib = (1 / qb ** 2 + 0.001 - offset) / scale         # the next configuration: a ≈ scale·b + offset
+    A = Part("WAXS", "Cu", Curve(qa, Ia, Ia * 0.002, {}), {"sdd_stored_mm": 478})
+    B = Part("ExtremeWAXS", "Cu", Curve(qb, Ib, Ib * 0.002, {}), {"sdd_stored_mm": 59})
+    return A, B
+
+
+def test_fit_over_the_overlap_finds_scale_and_background():
+    """match_over "fit" (Irena / NIST): weighted least squares over the overlap; with fit_background a flat offset too."""
+    A, B = _pair(scale=1.25, offset=0.002)
+    _, info = combine([A, B], use_to_end=("*",), end_trim=0.03, reliable_rel=0.15, scale="match",
+                      match_over="fit", fit_background=True)
+    j = info["joins"][0]
+    assert abs(j["scale"] - 1.25) < 0.01 and abs(j["offset"] - 0.002) < 2e-4, j
+    assert j["how"].startswith("fit") and j["width"] > 5
+    _, info = combine([A, B], use_to_end=("*",), end_trim=0.03, reliable_rel=0.15, scale="match", match_over="fit")
+    assert info["joins"][0]["offset"] == 0.0 and "offsets" in info and not info["offsets"]
+
+
+def test_absolute_scale_kept_but_factor_reported_and_flagged():
+    """scale "none" (keep the absolute scale): nothing rescaled, the factor still measured, and a level difference
+    over overlap_limit or an overlap narrower than min_overlap flagged."""
+    A, B = _pair(scale=1.3, qb0=15.0)
+    opt = MergeOptions(mode="single", scale="none", match_over="fit", min_overlap=1.0)
+    c, info = merge_sample([A, B], opt)["SWAXS"]
+    j = info["joins"][0]
+    assert abs(j["scale"] - 1.3) < 0.02 and "not applied" in j["how"]
+    assert not info["scaled"]
+    assert any("levels differ by +30 %" in f for f in info["flags"]), info["flags"]
+    assert any("overlap only" in f for f in info["flags"]), info["flags"]
+
+
+def test_old_overlap_setting_reads_as_fit():
+    assert MergeOptions(match_over="overlap").match_over == "fit"

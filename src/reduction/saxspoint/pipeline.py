@@ -1104,7 +1104,13 @@ class SaxspointPipeline:
                    f"Overlaps: {json.dumps(info.get('overlaps', []))}",
                    f"Overlap rule: {info.get('overlap', '')}; used: "
                    + "; ".join(f"{u['part']} {u['q_from']:g}-{u['q_to']:g}" for u in info.get("used", []))
-                   + (f"; scaled: {json.dumps(info['scaled'])}" if info.get("scaled") else ""),
+                   + (f"; scaled: {json.dumps(info['scaled'])}" if info.get("scaled") else "")
+                   + (f"; offsets: {json.dumps(info['offsets'])}" if info.get("offsets") else ""),
+                   ("Level at each join: " + "; ".join(
+                       f"{j['from']} -> {j['to']} at q {j['q_join']:g}: x {j['scale']:.4f}"
+                       + (f" + {j['offset']:.4g}" if j.get("offset") else "")
+                       + (f", overlap {j['overlap'][0]:g}-{j['overlap'][1]:g} ({j['width']:g} nm^-1)" if j.get("overlap") else ", no overlap")
+                       + f" ({j['how']})" for j in info["joins"])) if info.get("joins") else "",
                    (("Merged after background: each configuration minus the Blank's same configuration at scale 1 ("
                      + ", ".join(sorted({p.meta.get('blank', '') for p in parts})) + ")"
                      + (f"; {'; '.join(notes)}" if notes else "")) if after_background else ""),

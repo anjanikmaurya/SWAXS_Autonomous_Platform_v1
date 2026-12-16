@@ -7,6 +7,24 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### Level at the joins, the literature's way (SAXSpoint 700 and BL 1-5)
+
+- How Irena/Nika, NIST SANS (NSORT), BioXTAS RAW and the reviews stitch configurations: a least-squares scale
+  (Irena also a flat background) over the overlap, a tolerance warning on the factor, at least 0.1 Å⁻¹ of overlap,
+  and, for absolutely normalised data, no fitted factor at all (factor about 1, within ±10 %).
+- One clear choice on both instruments, **level at the joins**: *keep the absolute scale* (factor 1, the factor measured
+  and only reported; the SAXSpoint and BL 1-5 default) or *scale to match*, then *match by*: **fit over the overlap**
+  (new, `match_over: fit`: weighted least squares, errors of both curves, peaks left out; optional **flat background**,
+  `fit_background`) or **ratio round the join** (6 % in q). The old `match_over: overlap` reads as `fit`.
+- Every join is reported (`info["joins"]`: from, to, q, scale, offset, overlap range and width, method) in the file
+  header ("Level at each join"), the SAXSpoint Inspect tab and the BL 1-5 log; flagged when the levels differ by more than
+  the overlap check (10 %) or the overlap is narrower than `min_overlap` (1 nm⁻¹).
+- BL 1-5 step 9: `levels`, `match_by`, `fit_background`, `level_limit`, `min_overlap` (was: never rescaled).
+- Ozge_Anjani, 12 samples, joins 4.3 / 15 / 33 nm⁻¹, median step SAXS→WAXS / WAXS→Extreme / Cu→Mo: absolute 5.9 / 7.8 /
+  25.5 %; ratio round the join 5.2 / 3.5 / 5.2 %; fit 6.7 / 8.3 / 8.4 %; fit + background 3.7 / 9.7 / 4.9 %. The fit over
+  the whole overlap is not better at WAXS→Extreme WAXS because the two differ in shape there (another spot), not by a
+  constant; Cu→Mo is 25 % off on the absolute scale, a correction to check.
+
 ### SAXSpoint merge: where scale match measures the level
 
 - New choice next to scale (`merge.match_over`): **just round each join** (6 % in q, default, no step) or **over the whole
