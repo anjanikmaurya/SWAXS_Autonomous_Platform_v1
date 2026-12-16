@@ -82,7 +82,7 @@ SWAXS_Autonomous_Platform_v1/
 │   │                           #     · inspect (the Inspect tab) · tiles (tiles left out))
 │   │                           #   · bl15/ (SSRL BL 1-5 steps: scans · pixels · qcheck · extras (integration types, exports, images) · post (steps 7-9) · abscheck (K) · report (numbered corrections in each .dat header)
 │   │                           #     · inspect (the BL 1-5 Inspect tab))
-│   ├── utils/read_dat_metadata.py   # .dat parser (q, I, sigma + metadata footer)
+│   ├── utils/read_dat_metadata.py   # .dat parser (q, I, sigma + metadata footer) · utils/file_guard.py (settings file changed outside the page)
 │   ├── background/core.py      # subtraction maths, truncate_rebin
 │   ├── quality/core.py         # grade_profile, score_metrics
 │   ├── analysis/               # core.py · io.py · atsas.py · nanoparticle.py · guidelines.py

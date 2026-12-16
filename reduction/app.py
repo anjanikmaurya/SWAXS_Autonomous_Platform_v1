@@ -1342,10 +1342,19 @@ def save_config():
     if not path:
         return jsonify({"ok": False, "error": "No path specified"}), 400
     path = _in_project(path)
+    from src.utils import file_guard                                   # noqa: PLC0415
+    cur, base = file_guard.version(path), data.get("base_version") or ""
+    if not data.get("force") and cur and cur != base:
+        # changed outside this page since it was loaded, or an existing file this page never loaded:
+        # never overwritten without the user's choice
+        return jsonify({"ok": False, "conflict": True, "path": path, "changed_at": file_guard.mtime(path),
+                        "never_loaded": not base,
+                        "error": "the file was changed outside this page since it was loaded" if base
+                                 else "a file is already there that this page did not load"}), 409
     try:
         with open(path, "w", encoding="utf-8") as f:
             yaml.dump(cfg, f, default_flow_style=False, sort_keys=False)
-        return jsonify({"ok": True, "path": path})
+        return jsonify({"ok": True, "path": path, "version": file_guard.version(path)})
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 500
 
@@ -1359,7 +1368,8 @@ def load_config():
     try:
         with open(path, encoding="utf-8") as f:
             cfg = yaml.safe_load(f)
-        return jsonify({"ok": True, "config": cfg})
+        from src.utils import file_guard                               # noqa: PLC0415
+        return jsonify({"ok": True, "config": cfg, "version": file_guard.version(path)})
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 500
 
@@ -1578,7 +1588,8 @@ def _boot_resume_monitor() -> None:
 # The BL 1-5 routes above are unchanged. Same live log (/api/stream) for both.
 # ─────────────────────────────────────────────────────────────────────────────
 from src.reduction.saxspoint.settings import (SaxspointWatcher, load_settings,   # noqa: E402
-                                              save_settings, settings_from_dict, settings_to_dict)
+                                              save_settings, settings_from_dict, settings_to_dict,
+                                              file_version, file_mtime, remember, save_checked)
 from src.reduction.saxspoint import geometry as _sp_geo                         # noqa: E402
 
 _sp_watcher = SaxspointWatcher()
@@ -1630,10 +1641,22 @@ def sp_settings():
     try:
         root = _sp_project()
         if request.method == "POST":
-            s = settings_from_dict(request.get_json(force=True) or {}, root)
-            path = save_settings(s)
-            return jsonify({"ok": True, "path": str(path), "settings": settings_to_dict(s)})
-        return jsonify({"ok": True, "settings": settings_to_dict(load_settings(root))})
+            b = request.get_json(force=True) or {}
+            base, force = b.pop("_base_version", None), bool(b.pop("_force", False))
+            r = save_checked(root, b, base, force=force)
+            return jsonify(r), (200 if r.get("ok") else 409)
+        v, d = remember(root)
+        return jsonify({"ok": True, "settings": d, "version": v})
+    except Exception as e:                                   # noqa: BLE001
+        return _sp_err(e)
+
+
+@app.route("/api/saxspoint/settings/version")
+def sp_settings_version():
+    """The settings file's version, polled by the page: a change made outside it is shown, never overwritten."""
+    try:
+        root = _sp_project()
+        return jsonify({"ok": True, "version": file_version(root), "changed_at": file_mtime(root)})
     except Exception as e:                                   # noqa: BLE001
         return _sp_err(e)
 

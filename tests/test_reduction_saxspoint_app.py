@@ -326,3 +326,49 @@ def test_reduction_page_has_no_duplicate_ids(client):
     html = c.get("/").get_data(as_text=True)
     dup = {k: n for k, n in collections.Counter(re.findall(r'\sid="([^"]+)"', html)).items() if n > 1}
     assert not dup, dup
+
+
+def test_settings_route_merges_or_refuses_instead_of_overwriting(client):
+    """GET gives the file's version; a POST from an older version keeps the other changes made to the file
+    (200, 'outside' listed) and refuses where the same setting changed (409, 'both' listed)."""
+    import yaml
+    c, ra, tmp = client
+    g = c.get("/api/saxspoint/settings").get_json()
+    assert g["ok"] and "version" in g
+    c.post("/api/saxspoint/settings", json={**g["settings"], "_base_version": g["version"]})
+    g = c.get("/api/saxspoint/settings").get_json()
+    f = next(tmp.rglob("SAXSpoint700_config.yml"))
+    d = yaml.safe_load(f.read_text()); d["integration"]["npt"] = 777
+    f.write_text(yaml.safe_dump(d, sort_keys=False))                                  # edited outside the page
+    v = c.get("/api/saxspoint/settings/version").get_json()
+    assert v["version"] != g["version"]
+    page = g["settings"]; page["merge"]["join_q"] = [15.0]
+    r = c.post("/api/saxspoint/settings", json={**page, "_base_version": g["version"]})
+    assert r.status_code == 200 and "integration.npt" in r.get_json()["outside"]
+    assert r.get_json()["settings"]["integration"]["npt"] == 777
+    page = r.get_json()["settings"]; base = r.get_json()["version"]
+    d = yaml.safe_load(f.read_text()); d["merge"]["join_q"] = [14.0]
+    f.write_text(yaml.safe_dump(d, sort_keys=False))
+    page["merge"]["join_q"] = [16.0]
+    r = c.post("/api/saxspoint/settings", json={**page, "_base_version": base})
+    assert r.status_code == 409 and "merge.join_q" in r.get_json()["both"]
+    assert yaml.safe_load(f.read_text())["merge"]["join_q"] == [14.0]                 # the file was not touched
+
+
+def test_bl15_save_as_yaml_never_overwrites_a_file_it_did_not_load(client, tmp_path):
+    """BL 1-5 Save as YAML: an existing file not loaded by the page, or changed since, needs the user's OK."""
+    import yaml
+    c, ra, tmp = client
+    proj = tmp / "proj"; proj.mkdir(exist_ok=True)
+    f = proj / "config.yml"; f.write_text(yaml.safe_dump({"npt_radial": 500}))
+    r = c.post("/api/save-config", json={"config": {"npt_radial": 1000}, "path": str(f)})
+    assert r.status_code == 409 and r.get_json()["never_loaded"] and yaml.safe_load(f.read_text())["npt_radial"] == 500
+    v = c.post("/api/load-config", json={"path": str(f)}).get_json()["version"]
+    f.write_text(yaml.safe_dump({"npt_radial": 600}))                                # changed elsewhere after loading
+    r = c.post("/api/save-config", json={"config": {"npt_radial": 1000}, "path": str(f), "base_version": v})
+    assert r.status_code == 409 and not r.get_json()["never_loaded"]
+    v = c.post("/api/load-config", json={"path": str(f)}).get_json()["version"]
+    r = c.post("/api/save-config", json={"config": {"npt_radial": 1000}, "path": str(f), "base_version": v})
+    assert r.status_code == 200 and yaml.safe_load(f.read_text())["npt_radial"] == 1000
+    r = c.post("/api/save-config", json={"config": {"npt_radial": 2}, "path": str(f), "force": True})
+    assert r.status_code == 200 and yaml.safe_load(f.read_text())["npt_radial"] == 2

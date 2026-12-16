@@ -126,6 +126,104 @@ def save_settings(s: PipelineSettings, path: str | Path | None = None) -> Path:
     return p
 
 
+
+# ── the settings file changed outside the page (December 2026) ──────────────────────────────────────────
+# The Setup page saves 0.6 s after every change. A page opened before the file was edited elsewhere (another
+# window or computer, a text editor, a script) used to write its old values back over the new ones, silently.
+# Each load and save now carries the file's version; a save from an older version is merged key by key with
+# what changed on disk, and refused (conflict) only where both changed the same setting.
+_SEP = "\x1f"
+_SEEN: dict = {}                                     # (project, version) -> flat settings the page was given
+
+
+def file_version(project_root: str) -> str:
+    """Short hash of the settings file's bytes ('' when there is none)."""
+    import hashlib                                                     # noqa: PLC0415
+    p = Path(project_root) / SETTINGS_FILE
+    try:
+        return hashlib.sha1(p.read_bytes()).hexdigest()[:12]
+    except OSError:
+        return ""
+
+
+def file_mtime(project_root: str) -> float | None:
+    try:
+        return (Path(project_root) / SETTINGS_FILE).stat().st_mtime
+    except OSError:
+        return None
+
+
+def _flat(d, pre: str = "") -> dict:
+    out = {}
+    if isinstance(d, dict) and d:
+        for k, v in d.items():
+            out.update(_flat(v, f"{pre}{_SEP}{k}" if pre else str(k)))
+    else:
+        out[pre] = d
+    return out
+
+
+def _unflat(f: dict) -> dict:
+    out: dict = {}
+    for k, v in f.items():
+        parts = k.split(_SEP)
+        cur = out
+        for p_ in parts[:-1]:
+            cur = cur.setdefault(p_, {})
+        cur[parts[-1]] = v
+    return out
+
+
+def _label(k: str) -> str:
+    return k.replace(_SEP, ".")
+
+
+def remember(project_root: str) -> tuple[str, dict]:
+    """The settings as the page gets them, with their version (kept to merge a later save)."""
+    d = settings_to_dict(load_settings(project_root))
+    v = file_version(project_root)
+    _SEEN[(str(project_root), v)] = _flat(d)
+    while len(_SEEN) > 64:
+        _SEEN.pop(next(iter(_SEEN)))
+    return v, d
+
+
+def save_checked(project_root: str, page: dict, base_version: str | None, force: bool = False) -> dict:
+    """Save the page's settings unless the file changed since the page loaded it (``base_version``).
+    Changed on disk but other settings than the page changed: merged (both kept). The same setting changed
+    on both sides: nothing saved, {"conflict": True, "both": [...]}. ``force``: the page's values win."""
+    root = str(project_root)
+    cur = file_version(root)
+    page_d = settings_to_dict(settings_from_dict(page or {}, root))
+    if force or not cur or not base_version or base_version == cur:
+        save_settings(settings_from_dict(page_d, root))
+        v, d = remember(root)
+        return {"ok": True, "version": v, "settings": d, "outside": []}
+    disk_f = _flat(settings_to_dict(load_settings(root)))
+    page_f = _flat(page_d)
+    base_f = _SEEN.get((root, base_version))
+    if base_f is None:                                 # the app restarted since the page loaded: cannot merge
+        diff = sorted(_label(k) for k in set(disk_f) | set(page_f) if disk_f.get(k) != page_f.get(k))
+        return {"ok": False, "conflict": True, "both": diff[:30], "outside": diff[:30], "version": cur,
+                "changed_at": file_mtime(root)}
+    keys = set(disk_f) | set(base_f) | set(page_f)
+    outside = {k for k in keys if disk_f.get(k) != base_f.get(k)}
+    mine = {k for k in keys if page_f.get(k) != base_f.get(k)}
+    both = sorted(_label(k) for k in outside & mine if disk_f.get(k) != page_f.get(k))
+    if both:
+        return {"ok": False, "conflict": True, "both": both[:30], "outside": sorted(_label(k) for k in outside)[:30],
+                "version": cur, "changed_at": file_mtime(root)}
+    merged = dict(disk_f)
+    for k in mine:
+        if k in page_f:
+            merged[k] = page_f[k]
+        else:
+            merged.pop(k, None)
+    save_settings(settings_from_dict(_unflat(merged), root))
+    v, d = remember(root)
+    return {"ok": True, "version": v, "settings": d, "outside": sorted(_label(k) for k in outside)[:30],
+            "changed_at": file_mtime(root)}
+
 class SaxspointWatcher:
     """Runs ``SaxspointPipeline.run_once`` in a thread: every ``interval`` s until stopped
     (Watch for new files), or once (``once=True``: Run now). A stop is asked between

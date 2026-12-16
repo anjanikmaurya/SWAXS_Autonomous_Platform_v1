@@ -661,3 +661,12 @@ How the SAXSpoint reduction stays up for days:
 | `GET /api/list-raw?dir=` / `GET /api/raw-image?file=` | List `.raw` files / render one as an image |
 | `POST /api/bl15/scans` | BL 1-5 step 1: `{config}` → every scan with its role, frames, dark and empty-beam scan |
 | `POST /api/bl15/qcheck` | BL 1-5 step 4: `{config}` → ring positions of each reduced q standard against their known q |
+
+### Settings changed outside the page (December 2026)
+The SAXSpoint Setup page saves on every change, from the version of SAXSpoint700_config.yml it loaded. If the file
+was changed elsewhere in the meantime (another window or computer, a text editor, a script), the changes are merged:
+settings changed only in the file are kept, a blue notice lists them, and the page shows the file. If the same setting
+was changed in both places nothing is saved and an orange banner offers *Use the file's settings* or *Keep this
+page's settings (overwrite)*. The page checks the file every 10 s. BL 1-5 *Save as YAML* asks before overwriting a
+file that changed since it was loaded, or that the page never loaded.
+

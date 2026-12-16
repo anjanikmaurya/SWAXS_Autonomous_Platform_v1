@@ -703,15 +703,24 @@ function setConfig(c) {
   if (window.choicePillsSync) choicePillsSync();
 }
 
-async function saveConfig() {
+// the version of each YAML this page loaded or saved: a file changed elsewhere since is never overwritten silently
+const CFG_VERSION = {};
+async function saveConfig(force) {
   const path = document.getElementById('cfg-yaml-path').value.trim();
   if (!path) { alert('Enter or browse to a file path first.'); return; }
   const r = await fetch('/api/save-config', {
     method:'POST', headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({ config: getConfig(), path }),
+    body: JSON.stringify({ config: getConfig(), path, base_version: CFG_VERSION[path] || '', force: !!force }),
   });
   const d = await r.json();
-  d.ok ? alert('✓ Saved to:\n' + d.path) : alert('Error: ' + d.error);
+  if (d.conflict) {
+    const t = d.changed_at ? new Date(d.changed_at * 1000).toLocaleString() : 'recently';
+    const why = d.never_loaded ? 'already exists (last changed ' + t + ') and this page has not loaded it'
+                               : 'was changed outside this page (' + t + ': another window or computer, a text editor or a script) since you loaded it';
+    if (confirm('⚠ ' + d.path + ' ' + why + '.\n\nOK = overwrite it with this page\'s settings.\nCancel = keep the file; press Load to see its settings.')) return saveConfig(true);
+    return;
+  }
+  if (d.ok) { CFG_VERSION[path] = d.version || ''; alert('✓ Saved to:\n' + d.path); } else alert('Error: ' + d.error);
 }
 
 async function loadConfig() {
@@ -722,7 +731,7 @@ async function loadConfig() {
     body: JSON.stringify({ path }),
   });
   const d = await r.json();
-  if (d.ok) { setConfig(d.config); alert('✓ Config loaded.'); }
+  if (d.ok) { CFG_VERSION[path] = d.version || ''; setConfig(d.config); alert('✓ Config loaded.'); }
   else       alert('Error: ' + d.error);
 }
 

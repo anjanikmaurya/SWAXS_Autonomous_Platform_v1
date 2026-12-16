@@ -7,6 +7,21 @@ this file is the running summary. Dates are when the work landed on `main`.
 
 ## December 2026
 
+### Settings files are never overwritten silently (Reduction, both instruments)
+
+- Found the hard way: a Reduction page opened before SAXSpoint700_config.yml was edited elsewhere saved its old values
+  back over the new ones (the SAXSpoint Setup saves 0.6 s after every change), with no message.
+- SAXSpoint 700: every load and save carries the file's version (`settings.file_version`, `remember`,
+  `save_checked`). A save from an older version is merged key by key: what changed only in the file is kept, what
+  changed only on the page is saved, and a notice lists the file's changes; the same setting changed in both
+  places is refused (HTTP 409) with a banner at the top of Setup: "Not saved: ... changed outside this page" and
+  two buttons, Use the file's settings / Keep this page's settings (overwrite). The page also checks the file every
+  10 s (`/api/saxspoint/settings/version`) and shows the new settings with a notice when it changed.
+- Tables built from the scan (tiles left out, expected tiles, mask files) are no longer saved empty when a change is
+  made before the scan has filled them.
+- BL 1-5 "Save as YAML": refused (409) when the file changed since the page loaded it, or exists and was never
+  loaded; the page asks before overwriting (`src/utils/file_guard.py`).
+
 ### SAXSpoint: the i0_absorber switch removed
 
 - It had been ignored since early December (I0 is used as stored; the x57 / x55 absorber factor made the scale 57x

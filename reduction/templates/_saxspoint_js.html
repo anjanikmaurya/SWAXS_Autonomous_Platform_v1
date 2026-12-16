@@ -197,6 +197,7 @@ function spTileRule(ex, by) {
   const box = $sp('sp-tilerule'); if (!box) return;
   const L = SP.layouts && Object.keys(SP.layouts).length ? SP.layouts
           : Object.fromEntries(SP_TCFG.map(([k, lab]) => [k, {label: lab, tiles: ['00', '01', '02', '10', '11', '12', '20', '21', '22'], most: 9}]));
+  box.dataset.placeholder = (SP.layouts && Object.keys(SP.layouts).length) ? '' : '1';   // before the scan: generic layout
   box.innerHTML = Object.entries(L).map(([k, v]) => {
     const ids = v.tiles || [];
     const head = `<div class="hint" style="margin-bottom:3px">${v.label || k}</div>`;
@@ -286,14 +287,22 @@ function spCollect() {
   s.exports.parts = [['e_n1', 'file'], ['e_n2', 'frame'], ['e_n3', 'index'], ['e_n4', 'sample'], ['e_n5', 'sdd'], ['e_n6', 'temperature'], ['e_n7', 'xy']].filter(([id]) => $sp(id) && $sp(id).checked).map(([, k]) => k);
   ['images_2d', 'images_2d_formats', 'images_2d_data'].forEach(key => { s[key] = SP_IM.filter(([id, , k]) => k === key && $sp(id) && $sp(id).checked).map(([, v]) => v); });
   if ($sp('sp-im-folder')) s.images_2d_folder = $sp('sp-im-folder').value.trim() || 'SAXS/Reduction/2D';
-  s.tiles_excluded = {};
-  document.querySelectorAll('#sp-tilerule input[data-cfg]').forEach(e => { if (!e.checked) (s.tiles_excluded[e.dataset.cfg] = s.tiles_excluded[e.dataset.cfg] || []).push(e.dataset.tile); });
-  s.masks.files = {};
-  document.querySelectorAll('#sp-maskfiles input[data-sdd]').forEach(e => { if (e.value.trim()) s.masks.files[e.dataset.sdd] = e.value.trim(); });
+  // tables built from the scan: before the scan has filled them, keep the values as loaded (never save them empty)
+  const tr = $sp('sp-tilerule'), real = tr && !tr.dataset.placeholder;
+  if (real && document.querySelector('#sp-tilerule input[data-cfg]')) {
+    s.tiles_excluded = {};
+    document.querySelectorAll('#sp-tilerule input[data-cfg]').forEach(e => { if (!e.checked) (s.tiles_excluded[e.dataset.cfg] = s.tiles_excluded[e.dataset.cfg] || []).push(e.dataset.tile); });
+  }
+  if (document.querySelector('#sp-maskfiles input[data-sdd]')) {
+    s.masks.files = {};
+    document.querySelectorAll('#sp-maskfiles input[data-sdd]').forEach(e => { if (e.value.trim()) s.masks.files[e.dataset.sdd] = e.value.trim(); });
+  }
   s.masks.shadow_by_config = Object.assign({}, s.masks.shadow_by_config || {});
   document.querySelectorAll('#sp-shadowcfg select').forEach(e => { s.masks.shadow_by_config[e.dataset.cfg] = e.value; });
-  s.tiles_expected_by_config = {}; s.tiles_expected = 0;   // per configuration below only (blank = automatic)
-  document.querySelectorAll('#sp-tilerule input[data-texp]').forEach(e => { const n = parseInt(e.value, 10); if (n > 0) s.tiles_expected_by_config[e.dataset.texp] = n; });
+  if (real && document.querySelector('#sp-tilerule input[data-texp]')) {
+    s.tiles_expected_by_config = {}; s.tiles_expected = 0;   // per configuration below only (blank = automatic)
+    document.querySelectorAll('#sp-tilerule input[data-texp]').forEach(e => { const n = parseInt(e.value, 10); if (n > 0) s.tiles_expected_by_config[e.dataset.texp] = n; });
+  }
   if (!s.exports.parts.length) s.exports.parts = ['file'];
   SP.fitMode = $sp('g_src').value === 'fit';
 
@@ -305,13 +314,63 @@ document.addEventListener('change', ev => { if (ev.target.closest && ev.target.c
 async function spLoad() {
   const d = await (await fetch('/api/saxspoint/settings')).json();
   if (!d.ok) { spReady('⚠ ' + d.error); return; }
+  SP.version = d.version || ''; SP.conflict = null;
   spFill(d.settings); spCal(); spScan(); spStandards();
 }
-async function spSave() {
-  const d = await (await fetch('/api/saxspoint/settings', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(spCollect())})).json();
-  if (!d.ok) { spReady('⚠ not saved: ' + d.error); return; }
-  SP.settings = d.settings; spScan();
+// The settings file can be changed outside this page (another window or computer, a text editor, a script).
+// Every save says which version of the file the page started from; the server merges what changed on both
+// sides, and refuses only where the same setting changed in both places. Nothing is overwritten silently.
+function spFileNote(html, kind) {
+  let n = document.getElementById('sp-file-note');
+  const host = document.getElementById('tab-sp-setup');
+  if (!n && host) { n = document.createElement('div'); n.id = 'sp-file-note'; host.insertBefore(n, host.firstChild); }
+  if (!n) return;
+  n.className = 'sp-file-note ' + (kind || ''); n.innerHTML = html || ''; n.style.display = html ? '' : 'none';
 }
+function spWhen(t) { return t ? new Date(t * 1000).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}) : 'just now'; }
+function spKeys(a) { a = a || []; return a.length ? a.slice(0, 8).map(k => '<code>' + k + '</code>').join(', ') + (a.length > 8 ? ' …' : '') : ''; }
+async function spSave(force) {
+  if (SP.conflict && !force) return;                       // waiting for the user's choice
+  const body = {...spCollect(), _base_version: SP.version || '', _force: !!force};
+  const d = await (await fetch('/api/saxspoint/settings', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})).json();
+  if (d.conflict) {
+    SP.conflict = d;
+    spFileNote('<b>⚠ Not saved: SAXSpoint700_config.yml was changed outside this page</b> (at ' + spWhen(d.changed_at) + ': another window, '
+      + 'another computer or an edit to the file). The same setting was changed in both places: ' + spKeys(d.both) + '. '
+      + '<button class="btn btn-sm" type="button" onclick="spFileReload()">Use the file\'s settings</button> '
+      + '<button class="btn btn-ghost btn-sm" type="button" onclick="spFileKeepMine()">Keep this page\'s settings (overwrite the file)</button>', 'warn');
+    return;
+  }
+  if (!d.ok) { spReady('⚠ not saved: ' + d.error); return; }
+  SP.version = d.version || ''; SP.settings = d.settings;
+  if (d.outside && d.outside.length) {                     // merged: show the file's other changes on the page too
+    spFill(d.settings);
+    spFileNote('ℹ SAXSpoint700_config.yml had been changed outside this page (at ' + spWhen(d.changed_at) + '): ' + spKeys(d.outside)
+      + '. Those changes were kept and yours saved with them; the page now shows the file. '
+      + '<button class="btn btn-ghost btn-sm" type="button" onclick="spFileNote(\'\')">OK</button>', 'info');
+  }
+  spScan();
+}
+async function spFileReload() { SP.conflict = null; spFileNote(''); await spLoad(); }
+async function spFileKeepMine() { SP.conflict = null; spFileNote(''); await spSave(true); }
+async function spFilePoll() {                              // a change made elsewhere shows up within 10 s
+  if (SP.inst !== 'saxspoint' || !SP.settings || SP.conflict) return;
+  try {
+    const d = await (await fetch('/api/saxspoint/settings/version')).json();
+    if (!d.ok || !d.version || d.version === SP.version) return;
+    if (SP.saveT) { clearTimeout(SP.saveT); SP.saveT = null; await spSave(); return; }   // a pending edit: merge it now
+    const g = await (await fetch('/api/saxspoint/settings')).json();
+    if (!g.ok) return;
+    const before = JSON.stringify(SP.settings);
+    SP.version = g.version || '';
+    if (JSON.stringify(g.settings) !== before) {
+      spFill(g.settings); spScan();
+      spFileNote('ℹ SAXSpoint700_config.yml was changed outside this page (at ' + spWhen(d.changed_at) + '); the page now shows the file\'s settings. '
+        + '<button class="btn btn-ghost btn-sm" type="button" onclick="spFileNote(\'\')">OK</button>', 'info');
+    }
+  } catch (e) { /* the app may be restarting */ }
+}
+setInterval(spFilePoll, 10000);
 
 // ── measurements; one warning line at the top when something stops the reduction ──
 async function spScan() {

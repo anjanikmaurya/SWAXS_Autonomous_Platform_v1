@@ -538,3 +538,30 @@ def test_saxsanalysis_export_matching_does_not_take_an_extreme_waxs_file_for_wax
     assert find_saxsanalysis_export(tmp_path, "1wtNiMFI_B3", "WAXS", "Cu", "*_1D_*merge_1D.dat") is None
     (tmp_path / "1wtNiMFI_WAXS_1D_x_merge_1D.dat").write_text("1,1,1\n")
     assert find_saxsanalysis_export(tmp_path, "1wtNiMFI_B3", "WAXS", "Cu", "*_1D_*merge_1D.dat").name.startswith("1wtNiMFI_WAXS_")
+
+
+def test_a_page_never_overwrites_a_change_made_outside_it(tmp_path):
+    """The Setup page saves from the version it loaded: another change to the file is merged; the same setting
+    changed in both places is refused (conflict) until the user chooses; force lets the page win."""
+    import yaml
+    from src.reduction.saxspoint.settings import (file_version, load_settings, remember, save_checked,
+                                                  save_settings, settings_to_dict)
+    root = str(tmp_path)
+    save_settings(load_settings(root))
+    v0, page = remember(root)                                          # the page opens
+    f = tmp_path / "SAXSpoint700_config.yml"
+    d = yaml.safe_load(f.read_text()); d["integration"]["npt_mode"] = "n"
+    f.write_text(yaml.safe_dump(d, sort_keys=False))                  # changed outside the page
+    page["merge"]["join_q"] = [4.75, 15.0, 33.0]                      # the page changes something else
+    r = save_checked(root, page, v0)
+    s = load_settings(root)
+    assert r["ok"] and "integration.npt_mode" in r["outside"]
+    assert s.integration.npt_mode == "n" and tuple(s.merge.join_q) == (4.75, 15.0, 33.0)   # both kept
+    v1 = r["version"]
+    d = yaml.safe_load(f.read_text()); d["integration"]["npt"] = 800
+    f.write_text(yaml.safe_dump(d, sort_keys=False))
+    page = r["settings"]; page["integration"]["npt"] = 1200            # the same setting on both sides
+    r2 = save_checked(root, page, v1)
+    assert r2.get("conflict") and "integration.npt" in r2["both"] and load_settings(root).integration.npt == 800
+    r3 = save_checked(root, page, v1, force=True)                      # the user keeps the page's value
+    assert r3["ok"] and load_settings(root).integration.npt == 1200 and r3["version"] == file_version(root)
